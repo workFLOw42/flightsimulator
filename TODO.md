@@ -7,6 +7,20 @@ Stand: 10.09.2026, nach der siebten Runde (Raketen).
 
 ## Offen
 
+**F-15 ersetzt den Alpha Jet** (Wunsch 20.10.2026). Modell: `3d Modelle\Spiele\low_poly_f-15_by_SIpriv.glb`
+(SIpriv, CC-BY-4.0 – in die Quellen). 1,0 MB, 13.628 Dreiecke, 32 Teile, KEIN Skelett (die Teile bewegen sich direkt –
+die Fallen des X-Wings T-65 mit Ruhepose, Culling und Grenze entfallen). Im Modell 13,4 m lang, 11,1 m Spannweite.
+- **Gleiche Flugwerte wie der Alpha Jet** – `PLANE_SPECS.AlphaJet` unverändert übernehmen: `vTO 55, vMax 361, accel 28,
+  pitch 1.9, roll 3.8, turn 1.6, aero true, maxAlt 2200`. Ebenso KI-Verkehr (`SPEEDS` 130, `TURN` 0,9), Landeregeln
+  (Landebahn + Trägerdeck), Parkplätze, Schleudersitz.
+- **Fahrwerk:** ein Clip `F15 ldg` (1,0 s): bei 0 s ausgefahren, bei 1 s eingefahren (rückwärts = ausfahren). Bewegt
+  6 Knoten (`bone23/26/31/32/33/34`): Bugrad, Hauptfahrwerk links/rechts und die Klappen. Regeln wie gewünscht:
+  **über 100 m einfahren, unter 100 m und Schub ≤ 30 % ausfahren**; am Boden immer draußen.
+- **Nicht möglich mit diesem Modell:** Kanzel öffnen (im Stand offen, nach Y zu) und Klappen beim Flugcheck/im Flug –
+  dafür gibt es keine Animation. Falls gewünscht, anderes Modell suchen.
+- Vorher prüfen: Nasenrichtung (`GLB_ROT`), Helligkeit gegen den Alpha Jet im selben Licht (der hat `recolor: 'wbr'`),
+  Größe auf `span` normieren, Kamera (`CAM_CFG`). Dateiname/Variable: `ALPHAJET_GLB` ersetzen oder eigener Eintrag.
+
 **Kamera fährt durch alles außer Schiffen.** Sie hat als einzige Kollision die Klemme „nicht unter
 y = 2" und wird bei Schiffen herangezogen. Inseln, Berge, Häuser und der Trägerrumpf fehlen noch:
 dort schaut man weiterhin von innen durch die Wand.
