@@ -2181,8 +2181,13 @@ const SHIP_TYPES = [
   // Fuer die Ausweichlogik ist das Tempo gleichgueltig: bei Land voraus (47,5 m = halbe Rumpflaenge)
   // haelt das Schiff an und dreht nur, statt weiterzufahren — bei 0,08 m Weg pro Frame ist die
   // Vorausschau unabhaengig von der Geschwindigkeit reichlich.
-  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:95,  wl:0.1537, spd:4.0, sym:'🛥️',
-    subDive:5.8, subPeriod:26 },
+  // Seit 22.10.2026 ist das Modell die Orthoceras (Steampunk-U-Boot by Red Kaiser, CC-BY-4.0): 95 m lang wie bisher,
+  // quer auf die alte Breite (23,2 m) gestaucht (breite), damit es weiter durch die Schlucht passt; der Bug liegt im
+  // Modell auf +z (rot180). Ohne Harpune (pre). wl 0,24: aufgetaucht steht der Rumpf ~3 m ueber Wasser wie vorher (Rumpf-
+  // oberkante seitlich bei 25,7 m ueber der Unterkante, gemessen C:/tmp/neu_modelle/test_sub.js), Kuppel und Turm ragen
+  // heraus. Tempo, Tauchen, Kurvenlage und Steuerung unveraendert (SUB_*).
+  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:95,  wl:0.24, spd:4.0, sym:'🛥️',
+    subDive:5.8, subPeriod:26, rot180:true, breite:23.2, pre:(o)=>subVorbereiten(o) },
 ];
 // Wie viele Schiffe gleichzeitig um den Spieler herum fahren, und in welchem Ring. Das Meer soll
 // belebt wirken, ohne dass man ständig ausweichen muss.
@@ -2232,6 +2237,7 @@ function preloadSeaShips(){
     for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
     gl.parse(bytes.buffer, '', (gltf)=>{
       const obj = gltf.scene;
+      if(def.pre) def.pre(obj, gltf);
       obj.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(obj);
       const size = new THREE.Vector3(); box.getSize(size);
@@ -2249,6 +2255,8 @@ function preloadSeaShips(){
       if(size.x > size.z) obj.rotation.y = Math.PI/2;
       // Einzelne Modelle sind gegen die Fahrtrichtung modelliert -> um 180 Grad drehen.
       if(def.rot180) obj.rotation.y += Math.PI;
+      // breite: quer auf dieses Mass stauchen (das neue U-Boot auf die Breite des alten)
+      if(def.breite){ const q = Math.min(size.x, size.z) * obj.scale.x; if(q > def.breite){ const f = def.breite / q; if(size.x > size.z) obj.scale.z *= f; else obj.scale.x *= f; } }
       obj.updateMatrixWorld(true);
       const box2 = new THREE.Box3().setFromObject(obj);
       const c = new THREE.Vector3(); box2.getCenter(c);
@@ -5070,6 +5078,25 @@ function isXWing(){ return MODEL_NAMES[currentModel] === 'XWing'; }
 function isBoat(){ return MODEL_NAMES[currentModel] === 'Boat'; }
 // Steuert man das U-Boot?
 function isSub(){ return MODEL_NAMES[currentModel] === 'Sub'; }
+// U-Boot-Modell (Orthoceras): Harpune ab; die Schraube ("propeller_system_0", Clip Propeller_action: dreht um die
+// Laengsachse des Modells) dreht updateSubSchraube je nach Fahrt – am eigenen U-Boot und an den KI-Booten.
+function subVorbereiten(o){
+  o.updateMatrixWorld(true);
+  const weg = []; o.traverse(n => { if(/harpoon/i.test(n.name)) weg.push(n); }); for(const n of weg) if(n.parent) n.parent.remove(n);
+  o.traverse(n => { if(n.name === 'propeller_system_0') n.userData.subSchraube = true; });
+  // Metall 1 ohne Umgebungsbild wird schwarz (gemessen: das ganze Boot dunkel) – Messing und Kupfer sollen leuchten
+  const fertig = new Set(); o.traverse(n => { if(!n.isMesh || fertig.has(n.material)) return; fertig.add(n.material); n.material.metalness = 0.35; n.material.roughness = 0.55; n.material.needsUpdate = true; });
+}
+const SUB_SCHRAUBE = 6;      // rad/s bei voller Fahrt (KI: halbe Drehzahl)
+const _subQ = new THREE.Quaternion(), _subZ = new THREE.Vector3(0, 0, 1);
+function subSchraubenDrehen(root, w){ root.traverse(n => { if(!n.userData.subSchraube) return;
+  if(!n.userData.basis) n.userData.basis = n.quaternion.toArray(); n.quaternion.fromArray(n.userData.basis).multiply(_subQ.setFromAxisAngle(_subZ, w)); }); }
+let subSchraubeW = 0, subSchraubeKI = 0;
+function updateSubSchraube(dt){
+  subSchraubeKI += SUB_SCHRAUBE * 0.5 * dt;
+  for(const sh of seaShips) if(sh.key === 'sub' && sh.group) subSchraubenDrehen(sh.group, subSchraubeKI);
+  if(isSub()){ subSchraubeW += SUB_SCHRAUBE * Math.min(1, Math.abs(state.vel.length()) / 14) * dt; subSchraubenDrehen(modelHolder, subSchraubeW); }
+}
 // Boot ODER U-Boot: alles, was auf dem Wasser statt in der Luft unterwegs ist. Es gibt eine Reihe
 // Stellen, die genau das meinen (kein Gyro, keine Höhenzeile, ovaler Schatten, Bootsmotor) — die
 // fragen diese Funktion, damit nicht jede von ihnen einzeln um das U-Boot erweitert werden muss.
@@ -7203,6 +7230,9 @@ function evaExit(){
   // canLandHere). Dort gibt es keinen Grund zum Stehen — also schwebt der Astronaut von der
   // ersten Sekunde an, statt auf unsichtbarem Boden zu landen.
   if(locale === 'death' && !onHangarFloor(x, z)) evaStartJet(x, z, g.position.y);
+  // Steht der X-Wing, ist er geparkt: Fahrwerk draussen, Fluegel zu (Live-Befund 22.10.2026, Trip to Japan: die Etappen
+  // bauen das Modell, bevor onGround gesetzt ist – er stand mit X-Fluegeln am Boden)
+  if(isXWing() && state.onGround && xw.m){ xw.start = false; xw.clip = null; xw.unten = true; xwHaltung(xw.m, 'unten'); }
   state.throttle = 0;                 // Motor aus, während man draußen ist
   showBig('🧑‍🚀'); bigTimer = 1.2;     // kurze Bestätigung, dann wieder freie Sicht
   evaOrbit = 0; evaPitch = 0;         // Kamera beginnt hinter ihm
@@ -7609,7 +7639,13 @@ const glbTemplates = {};       // name -> fertig ausgerichtete Group (Vorlage zu
 const GLB_CONFIG = {
   // yOff: manueller Höhen-Offset (negativ = tiefer setzen, falls das Modell schwebt)
   Canadair: { data: () => window.CANADAIR_GLB, span: 18.5, yOff: 0 },
-  AlphaJet: { data: () => window.ALPHAJET_GLB, span: 11,   yOff: 0, recolor: 'wbr' },
+  // "AlphaJet" ist seit 22.10.2026 der Eurofighter Typhoon F2 (by SIpriv, CC-BY-4.0) – Name, Flugwerte, Landeregeln,
+  // Parkplaetze, KI und Schleudersitz bleiben die des Alpha Jets. Nase im Modell auf -z: preJet dreht sie auf +x wie beim
+  // alten Modell (GLB_ROT/PARK_GLB_ROT/TRAFFIC_ROT bleiben PI/2), faerbt ihn und nimmt die Waffen ab. span 11 wie bisher
+  // span 11 = die laengere Achse, wie beim Alpha Jet: beide sind im Spiel 11 m lang (Alpha Jet 8,1 m Spannweite, Eurofighter
+  // 8,5 m) – Parkplaetze, Traegerdeck und Kamera passen wie bisher. (spanQuer: true wuerde ihn auf 11 m SPANNWEITE bringen,
+  // dann ist er 14,3 m lang – gemessen C:/tmp/neu_modelle/masse.js)
+  AlphaJet: { data: () => window.ALPHAJET_GLB, span: 11,   yOff: 0, pre: (o) => euroVorbereiten(o) },
   Airbus:   { data: () => window.AIRBUS_GLB,   span: 27.1, yOff: 0 },
   Mustang:  { data: () => window.MUSTANG_GLB,  span: 11,   yOff: 0 },
   Transall: { data: () => window.TRANSALL_GLB, span: 20,   yOff: 0 },
@@ -7634,13 +7670,14 @@ function preloadGLB(name){
     // gestellt. orcaPunkte rechnet das Skinning mit. Bei den Modellen ohne Clips bleibt alles wie bisher.
     // (_clips statt userData.clips: three.js kopiert userData beim Klonen per JSON, siehe xwHaltung)
     obj._clips = gltf.animations || [];
+    if(cfg.pre) cfg.pre(obj);
     const haltung = xwHaltung(obj, 'unten');
     if(haltung) xwMaterial(obj);
     const mess = () => haltung ? new THREE.Box3().setFromPoints(orcaPunkte(obj)) : new THREE.Box3().setFromObject(obj);
     // auf Ziel-Spannweite normieren (größere Horizontalachse = Spannweite)
     const box = mess();
     const size = new THREE.Vector3(); box.getSize(size);
-    obj.scale.setScalar(cfg.span / Math.max(size.x, size.z));
+    obj.scale.setScalar(cfg.span / (cfg.spanQuer ? size.z : Math.max(size.x, size.z)));   // spanQuer: Nase auf x, Spannweite z
     // X/Z zentrieren, Unterseite auf y=0 (+ manueller Offset pro Modell)
     const box2 = mess();
     const c = new THREE.Vector3(); box2.getCenter(c);
@@ -7681,6 +7718,65 @@ function recolorWBR(root){
   });
 }
 function preloadAllGLB(){ Object.keys(GLB_CONFIG).forEach(preloadGLB); }
+// ---- Eurofighter (Modell des "AlphaJet") -----------------------------------------------------------------------------
+// Lackierung (Wunsch 22.10.2026): Fluegel, Canards und Seitenleitwerk rot, der Rumpf blau – nur die Aussenhaut
+// (material_0, die Teile liegen dort in EINEM Mesh: je Dreieck nach Lage). Original bleiben: Glaskanzel (13), Duesen (1, 2),
+// die dunkelgrauen Ruder und Klappen (3), Markierungen (9), Nase, Cockpit, Fahrwerk. Die Waffen (material_4: Raketen und
+// Behaelter unter den Fluegeln) sind weg.
+const EURO_ROT = 0xc8202a, EURO_BLAU = 0x1f4fbf;
+const EURO_RUMPF = 0.95;     // m (Modellmass): halbe Rumpfbreite – weiter aussen ist Fluegel/Canard
+function euroVorbereiten(o){
+  o.updateMatrixWorld(true);
+  const weg = [];
+  o.traverse(m => { if(m.isMesh && m.material && m.material.name === 'material_4') weg.push(m); });
+  for(const m of weg) m.parent.remove(m);
+  const rot = new THREE.Color(EURO_ROT), blau = new THREE.Color(EURO_BLAU), v = new THREE.Vector3(), c = new THREE.Color(), neu = new Map();
+  const hol = ['getX', 'getY', 'getZ', 'getW'];
+  o.traverse(m => {
+    if(!m.isMesh || !m.material || m.material.name !== 'material_0') return;
+    // jedes Dreieck mit eigenen Ecken (harte Farbkante) – von Hand: toNonIndexed kopiert in r128 die verschachtelten
+    // Puffer dieses Modells falsch (gemessen: zerrissene Geometrie)
+    const g0 = m.geometry, idx = g0.index, n = idx ? idx.count : g0.attributes.position.count, g = new THREE.BufferGeometry();
+    for(const [name, a] of Object.entries(g0.attributes)){ const k = a.itemSize, arr = new Float32Array(n * k);
+      for(let i = 0; i < n; i++){ const j = idx ? idx.getX(i) : i; for(let q = 0; q < k; q++) arr[i * k + q] = a[hol[q]](j); }
+      g.setAttribute(name, new THREE.BufferAttribute(arr, k)); }
+    const p = g.attributes.position, col = new Float32Array(p.count * 3);
+    // Lage im Modell (x quer, y hoch): Seitenleitwerk = hoch ueber dem Rumpf und schmal, Fluegel/Canards = weit aussen
+    for(let i = 0; i < p.count; i += 3){ let ax = 0, ay = 0;
+      for(let k = 0; k < 3; k++){ v.fromBufferAttribute(p, i + k).applyMatrix4(m.matrixWorld); ax += Math.abs(v.x) / 3; ay += v.y / 3; }
+      c.copy(ax > EURO_RUMPF || (ay > 2.15 && ax < 0.2) ? rot : blau);
+      for(let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    m.geometry = g;
+    if(!neu.has(m.material)){ const n2 = m.material.clone(); n2.vertexColors = true; n2.map = null; n2.metalness = 0.15; n2.roughness = 0.55; n2.needsUpdate = true; neu.set(m.material, n2); }
+    m.material = neu.get(m.material);
+  });
+  o.rotation.y = -Math.PI / 2;                       // Nase -z -> +x (wie das alte Modell)
+  o.updateMatrixWorld(true);
+}
+// Fahrwerk (Clip "Lndg gear": bei 0 s ausgefahren, am Ende eingefahren). Regeln (Wunsch 22.10.2026): ueber EURO_GEAR_ALT
+// ueber Grund einfahren; darunter und bei hoechstens 30 % Schub ausfahren; am Boden immer draussen. Fliegende KI-Jets und
+// der Vorbeiflug: eingefahren (euroHaltung(m, 'oben')).
+const EURO_GEAR_ALT = 50, EURO_GEAR_SCHUB = 0.3;
+function euroHaltung(m, haltung){
+  const c = (m._clips || []).find(a => a.name === 'Lndg gear'); if(!c) return;
+  const mx = m._mixer || (m._mixer = new THREE.AnimationMixer(m)); mx.stopAllAction();
+  const a = mx.clipAction(c); a.reset(); a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; a.play();
+  mx.setTime(haltung === 'oben' ? c.duration - 0.001 : 0); m.updateMatrixWorld(true);
+}
+const euro = { m: null, raus: true, k: 0 };          // k = 0 ausgefahren .. 1 eingefahren (laeuft weich nach)
+function euroModellNeu(m){ euro.m = m; m._clips = glbTemplates['AlphaJet']._clips || []; euro.raus = !!state.onGround || euro.raus; euro.k = euro.raus ? 0 : 1; euroHaltung(m, euro.raus ? 'unten' : 'oben'); }
+function updateEuroFahrwerk(dt){
+  if(!euro.m || MODEL_NAMES[currentModel] !== 'AlphaJet' || !euro.m.parent) return;
+  const c = (euro.m._clips || []).find(a => a.name === 'Lndg gear'); if(!c) return;
+  const agl = state.pos.y - xwGrund();
+  if(state.onGround) euro.raus = true;
+  else if(agl > EURO_GEAR_ALT) euro.raus = false;
+  else if(state.throttle <= EURO_GEAR_SCHUB) euro.raus = true;
+  const ziel = euro.raus ? 0 : 1, alt = euro.k;
+  euro.k += Math.sign(ziel - euro.k) * Math.min(Math.abs(ziel - euro.k), dt / c.duration);
+  if(euro.k !== alt || !euro.m._mixer) { euroHaltung(euro.m, 'unten'); euro.m._mixer.setTime(euro.k * (c.duration - 0.001)); }
+}
 
 // Feuerwehrboot-GLB (by gogiart) separat laden — kein fliegbares Modell.
 let boatTemplate = null;
@@ -11208,6 +11304,7 @@ function buildModel(name) {
     m.rotation.y = GLB_ROT[name] || 0;
     modelHolder.add(m);
     if(name === 'XWing') xwModellNeu(m);
+    if(name === 'AlphaJet') euroModellNeu(m);
     if(name === 'Mustang') m.traverse(o => { if(o.name === 'propeler') propSpin.push({ node: o, basis: o.quaternion.clone(), w: 0 }); });
     return { span: GLB_SPAN[name] || 11, scale: 1 };
   }
@@ -14297,6 +14394,7 @@ function spawnPlane(model, x, z){
   if(!glbTemplates[model]) return null;
   const group=new THREE.Group(), holder=new THREE.Group(); group.add(holder);
   const m=glbTemplates[model].clone(true); m.rotation.y=TRAFFIC_ROT[model]||0; holder.add(m);
+  if(model==='AlphaJet'){ m._clips = glbTemplates[model]._clips; euroHaltung(m, 'oben'); }   // fliegt: Fahrwerk drin
   const altOff=(Math.random()-0.5)*90;
   group.position.set(x, Math.max(60, state.pos.y+altOff), z); scene.add(group);
   const wantsTrail=(model==='Airbus'||model==='AlphaJet'||model==='Mustang');
@@ -14921,6 +15019,7 @@ function spawnFlyby(){
   start.y=state.pos.y+4+Math.random()*12;                          // tiefer Vorbeiflug (Action-Zone)
   const group=new THREE.Group(), holder=new THREE.Group(); group.add(holder);
   const m=glbTemplates['AlphaJet'].clone(true); m.rotation.y=TRAFFIC_ROT['AlphaJet']; holder.add(m);
+  m._clips = glbTemplates['AlphaJet']._clips; euroHaltung(m, 'oben');
   group.position.copy(start); scene.add(group);
   flyby={ group, holder, vel:fwd.clone().multiplyScalar(SOUND_SPEED+60), cone:makeFlybyCone(),
           coneT:0, boomed:false, life:6, fwd:fwd.clone() };
@@ -15048,6 +15147,8 @@ function loop(now){
   if(locale === 'earth') updateSea(dt);   // animierte Meereswellen (nur in der Erdwelt)
   for(const p of propMeshes) p.rotation.z += (10 + state.throttle*40) * dt;  // Propeller drehen
   updatePropSpin(dt);        // Propeller der Mustang (je nach Schub)
+  updateEuroFahrwerk(dt);    // Fahrwerk des Eurofighters (AlphaJet)
+  updateSubSchraube(dt);     // Schraube des U-Boots (je nach Fahrt)
   if(locale === 'earth') updateTrafficAll(dt);   // KI-Flugverkehr (Bahnen, Choreografie, Vorbeiflug)
   updateShipsSea(dt);        // Handelsschiffe auf dem Meer (feste Hindernisse, fahren gemaechlich)
   updateHarborBoats(dt);     // die Feuerwehrboote am Kai schwimmen mit der Duenung

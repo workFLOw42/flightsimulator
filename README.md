@@ -1106,7 +1106,9 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Modell | Künstler/in (Sketchfab) |
 |---|---|
 | Canadair CL-215 | **AlessioPassera** |
-| Dornier Alpha Jet A (West Germany) | **42manako** |
+| Dornier Alpha Jet A (West Germany) | **42manako** *(bis 22.10.2026)* |
+| Lowpoly Eurofighter Typhoon F2 *(Modell des „AlphaJet“)* | **SIpriv** |
+| Orthoceras – Steampunk Abyssal Cruiser *(Modell des U-Boots)* | **Red Kaiser** |
 | Airbus A380-800 | **OUTPISTON** |
 | Transall C-160 | **42manako** |
 | P-51 Mustang | **UlissesVinicios** |
