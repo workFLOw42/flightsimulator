@@ -2181,13 +2181,15 @@ const SHIP_TYPES = [
   // Fuer die Ausweichlogik ist das Tempo gleichgueltig: bei Land voraus (47,5 m = halbe Rumpflaenge)
   // haelt das Schiff an und dreht nur, statt weiterzufahren — bei 0,08 m Weg pro Frame ist die
   // Vorausschau unabhaengig von der Geschwindigkeit reichlich.
-  // Seit 22.10.2026 ist das Modell die Orthoceras (Steampunk-U-Boot by Red Kaiser, CC-BY-4.0): 95 m lang wie bisher,
-  // quer auf die alte Breite (23,2 m) gestaucht (breite), damit es weiter durch die Schlucht passt; der Bug liegt im
-  // Modell auf +z (rot180). Ohne Harpune (pre). wl 0,24: aufgetaucht steht der Rumpf ~3 m ueber Wasser wie vorher (Rumpf-
-  // oberkante seitlich bei 25,7 m ueber der Unterkante, gemessen C:/tmp/neu_modelle/test_sub.js), Kuppel und Turm ragen
-  // heraus. Tempo, Tauchen, Kurvenlage und Steuerung unveraendert (SUB_*).
-  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:95,  wl:0.24, spd:4.0, sym:'🛥️',
-    subDive:5.8, subPeriod:26, rot180:true, breite:23.2, pre:(o)=>subVorbereiten(o) },
+  // Seit 22.10.2026 ist das Modell die Orthoceras (Steampunk-U-Boot by Red Kaiser, CC-BY-4.0). Live-Wunsch: "wirkt viel zu
+  // gross, der Turm wie ein Gebaeude im Wasser" -> 60 m lang (vorher 95), quer auf die ALTE Breite (breite 23,2 m: es soll
+  // weiter gut durch die Schlucht passen) und in der Hoehe flach (hoch 0,55 der gleichmaessigen Skalierung: Kuppel und
+  // Turm ragen nur noch ~5 m heraus). Der Bug liegt im Modell auf +z (rot180). Ohne Harpune (pre).
+  // wl 0,115: aufgetaucht steht der Rumpf ~1,5 m ueber Wasser, Kuppel/Turm ~6 m (die Wasserlinie ist ein Anteil der LAENGE
+  // ueber der Unterkante; gemessen C:/tmp/neu_modelle/test_sub60.js: bei 0,16 lag der Rumpf 1,2 m unter Wasser).
+  // Tempo, Tauchen, Kurvenlage und Steuerung unveraendert (SUB_*).
+  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:60,  wl:0.115, spd:4.0, sym:'🛥️',
+    subDive:5.8, subPeriod:26, rot180:true, breite:23.2, hoch:0.55, pre:(o)=>subVorbereiten(o) },
 ];
 // Wie viele Schiffe gleichzeitig um den Spieler herum fahren, und in welchem Ring. Das Meer soll
 // belebt wirken, ohne dass man ständig ausweichen muss.
@@ -2256,7 +2258,10 @@ function preloadSeaShips(){
       // Einzelne Modelle sind gegen die Fahrtrichtung modelliert -> um 180 Grad drehen.
       if(def.rot180) obj.rotation.y += Math.PI;
       // breite: quer auf dieses Mass stauchen (das neue U-Boot auf die Breite des alten)
+      // (die Breite wird nur gestaucht, nie gedehnt: bei 60 m ist das neue Boot von sich aus ~16,7 m breit -> bleibt so,
+      // wenn es schmaler als die alte Breite ist)
       if(def.breite){ const q = Math.min(size.x, size.z) * obj.scale.x; if(q > def.breite){ const f = def.breite / q; if(size.x > size.z) obj.scale.z *= f; else obj.scale.x *= f; } }
+      if(def.hoch) obj.scale.y *= def.hoch;                                // flacher (U-Boot)
       obj.updateMatrixWorld(true);
       const box2 = new THREE.Box3().setFromObject(obj);
       const c = new THREE.Vector3(); box2.getCenter(c);
@@ -6122,10 +6127,10 @@ function updateOvalShadow(){
     px = eva.group.position.x; pz = eva.group.position.z;
     alt = Math.max(0, eva.group.position.y - evaFootY(px, pz));
     yawS = eva.yaw; rx = 0.9; rz = 0.9;
-  } else if(isSub()){                        // U-Boot: 95 m langer Rumpf
+  } else if(isSub()){                        // U-Boot: 60 m langer Rumpf (seit 22.10.2026, vorher 95)
     px = state.pos.x; pz = state.pos.z; alt = 0;
     const f = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
-    yawS = Math.atan2(f.x, f.z) + Math.PI; rx = 7.5; rz = 50;
+    yawS = Math.atan2(f.x, f.z) + Math.PI; rx = 7.5; rz = 32;
   } else {                                   // Feuerwehrboot: 16 m langer Rumpf
     px = state.pos.x; pz = state.pos.z; alt = 0;
     const f = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
@@ -6258,6 +6263,7 @@ function updateShadow(){
     }
   }
   planeShadow.position.set(state.pos.x, shadowY, state.pos.z);
+  { const delta = MODEL_NAMES[currentModel] === 'AlphaJet'; shDelta.visible = delta; shWing.visible = !delta; }   // Eurofighter: Deltafluegel
   // Kurs (Gierwinkel) übernehmen, damit der Umriss in Flugrichtung zeigt
   const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
   planeShadow.rotation.y = Math.atan2(fwd.x, fwd.z) + Math.PI;
@@ -11072,6 +11078,14 @@ planeShadow.renderOrder = 999;
 const shBody = new THREE.Mesh(new THREE.CircleGeometry(1, 24), shadowMat);
 shBody.rotation.x = -Math.PI/2; shBody.scale.set(1.2, 1, 4.5); shBody.renderOrder = 999;
 planeShadow.add(shBody);
+// Deltafluegel (Eurofighter): ein Dreieck statt der Ellipse – sonst lag unter den breiten Fluegeln kein Schatten, und er
+// sah aus, als laege er mit den Fluegeln auf (Live-Befund 22.10.2026). Groesse wie shWing (updateShadow skaliert beide).
+// Masse: Spitze 1,5 m vor der Mitte, Hinterkante 3,2 m dahinter, 4,3 m halbe Spannweite (der Eurofighter im Spiel: 11 m
+// lang, 8,5 m breit). Die Schatten-Gruppe zeigt mit +z nach vorn (rotation.y = Kurs + PI), die Form liegt in x/y -> -x
+// gedreht auf den Boden: y wird zu -z, also Spitze bei y = -1,5.
+const shDelta = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -1.5), new THREE.Vector2(-4.3, 3.2), new THREE.Vector2(4.3, 3.2)])), shadowMat);
+shDelta.rotation.x = -Math.PI/2; shDelta.renderOrder = 999; shDelta.visible = false;
+planeShadow.add(shDelta);
 const shWing = new THREE.Mesh(new THREE.CircleGeometry(1, 24), shadowMat);
 shWing.rotation.x = -Math.PI/2; shWing.scale.set(5.5, 1, 1.1); shWing.renderOrder = 999;
 planeShadow.add(shWing);
@@ -12509,7 +12523,10 @@ const CAM_CFG = {
   // Kamera und Heck statt 15,4 m, das Boot steht also ganz im Bild statt es zu fuellen. Der Bug
   // ist dann 123,8 m entfernt, knapp mehr als die Sichtweite am Grund (135 m deckt ihn, in der
   // Tiefe verliert er sich leicht im Blau — das gehoert dazu).
-  Sub:      { dist: 3.2,  hgt: 1.5 },
+  //
+  // 22.10.2026: das neue U-Boot ist 60 m lang (vorher 95) – Live-Wunsch "Kamera ein wenig weiter nach hinten": 2,9 ergibt
+  // 69,6 m Abstand, also ~40 m hinter dem Heck (vorher ~30 m).
+  Sub:      { dist: 2.9,  hgt: 1.5 },
 };
 function camCfg(){ return CAM_CFG[MODEL_NAMES[currentModel]] || { dist:1, hgt:1 }; }
 
@@ -12744,7 +12761,7 @@ const SUB_ROLL     = 0.18;   // wie stark es sich in die Kurve legt (rein optisc
 // wuerde das Boot die Tiefe nie aendern. 10 Grad sieht man kaum und steuert sich ruhig.
 // Die Sinkrate bleibt dieselbe, weil SUB_DIVE_EFF entsprechend steigt (siehe dort).
 const SUB_PMAX     = 0.17;
-const SUB_LOOK     = 47;     // m Vorausschau = halbe Rumpflaenge (95 m), wie BOAT_LOOK beim Boot
+const SUB_LOOK     = 30;     // m Vorausschau = halbe Rumpflaenge (60 m seit 22.10.2026, vorher 95), wie BOAT_LOOK beim Boot
 const SUB_HALF_W   = 12;     // m halbe Breite fuer die Umrisspruefung (Druckkoerper 23,2 m)
 // Wie weit vor dem Bug nach Ufer gesucht wird, wenn man mit Y aussteigen will (siehe buttonY).
 // 130 m: halbe Rumpflaenge (47) plus der Abstand, den das Boot vor dem Strand haelt. Beim Liegeplatz
