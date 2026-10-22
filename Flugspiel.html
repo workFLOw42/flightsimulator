@@ -4408,6 +4408,7 @@ function clearOrcas(){
 // war, verwerfen – Zwischenspeicher, Unterwasser-Zellen, Tiere – und die Schiffe, die jetzt nicht mehr im Wasser liegen, neu
 // setzen. Danach entsteht alles nach der Wasser-Definition (wasserTiefe) neu.
 function ortNeuBerechnen(){
+  blendenSofort();
   for(const c of [_islandCache, _bldgCache, _subBerthCache, _rockCache, _parkCache, _xwpCache, _wreckCache]) c.clear();
   seabedAtX = null; seabedAtZ = null;
   clearUwCells(); clearOrcas(); clearFish();
@@ -10506,6 +10507,15 @@ const UW_BAND = 1.5;
 function uwGeoBlend(von, nach, b){
   if(von <= 0 || nach <= 0) return von + (nach - von)*b;   // Notausgang, sollte nie greifen
   return Math.exp(Math.log(von) + (Math.log(nach) - Math.log(von))*b);
+}
+// Licht beim Ankommen an einem neuen Ort sofort richtig (Live-Befund 22.10.2026, Trip to Japan: "in Tokio ist die Szene erst
+// komplett ueberstrahlt und regelt sich dann" – nach der U-Boot-Schlucht stand uwBlend noch hoch, unter Wasser ist das Licht
+// sehr hell (Streulicht 1,75 + uwAmbient) und klang mit UW_RATE erst ab; ebenso spaceBlend nach dem Weltall). Die Spiele
+// rufen es beim Etappenstart; danach rechnen updateSpaceBlend/updateUnderwater wie immer weiter.
+function blendenSofort(){
+  uwBlend = 0; uwCamBlend = 0; uwAmbient.intensity = 0;
+  spaceBlend = locale === 'earth' ? Math.max(0, Math.min(1, (state.pos.y - ATMO_TOP) / (SPACE_Y - ATMO_TOP))) : 1;
+  updateSpaceBlend(0);
 }
 function updateUnderwater(dt){
   updateUwCamBlend(dt);          // Kamera-Zug (eigener Wert, siehe dort — nicht uwBlend)
