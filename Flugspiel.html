@@ -6276,6 +6276,9 @@ function updateShadow(){
   planeShadow.scale.set(scale, 1, scale);
   // nah = dunkel, hoch = blasser, aber Mindest-Deckkraft, damit er auf Wasser sichtbar bleibt
   shadowMat.opacity = (0.18 + 0.22 * (1 - f)) * SHADOW_DECK;
+  // Am Boden kraeftiger (Live-Befund 22.10.2026: auf der hellen Bahn war der Schatten kaum zu sehen, der Flieger wirkte, als
+  // laege er auf) – ein klarer Kontaktschatten unter Rumpf und Fluegeln
+  if(state.onGround && !isWaterCraft()) shadowMat.opacity = 0.55;
 }
 
 // ---------- Schleudersitz + Fallschirm (nur AlphaJet) ----------
@@ -6339,6 +6342,10 @@ function chuteSeaRescue(ch, dt){
 }
 // Ein gerettetes Boot mit abraeumen (wird ueberall dort aufgerufen, wo der Fallschirm entfernt wird).
 function clearChuteBoat(ch){ if(ch && ch.boat){ scene.remove(ch.boat); ch.boat = null; } }
+// Fallschirm geht auf: so viele Meter UEBER DER LANDESTELLE (Boden, Skipiste oder Meer – was dort unten ist), gilt fuer
+// alle Fallschirmspruenge der Spiele (Trip to Japan: Finale und Megasprung; Das Geheimland: fallschirm.js). Live-Wunsch
+// 22.10.2026: 75 m (vorher 120 m ueber Grund bzw. 45 m ueber dem Meer)
+const FALLSCHIRM_AUF = 75;
 function ejectSeat(){
   if((!isAlphaJet() && !isMustang()) || state.onGround || state.ejected || state.crashed) return;
   state.ejected = true;
@@ -12950,7 +12957,14 @@ function stepPhysicsKern(dt, inp){
 
   // Steuerraten aus dem aktiven Modell (Airbus träge, SuperCup wendig)
   const pitchRate=spec.pitch, rollRate=spec.roll, yawRate=0.7;
-  const e = new THREE.Euler(inp.pitch*pitchRate*dt, -inp.yaw*yawRate*dt, -inp.roll*rollRate*dt, 'XYZ');
+  // Am Boden rollt ein Flugzeug wie ein Auto (Live-Wunsch 22.10.2026, Trip to Japan + Geheimland): unter der Abhebe-
+  // geschwindigkeit tun Ziehen und Rollen nichts – sonst kippte es um seinen Ursprung, und Duesen bzw. Fluegel tauchten in
+  // die Bahn. Erst ab vTO hebt Ziehen die Nase (und er hebt ab). Gelenkt wird am Boden nur ueber das Gieren.
+  // Der X-Wing (VTOL) ist ausgenommen: er steigt senkrecht und zieht dabei die Nase nicht.
+  const amBodenGesperrt = state.onGround && !(spec.vtol) && state.vel.length() < spec.vTO;
+  const pIn = amBodenGesperrt ? 0 : (state.onGround ? Math.max(0, inp.pitch) : inp.pitch);   // am Boden nie Nase runter
+  const rIn = state.onGround ? 0 : inp.roll;
+  const e = new THREE.Euler(pIn*pitchRate*dt, -inp.yaw*yawRate*dt, -rIn*rollRate*dt, 'XYZ');
   const dq = new THREE.Quaternion().setFromEuler(e);
   state.quat.multiply(dq); state.quat.normalize();
 
@@ -13277,7 +13291,10 @@ function stepPhysicsKern(dt, inp){
     state.vel.x *= 0.995; state.vel.z *= 0.995;   // wenig Rollreibung -> rollt zum Abheben an
     state.onGround = true;
     const eul = new THREE.Euler().setFromQuaternion(state.quat,'YXZ');
-    eul.x *= 0.9; eul.z *= 0.9;                    // Nase am Boden waagerecht halten
+    // Nase am Boden waagerecht halten. Unter vTO GANZ waagerecht (sonst Fluegel/Duesen im Boden, siehe oben), darueber
+    // darf die Nase steigen (Rotation zum Abheben), nur nicht unter die Waagerechte
+    if(speed < spec.vTO && !spec.vtol){ eul.x = 0; eul.z = 0; }
+    else { eul.x = Math.max(0, eul.x) * 0.98; eul.z *= 0.9; }
     state.quat.setFromEuler(eul);
   } else {
     state.onGround = false;
@@ -13348,8 +13365,24 @@ function floatCanadair(dt){
 const _camRef = new THREE.Vector3();
 function planeCamRef(){
   _camRef.copy(state.pos);
-  _camRef.y = planeGroup.position.y;   // beim Canadair die schwimmende Hoehe, sonst identisch
+  _camRef.y = planeGroup.position.y + camBodenHub;   // beim Canadair die schwimmende Hoehe, sonst identisch
   return _camRef;
+}
+// Kamera am Boden (Live-Befund 22.10.2026: "auch wenn er korrekt auf den Raedern steht, sieht es so aus, als laege er auf
+// dem Boden"): der Ursprung der Flieger liegt an der Unterkante der Raeder, die Kamera zielte also auf den Boden und stand
+// knapp darueber – man sah unter den Fluegeln keinen Boden. Am Boden zielt sie auf die halbe Modellhoehe (der Rumpf) und
+// steht entsprechend hoeher; in der Luft gleitet das auf 0 zurueck (Fliegen unveraendert). Fuer alle Flugzeuge, nicht
+// fuer Boote/U-Boot (dort ist der Ursprung die Wasserlinie).
+let camBodenHub = 0, _camHubModell = null, _camHubH = 0;
+const CAM_BODEN_EXTRA = 1.5;   // m: am Boden zusaetzlich hoeher – schraeg von oben sieht man die Luft unter den Fluegeln
+function updateCamBodenHub(dt){
+  const flieger = !isWaterCraft() && !eva && locale === 'earth';
+  if(flieger && _camHubModell !== modelHolder.children[0]){
+    _camHubModell = modelHolder.children[0];
+    _camHubH = 0; if(_camHubModell){ const bb = new THREE.Box3().setFromObject(modelHolder); if(!bb.isEmpty()) _camHubH = Math.max(0, bb.max.y - planeGroup.position.y) * 0.5; }
+  }
+  const ziel = flieger && state.onGround ? _camHubH + CAM_BODEN_EXTRA : 0;
+  camBodenHub += (ziel - camBodenHub) * Math.min(1, dt * 1.5);
 }
 
 // ---------- Kamera ----------
@@ -15164,6 +15197,7 @@ function loop(now){
   if(locale === 'earth') updateSea(dt);   // animierte Meereswellen (nur in der Erdwelt)
   for(const p of propMeshes) p.rotation.z += (10 + state.throttle*40) * dt;  // Propeller drehen
   updatePropSpin(dt);        // Propeller der Mustang (je nach Schub)
+  updateCamBodenHub(dt);     // Kamera am Boden auf Rumpfhoehe (alle Flugzeuge)
   updateEuroFahrwerk(dt);    // Fahrwerk des Eurofighters (AlphaJet)
   updateSubSchraube(dt);     // Schraube des U-Boots (je nach Fahrt)
   if(locale === 'earth') updateTrafficAll(dt);   // KI-Flugverkehr (Bahnen, Choreografie, Vorbeiflug)
