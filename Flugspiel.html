@@ -382,6 +382,7 @@ function collectSeaIslands(ox, oz){
     const rSand = info.radius*BEACH_FACTOR, rAussen = rSand + SHORE_FADE_W;
     _seaIslands.push(info.wx, info.wz, rSand, rAussen*rAussen, info.radius*info.radius);
   }
+  for(const s of zusatzLand()){ const rA = s.r + SHORE_FADE_W; _seaIslands.push(s.x, s.z, s.r, rA*rA, s.r*s.r); }
 }
 // Wie oft die sichtbare Meeresflaeche neu gerechnet wird, je nach Hoehe. Nachgemessen ist der
 // Wellenhub am Bildschirm 333 px bei 10 m Hoehe, aber nur 6,7 px bei 500 m und 1,7 px bei 2.000 m —
@@ -517,6 +518,7 @@ function seabedY(x, z, islands){
       if(d < rand) rand = d;
     }
   }
+  for(const s of zusatzLand()){ const dd = Math.hypot(x - s.x, z - s.z) - s.r; if(dd < rand) rand = dd; }
   if(rand <= 0) return SEABED_SHORE_Y;           // unter Insel und Strand: knapp darunter
   // Vom Strand hinaus in die Tiefe – das Kuestenprofil (kuesteTiefe, Live-Wunsch 22.10.2026, fuer alle Inseln): ein
   // schmales Flachwasser, dann gleichmaessig auf KUESTE_MITTE_TIEF, dann steiler bis zur Meerestiefe. Vorher ein
@@ -1031,7 +1033,15 @@ function carrierInfo(cx, cz){
 }
 
 // Liegt Weltposition (x,z) auf einer Insel-Grasfläche?
+// Zusaetzliches Land der Spiele (Live-Befund 22.10.2026, Geheimland: die Waldinsel ist viel groesser als die Inselzelle
+// der Engine – hinter dem Wald kamen fuer die Engine sofort Meer, Schiffe, U-Boote und Wale): window.spielInseln() ->
+// [{ x, z, r }] Landscheiben. Sie gelten ueberall als Land (isOnLand, also auch wasserTiefe), das Meeresgitter versteckt
+// sich darunter wie unter jeder Insel (collectSeaIslands), und der Meeresboden faellt erst an ihrem Rand ab (seabedY).
+const _keineSpielInseln = [];
+// (eigener Name: eine globale function spielInseln wuerde den Haken window.spielInseln ueberschreiben)
+function zusatzLand(){ return (typeof window.spielInseln === 'function' && window.spielInseln()) || _keineSpielInseln; }
 function isOnLand(x, z) {
+  for(const s of zusatzLand()) if(Math.hypot(x - s.x, z - s.z) < s.r) return true;
   const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const info = islandInfo(pcx + dx, pcz + dz);
@@ -2439,8 +2449,8 @@ function placeSeaShip(sh, fx, fz){
     const x = fx + Math.cos(a)*d, z = fz + Math.sin(a)*d;
     if(!seaShipWaterFor(sh, x, z)) continue;
     if(!seaShipSpotFree(x, z, sh.len, sh)) continue;
+    { const h0 = sh.heading; sh.heading = Math.random()*Math.PI*2; const ok = seaShipSeitenFrei(sh, x, z) && seaShipWaterFor(sh, x - Math.sin(sh.heading) * (sh.hl || 50), z - Math.cos(sh.heading) * (sh.hl || 50)); if(!ok){ sh.heading = h0; continue; } }
     sh.x = x; sh.z = z;
-    sh.heading = Math.random()*Math.PI*2;
     if(sh.group){ sh.group.position.set(x, 0, z); sh.group.rotation.y = sh.heading; }
     return true;
   }
@@ -2568,7 +2578,7 @@ function updateShipsSea(dt){
     // Vor dem Bug muss Wasser sein: geprüft wird eine halbe Schiffslänge voraus, sonst schiebt sich
     // ein 300-m-Schiff mit dem Bug in den Strand, bevor sein Mittelpunkt Land erreicht.
     const ax = nx + fx*sh.hl, az = nz + fz*sh.hl;
-    if(seaShipWaterFor(sh, ax, az) && seaShipWaterFor(sh, nx, nz)){
+    if(seaShipWaterFor(sh, ax, az) && seaShipWaterFor(sh, nx, nz) && seaShipSeitenFrei(sh, nx, nz)){
       sh.x = nx; sh.z = nz;
     } else {
       // Land voraus -> abdrehen. Ein Schiff wendet langsam, also nur den Kurs ändern und diesen
@@ -4393,6 +4403,17 @@ function clearOrcas(){
 // Ist die Sprungstrecke frei? Anlauf: mindestens ORCA_TIEF_MIN Wasser; Flug: Wasser darunter (kein Land, kein Fels, kein
 // Schiff); Landung und Tauchphase: wieder mindestens ORCA_TIEF_MIN (Live-Wunsch 22.10.2026). Alle 6 m geprueft.
 // Die Spiele duerfen das erweitern (window.orcaSprungFreiExtra).
+// ---- Ortswechsel in den Spielen (Live-Befund 22.10.2026, Geheimland: nach dem Wechsel von der kleinen Waldinsel (88 m) zur
+// grossen (230 m) ohne Neuladen lagen Wale, Wracks und U-Boote mitten auf der Piste): alles, was fuer den alten Ort gerechnet
+// war, verwerfen – Zwischenspeicher, Unterwasser-Zellen, Tiere – und die Schiffe, die jetzt nicht mehr im Wasser liegen, neu
+// setzen. Danach entsteht alles nach der Wasser-Definition (wasserTiefe) neu.
+function ortNeuBerechnen(){
+  for(const c of [_islandCache, _bldgCache, _subBerthCache, _rockCache, _parkCache, _xwpCache, _wreckCache]) c.clear();
+  seabedAtX = null; seabedAtZ = null;
+  clearUwCells(); clearOrcas(); clearFish();
+  const F = worldFocus();
+  for(const sh of seaShips) if(sh.group && !(seaShipWaterFor(sh, sh.x, sh.z) && seaShipSeitenFrei(sh, sh.x, sh.z))) placeSeaShip(sh, F.x, F.z);
+}
 // ---- Wasser: wo ist freies Wasser? (Live-Wunsch 22.10.2026) ------------------------------------------------------------
 // EINE Definition fuer alle Tiere (Orcas, Forellen, Rochen, Seeloewen) statt Radien um die Inselmitte (die passten nur zu
 // einer Inselgroesse) und einzelner Land-Abfragen: wasserTiefe(x, z) = freie Wassertiefe dort, 0 = kein Wasser (Land,
@@ -4933,9 +4954,15 @@ function shipGridHit(sh, x, y, z, rand){
 // Fahrwasser für EIN BESTIMMTES Schiff: offenes Wasser, aber es selbst zählt nicht als Hindernis.
 // isOpenWater allein geht hier nicht — es fragt hitsBuilding, und das kennt seit dem Einbau auch die
 // Schiffe. Jedes Schiff hätte damit sein eigenes Fahrwasser gesperrt (gemessen: alle vier Typen).
+// Seit 22.10.2026 nach der gemeinsamen Wasser-Definition (wasserTiefe): genug Wasser unter dem Rumpf – nicht nur "kein Land"
+const SCHIFF_TIEF_MIN = 8;      // m Wassertiefe, die ein Schiff braucht
 function seaShipWaterFor(sh, x, z){
-  return !isOnLand(x, z) && !isOnBeach(x, z) && !isOnCarrier(x, z)
-         && !hitsBuilding(x, ISLAND_Y+2, z, false, sh);
+  return wasserTiefe(x, z) >= SCHIFF_TIEF_MIN && !hitsBuilding(x, ISLAND_Y+2, z, false, sh);
+}
+// ... auch an den Bordwaenden (vorher nur Bug und Mitte: ein 300-m-Schiff konnte mit der Seite ueber den Strand streifen)
+function seaShipSeitenFrei(sh, x, z){
+  const qx = Math.cos(sh.heading) * (sh.hw || 10), qz = -Math.sin(sh.heading) * (sh.hw || 10);
+  return seaShipWaterFor(sh, x + qx, z + qz) && seaShipWaterFor(sh, x - qx, z - qz);
 }
 // Ein Rumpf schiebt ein Boot beiseite — INNEN wie AUSSEN. Beides ist noetig, und zwar aus zwei
 // ganz verschiedenen Gruenden:
