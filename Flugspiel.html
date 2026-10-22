@@ -7586,6 +7586,19 @@ scene.add(planeGroup);
 const modelHolder = new THREE.Group(); // enthält das aktuelle Mesh, korrekt gedreht/skaliert
 planeGroup.add(modelHolder);
 let propMeshes = [];   // rotierende Propeller (Canadair)
+// Propeller der P-51 Mustang: das Modell bringt eine Animation mit (Knoten "propeler" dreht um seine eigene y-Achse,
+// gemessen aus den Schluesselbildern: q = Grundlage * Drehung um y). Statt des Clips dreht updatePropSpin den Knoten
+// selbst – je nach Schub: Motor an (man sitzt drin) = Leerlauf, mit Schub schneller; steht er leer da, steht er still.
+let propSpin = [];     // { node, basis, w }
+let propSpeed = 0;     // rad/s, folgt dem Soll weich (anlaufen, auslaufen)
+const PROP_LEER = 7, PROP_VOLL = 52;
+const _propQ = new THREE.Quaternion(), _propY = new THREE.Vector3(0, 1, 0);
+function updatePropSpin(dt){
+  if(!propSpin.length) return;
+  const soll = (typeof eva !== 'undefined' && eva) ? 0 : PROP_LEER + Math.max(0, state.throttle) * (PROP_VOLL - PROP_LEER);
+  propSpeed += (soll - propSpeed) * Math.min(1, dt * (soll > propSpeed ? 1.6 : 0.6));
+  for(const p of propSpin){ p.w = (p.w + propSpeed * dt) % (Math.PI * 2); p.node.quaternion.copy(p.basis).multiply(_propQ.setFromAxisAngle(_propY, p.w)); }
+}
 // Fahrwerk ist bei den FMS-Modellen fest im Mesh enthalten -> kein separates Fahrwerk.
 
 // ---------- Externe GLB-Modelle (Sketchfab) ----------
@@ -11166,7 +11179,7 @@ scene.add(ovalShadow);
 function buildModel(name) {
   // altes Mesh entfernen
   while (modelHolder.children.length) modelHolder.remove(modelHolder.children[0]);
-  propMeshes = [];
+  propMeshes = []; propSpin = [];
 
   // Das Feuerwehrboot ist kein Flugzeug-GLB: es kommt aus derselben Vorlage wie die
   // Rettungsboote (makeFireBoat), damit es genau so aussieht wie das, das zum Wrack fährt.
@@ -11195,6 +11208,7 @@ function buildModel(name) {
     m.rotation.y = GLB_ROT[name] || 0;
     modelHolder.add(m);
     if(name === 'XWing') xwModellNeu(m);
+    if(name === 'Mustang') m.traverse(o => { if(o.name === 'propeler') propSpin.push({ node: o, basis: o.quaternion.clone(), w: 0 }); });
     return { span: GLB_SPAN[name] || 11, scale: 1 };
   }
   // GLB noch nicht geladen -> leer lassen (wird nachgezogen, sobald preloadGLB fertig ist)
@@ -15033,6 +15047,7 @@ function loop(now){
   updateShadow();            // Höhen-Schatten am Boden (ab <=20 m)
   if(locale === 'earth') updateSea(dt);   // animierte Meereswellen (nur in der Erdwelt)
   for(const p of propMeshes) p.rotation.z += (10 + state.throttle*40) * dt;  // Propeller drehen
+  updatePropSpin(dt);        // Propeller der Mustang (je nach Schub)
   if(locale === 'earth') updateTrafficAll(dt);   // KI-Flugverkehr (Bahnen, Choreografie, Vorbeiflug)
   updateShipsSea(dt);        // Handelsschiffe auf dem Meer (feste Hindernisse, fahren gemaechlich)
   updateHarborBoats(dt);     // die Feuerwehrboote am Kai schwimmen mit der Duenung
