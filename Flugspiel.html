@@ -4400,6 +4400,27 @@ function clearOrcas(){
 // Grund, nicht in einem Hindernis) – fuer Tiere in der Tiefe. Die Spiele melden ihre Hindernisse ueber
 // window.wasserSperre(x, y, z): y undefined = "reicht das Hindernis bis an die Oberflaeche?", sonst "ist der Punkt im
 // Hindernis?" (Trip to Japan: die Felsen der Schlucht; Felsen sind zwar im Wasser, aber eben kein Wasser).
+// Boote auf dem Wasser, vor denen die Tiere ausweichen (Live-Wunsch 22.10.2026: "wenn irgendein Boot auf einen Wal zufaehrt,
+// tauchen diese weg oder schwimmen weg" – Fische und Rochen ganz entspannt; vor schwimmenden Kindern haben sie keine Angst):
+// das eigene Wasserfahrzeug an der Oberflaeche und was ein Spiel meldet (window.spielBoote() -> [{ x, z, fx, fz, v }])
+function booteAufDemWasser(){
+  const out = [];
+  if(locale !== 'earth') return out;
+  if(!eva && isWaterCraft()){ const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat); f.y = 0; f.normalize();
+    out.push({ x: state.pos.x, z: state.pos.z, fx: f.x, fz: f.z, v: state.vel.length(), tief: isSub() ? Math.max(0, seaYAt(state.pos.x, state.pos.z) - state.pos.y) : 0 }); }
+  if(typeof window.spielBoote === 'function'){ const b = window.spielBoote(); if(b) for(const q of b) out.push(Object.assign({ tief: 0 }, q)); }
+  return out;
+}
+// Faehrt das Boot b auf (x, z) zu? -> Ausweichrichtung (Kurs-Winkel wie heading der Tiere: Nase auf -Z), sonst null
+const AUSWEICH_R = 40, AUSWEICH_WINKEL = 0.6;
+function bootWeichen(b, x, z, r){
+  const rx = x - b.x, rz = z - b.z, d = Math.hypot(rx, rz) || 1e-3;
+  if(d > (r || AUSWEICH_R) || b.v < 0.5) return null;
+  if((rx * b.fx + rz * b.fz) / d < Math.cos(AUSWEICH_WINKEL)) return null;      // nicht vor dem Bug
+  const seite = (b.fx * rz - b.fz * rx) > 0 ? 1 : -1;                         // auf welcher Seite des Kurses liegt das Tier
+  const ax = -b.fz * seite, az = b.fx * seite;                                 // quer zum Kurs, nach aussen
+  return Math.atan2(-(ax + b.fx * 0.5), -(az + b.fz * 0.5));                   // schraeg nach vorn-aussen wegschwimmen
+}
 function wasserSperreAt(x, y, z){ return typeof window.wasserSperre === 'function' && !!window.wasserSperre(x, y, z); }
 function wasserTiefe(x, z){
   if(locale !== 'earth') return 0;
@@ -4427,11 +4448,13 @@ function orcaSprungFrei(o){
   if(typeof window.orcaSprungFreiExtra === 'function' && !window.orcaSprungFreiExtra(o, fx, fz, weg)) return false;
   return true;
 }
+let _bootListe = [];
 function updateOrcas(dt){
   if(locale !== 'earth'){ if(orcas.length) clearOrcas(); return; }
   if(!orcaTpl){ preloadOrca(); return; }
   if(!orcas.length){ spawnOrcas(); return; }
   const F = worldFocus();
+  _bootListe = booteAufDemWasser();
   for(const o of orcas){
     if(!o.placed){ o.placed = placeOrca(o, F.x, F.z); if(o.placed) buildOrcaBody(o); continue; }
     if(!o.group){ buildOrcaBody(o); if(!o.group) continue; }
@@ -4458,6 +4481,12 @@ function updateOrcas(dt){
     const ax = o.x + fx*30, az = o.z + fz*30;
     if(!imSprung && (wasserTiefe(ax, az) < ORCA_TIEF_MIN || hitsSeaShip(ax, ISLAND_Y+2, az)))
       o.heading += 1.2 * dt * (1 + Math.random());
+    // Booten ausweichen (nicht im Sprung, nicht die gezielten Spruenge der Spiele)
+    if(!imSprung && !o.sprungGeplant) for(const b of _bootListe){
+      if(o.deep && b.tief < 5) continue;                                      // Tiefsee-Tiere: nur das getauchte U-Boot
+      const w = bootWeichen(b, o.x, o.z, o.deep || b.tief > 5 ? 55 : AUSWEICH_R); if(w === null) continue;
+      o.heading += Math.max(-1.8 * dt, Math.min(1.8 * dt, Math.atan2(Math.sin(w - o.heading), Math.cos(w - o.heading)))); o.weicht = 2; }
+    if(o.weicht > 0) o.weicht -= dt;
     // liegt er doch einmal im Flachen oder an Land (Spielwechsel, groessere Insel, ein Hindernis): neu aussetzen
     if(!imSprung && wasserTiefe(o.x, o.z) < 2 && !o.sprungGeplant) placeOrca(o, F.x, F.z);
     // Zu weit weg -> an neuer Stelle aussetzen (die Herde begleitet den Spieler wie die Flotte).
@@ -4630,7 +4659,7 @@ const FORELLE_GRUPPEN = 3, FORELLE_JE = 4;
 const FORELLE_TIEF_MIN = TIER_TIEFE.forelle[0], FORELLE_TIEF_MAX = TIER_TIEFE.forelle[1];   // m Wassertiefe (Tabelle)
 const FORELLE_UNTER = 0.9;     // m: so weit bleibt der Ruecken mindestens unter der Wasseroberflaeche
 const FORELLE_ABST_MIN = 6, FORELLE_ABST_MAX = 35, FORELLE_WEG = 70;   // m um den Spieler
-const FORELLE_SPD = 0.9, FORELLE_FLUCHT = 4.5, FORELLE_SCHEU = 2.5;   // m/s, m/s, m
+const FORELLE_SPD = 0.9, FORELLE_FLUCHT = 1.6, FORELLE_SCHEU = 2.5;   // m/s, m/s (entspannt weg vom Boot), m
 const LOEWE_SICHT = 260;       // m: weiter weg vom Spieler werden die Seeloewen nicht bewegt (spart Rechenzeit)
 const LOEWE_SPD_LAND = 0.6, LOEWE_SPD_WASSER = 2.2;
 function strandGLB(key, win){
@@ -4701,8 +4730,8 @@ function updateForellen(dt, F, P){
   for(const g of strandleben.forellen){
     if(!g.da){ g.warte -= dt; if(g.warte <= 0){ forellenSetzen(g, F); g.warte = 2 + Math.random() * 4; } continue; }
     // weiterziehen: langsam, leichter Bogen; vor Land und zu flachem Wasser abdrehen
-    const nah = Math.hypot(P.x - g.x, P.z - g.z);
-    if(nah < FORELLE_SCHEU + 1.5 && g.flucht <= 0){ g.flucht = 2.2; g.kurs = Math.atan2(P.x - g.x, P.z - g.z); }   // weg vom Spieler: vorwaerts (-sin, -cos) = g - P
+    // vor schwimmenden Kindern keine Angst (Live-Wunsch 22.10.2026) – vor Booten ziehen sie ganz entspannt zur Seite
+    if(g.flucht <= 0) for(const b of booteAufDemWasser()){ const w = bootWeichen(b, g.x, g.z, 14); if(w !== null){ g.flucht = 3.5; g.kurs = w; break; } }
     g.flucht -= dt;
     const v = g.flucht > 0 ? FORELLE_FLUCHT : FORELLE_SPD;
     g.kurs += Math.sin(strandleben.t * 0.4 + g.x) * 0.25 * dt;
@@ -4754,6 +4783,7 @@ function updateRochen(dt, F){
     r.ph += dt;
     r.kurs += Math.sin(strandleben.t * 0.15 + r.ph * 0.3 + r.x * 0.01) * 0.35 * dt;
     const fx = -Math.sin(r.kurs), fz = -Math.cos(r.kurs);
+    for(const b of booteAufDemWasser()){ const w = bootWeichen(b, r.x, r.z, 20); if(w !== null) r.kurs += Math.max(-0.6 * dt, Math.min(0.6 * dt, Math.atan2(Math.sin(w - r.kurs), Math.cos(w - r.kurs)))); }
     if(strandTiefe(r.x + fx * 15, r.z + fz * 15) < ROCHEN_TIEF_MIN || !imWasser(r.x + fx * 15, r.y, r.z + fz * 15)) r.kurs += 0.9 * dt;
     else { r.x += fx * ROCHEN_SPD * dt; r.z += fz * ROCHEN_SPD * dt; }
     if(Math.hypot(F.x - r.x, F.z - r.z) > ROCHEN_WEG){ r.da = false; r.obj.visible = false; r.warte = 2 + Math.random() * 4; continue; }
@@ -6479,6 +6509,23 @@ function chuteSeaRescue(ch, dt){
 }
 // Ein gerettetes Boot mit abraeumen (wird ueberall dort aufgerufen, wo der Fallschirm entfernt wird).
 function clearChuteBoat(ch){ if(ch && ch.boat){ scene.remove(ch.boat); ch.boat = null; } }
+// Szene vorwaermen (Live-Befund 22.10.2026, Geheimland: "beim Einstieg in die Mustang ruckelt es"): gemessen ein Bild mit
+// 300-450 ms – die Kamera springt hinter den Flieger, dort kommen Dinge ins Bild, die noch nie gezeichnet wurden; beim ersten
+// Zeichnen laedt die Grafikkarte ihre Geometrien hoch und uebersetzt Shader. Hier wird alles Sichtbare einmal ohne Sichtkegel
+// in ein winziges Ziel gezeichnet – am besten waehrend einer Blende (die Spiele rufen es beim Etappenstart).
+let _vorwaermRT = null;
+function szeneVorwaermen(){
+  if(!renderer || !scene || !camera) return;
+  // das eigene Fahrzeug immer mit (es ist oft gerade ausgeblendet – im Geheimland, solange Joshi in der Hoehle ist)
+  const pgSicht = planeGroup.visible; planeGroup.visible = true;
+  const aus = [];
+  scene.traverse(o => { if((o.isMesh || o.isLine || o.isPoints || o.isSprite) && o.frustumCulled){ o.frustumCulled = false; aus.push(o); } });
+  try {
+    if(!_vorwaermRT) _vorwaermRT = new THREE.WebGLRenderTarget(4, 4);
+    renderer.compile(scene, camera);
+    const alt = renderer.getRenderTarget(); renderer.setRenderTarget(_vorwaermRT); renderer.render(scene, camera); renderer.setRenderTarget(alt);
+  } finally { for(const o of aus) o.frustumCulled = true; planeGroup.visible = pgSicht; }
+}
 // Fallschirm geht auf: so viele Meter UEBER DER LANDESTELLE (Boden, Skipiste oder Meer – was dort unten ist), gilt fuer
 // alle Fallschirmspruenge der Spiele (Trip to Japan: Finale und Megasprung; Das Geheimland: fallschirm.js). Live-Wunsch
 // 22.10.2026: 75 m (vorher 120 m ueber Grund bzw. 45 m ueber dem Meer)
@@ -12919,7 +12966,9 @@ const SUB_UFER_R   = 130;
 const SUB_SURF_Y   = 0;
 // Wie weit ueber dem Meeresboden es spaetestens aufhoert. Der Rumpf ist 13 m dick und der Ursprung
 // liegt auf der Wasserlinie, also 3 m ueber der Rumpfmitte — 12 m lassen den Kiel frei.
-const SUB_FLOOR_CLR = 12;
+// 22 m seit 22.10.2026: die tiefste Stelle des neuen U-Boots (die Schraube unten am Heck) liegt 20,9 m unter der
+// Wasserlinie – mit 12 m (fuer das alte Boot, Unterkante 14,6 m) verschwanden Schraube und Rumpf im Meeresboden
+const SUB_FLOOR_CLR = 22;
 // Sinkrate = Fahrt * sin(Nickwinkel) * dieser Faktor. Von 0,75 auf 2,16 erhoeht, weil die maximale
 // Nasenlage von 30 auf 10 Grad gesunken ist (SUB_PMAX) — nachgerechnet gibt das exakt dieselbe
 // Rate wie vorher: sin(30 Grad)*0,75 = 0,375 und sin(10 Grad)*2,16 = 0,375.
