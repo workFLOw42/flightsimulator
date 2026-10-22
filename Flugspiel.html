@@ -2181,15 +2181,15 @@ const SHIP_TYPES = [
   // Fuer die Ausweichlogik ist das Tempo gleichgueltig: bei Land voraus (47,5 m = halbe Rumpflaenge)
   // haelt das Schiff an und dreht nur, statt weiterzufahren — bei 0,08 m Weg pro Frame ist die
   // Vorausschau unabhaengig von der Geschwindigkeit reichlich.
-  // Seit 22.10.2026 ist das Modell die Orthoceras (Steampunk-U-Boot by Red Kaiser, CC-BY-4.0). Live-Wunsch: "wirkt viel zu
-  // gross, der Turm wie ein Gebaeude im Wasser" -> 60 m lang (vorher 95), quer auf die ALTE Breite (breite 23,2 m: es soll
-  // weiter gut durch die Schlucht passen) und in der Hoehe flach (hoch 0,55 der gleichmaessigen Skalierung: Kuppel und
-  // Turm ragen nur noch ~5 m heraus). Der Bug liegt im Modell auf +z (rot180). Ohne Harpune (pre).
-  // wl 0,115: aufgetaucht steht der Rumpf ~1,5 m ueber Wasser, Kuppel/Turm ~6 m (die Wasserlinie ist ein Anteil der LAENGE
-  // ueber der Unterkante; gemessen C:/tmp/neu_modelle/test_sub60.js: bei 0,16 lag der Rumpf 1,2 m unter Wasser).
-  // Tempo, Tauchen, Kurvenlage und Steuerung unveraendert (SUB_*).
-  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:60,  wl:0.115, spd:4.0, sym:'🛥️',
-    subDive:5.8, subPeriod:26, rot180:true, breite:23.2, hoch:0.55, pre:(o)=>subVorbereiten(o) },
+  // Seit 22.10.2026 ist das Modell die Orthoceras (Steampunk-U-Boot by Red Kaiser, CC-BY-4.0). Live-Wunsch: alle Masse im
+  // Verhaeltnis auf die alte Breite 23,2 m, nur der Turm gestaucht, so dass es mit Turm so hoch ist wie das alte (30,3 m):
+  // 83,4 m lang, 23,2 m breit, Rumpf 19,0 m, mit Turm 30,3 m (subVorbereiten staucht alles ueber dem Rumpf). Der Bug liegt
+  // im Modell auf +z (rot180). Ohne Harpune.
+  // wl 0,25: aufgetaucht steht der Rumpf ~3 m ueber Wasser wie beim alten (die Wasserlinie ist ein Anteil der LAENGE ueber
+  // der Unterkante; gemessen C:/tmp/neu_modelle/test_sub60c.js: bei 0,19 ragte er seitlich 8 m heraus -> 5 m tiefer).
+  // Tempo, Tauchen, Kurvenlage, Steuerung unveraendert (SUB_*).
+  { key:'sub',       glb:()=>window.SUBMARINE_GLB, len:83.4, wl:0.25, spd:4.0, sym:'🛥️',
+    subDive:5.8, subPeriod:26, rot180:true, pre:(o)=>subVorbereiten(o) },
 ];
 // Wie viele Schiffe gleichzeitig um den Spieler herum fahren, und in welchem Ring. Das Meer soll
 // belebt wirken, ohne dass man ständig ausweichen muss.
@@ -5089,6 +5089,25 @@ function subVorbereiten(o){
   o.updateMatrixWorld(true);
   const weg = []; o.traverse(n => { if(/harpoon/i.test(n.name)) weg.push(n); }); for(const n of weg) if(n.parent) n.parent.remove(n);
   o.traverse(n => { if(n.name === 'propeller_system_0') n.userData.subSchraube = true; });
+  // Turm stauchen: alles ueber der Rumpfoberkante (hoechstes Band, das noch 60 % der groessten Breite hat) wird in der Hoehe
+  // so zusammengeschoben, dass das Boot im Verhaeltnis zur Breite so hoch ist wie das alte (SUB_HOEHE / SUB_BREITE). Die
+  // Schraube (dreht sich) bleibt, wie sie ist.
+  { const SUB_BREITE = 23.2, SUB_HOEHE = 30.3, N = 60;
+    o.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new THREE.Vector3()), H = sz.y, quer = sz.x < sz.z ? 'x' : 'z';
+    const mq = (bb.min[quer] + bb.max[quer]) / 2, br = new Array(N).fill(0), v = new THREE.Vector3();
+    o.traverse(m => { if(!m.isMesh) return; const p = m.geometry.attributes.position; for(let i = 0; i < p.count; i++){ v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      const j = Math.min(N - 1, Math.max(0, Math.floor((v.y - bb.min.y) / H * N))); br[j] = Math.max(br[j], Math.abs(v[quer] - mq) * 2); } });
+    const maxB = Math.max(...br); let oben = 0; for(let j = 0; j < N; j++) if(br[j] >= 0.6 * maxB) oben = j + 1;
+    const top = bb.min.y + oben / N * H, soll = sz[quer] * SUB_HOEHE / SUB_BREITE, k = Math.max(0.2, Math.min(1, (soll - (top - bb.min.y)) / (bb.max.y - top)));
+    const unterSchraube = (m) => { for(let q = m; q; q = q.parent) if(q.userData.subSchraube) return true; return false; };
+    const inv = new THREE.Matrix4();
+    o.traverse(m => { if(!m.isMesh || unterSchraube(m)) return;
+      m.geometry = m.geometry.clone(); inv.copy(m.matrixWorld).invert();
+      const p = m.geometry.attributes.position;
+      for(let i = 0; i < p.count; i++){ v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+        if(v.y > top){ v.y = top + (v.y - top) * k; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
+      p.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }); }
   // Metall 1 ohne Umgebungsbild wird schwarz (gemessen: das ganze Boot dunkel) – Messing und Kupfer sollen leuchten
   const fertig = new Set(); o.traverse(n => { if(!n.isMesh || fertig.has(n.material)) return; fertig.add(n.material); n.material.metalness = 0.35; n.material.roughness = 0.55; n.material.needsUpdate = true; });
 }
@@ -6127,10 +6146,10 @@ function updateOvalShadow(){
     px = eva.group.position.x; pz = eva.group.position.z;
     alt = Math.max(0, eva.group.position.y - evaFootY(px, pz));
     yawS = eva.yaw; rx = 0.9; rz = 0.9;
-  } else if(isSub()){                        // U-Boot: 60 m langer Rumpf (seit 22.10.2026, vorher 95)
+  } else if(isSub()){                        // U-Boot: 83,4 m langer Rumpf (seit 22.10.2026, vorher 95)
     px = state.pos.x; pz = state.pos.z; alt = 0;
     const f = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
-    yawS = Math.atan2(f.x, f.z) + Math.PI; rx = 7.5; rz = 32;
+    yawS = Math.atan2(f.x, f.z) + Math.PI; rx = 7.5; rz = 44;
   } else {                                   // Feuerwehrboot: 16 m langer Rumpf
     px = state.pos.x; pz = state.pos.z; alt = 0;
     const f = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
@@ -12531,9 +12550,9 @@ const CAM_CFG = {
   // ist dann 123,8 m entfernt, knapp mehr als die Sichtweite am Grund (135 m deckt ihn, in der
   // Tiefe verliert er sich leicht im Blau — das gehoert dazu).
   //
-  // 22.10.2026: das neue U-Boot ist 60 m lang (vorher 95) – Live-Wunsch "Kamera ein wenig weiter nach hinten": 2,9 ergibt
-  // 69,6 m Abstand, also ~40 m hinter dem Heck (vorher ~30 m).
-  Sub:      { dist: 2.9,  hgt: 1.5 },
+  // 22.10.2026: das neue U-Boot ist 83,4 m lang – Live-Wunsch "Kamera ein wenig weiter nach hinten": 3,4 ergibt 81,6 m
+  // Abstand, also ~40 m hinter dem Heck (beim alten 95-m-Boot ~30 m).
+  Sub:      { dist: 3.4,  hgt: 1.5 },
 };
 function camCfg(){ return CAM_CFG[MODEL_NAMES[currentModel]] || { dist:1, hgt:1 }; }
 
@@ -12768,7 +12787,7 @@ const SUB_ROLL     = 0.18;   // wie stark es sich in die Kurve legt (rein optisc
 // wuerde das Boot die Tiefe nie aendern. 10 Grad sieht man kaum und steuert sich ruhig.
 // Die Sinkrate bleibt dieselbe, weil SUB_DIVE_EFF entsprechend steigt (siehe dort).
 const SUB_PMAX     = 0.17;
-const SUB_LOOK     = 30;     // m Vorausschau = halbe Rumpflaenge (60 m seit 22.10.2026, vorher 95), wie BOAT_LOOK beim Boot
+const SUB_LOOK     = 42;     // m Vorausschau = halbe Rumpflaenge (83,4 m seit 22.10.2026, vorher 95), wie BOAT_LOOK beim Boot
 const SUB_HALF_W   = 12;     // m halbe Breite fuer die Umrisspruefung (Druckkoerper 23,2 m)
 // Wie weit vor dem Bug nach Ufer gesucht wird, wenn man mit Y aussteigen will (siehe buttonY).
 // 130 m: halbe Rumpflaenge (47) plus der Abstand, den das Boot vor dem Strand haelt. Beim Liegeplatz
