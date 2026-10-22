@@ -6131,6 +6131,7 @@ const SHADOW_MAXALT = 20;
 const SHADOW_LIFT = 0.045;     // m ueber festem Boden (siehe updateOvalShadow); Spiele legen eigene Schatten genauso hoch
 // Gesamtstaerke der weichen Schatten (Live-Wunsch 20.10.2026: "dezenter"): 70 % der frueheren Deckkraft
 const SHADOW_DECK = 0.7;
+const SCHATTEN_HINTEN = 1.8;   // m: am Boden so weit nach hinten versetzt (hinter dem Heck sichtbar)
 // Der ovale Schatten fuer Boote und den Astronauten. Getrennt von updateShadow, weil die Bezugsgroessen
 // andere sind: nicht state.pos und der Flugzeugkurs, sondern die Position des Boots bzw. der Figur.
 // Beim Astronauten ist die Hoehe interessant (er huepft, auf dem Mond sechsmal so hoch) — der
@@ -6274,7 +6275,7 @@ function updateShadow(){
   // 5,5 m ist die halbe Spannweite des Umrisses (shWing.scale.x), das groesste Mass des Schattens.
   // Nur ueber offenem Wasser die Wellen abtasten: an Land und auf dem TRAEGERDECK ist die Flaeche
   // eben, und ein seaYAt in der Naehe des Traegers wuerde den Schatten vom Deck ins Wasser ziehen.
-  let shadowY = surfY + 0.15;
+  let shadowY = surfY + (state.onGround ? 0.03 : 0.15);       // am Boden direkt auf der Flaeche (unter den Raedern)
   if(erde && !overLand && !onCar){
     for(let a = 0; a < 6.283; a += Math.PI/4){
       const s2 = seaYAt(state.pos.x + Math.sin(a)*5.5, state.pos.z + Math.cos(a)*5.5);
@@ -6282,6 +6283,9 @@ function updateShadow(){
     }
   }
   planeShadow.position.set(state.pos.x, shadowY, state.pos.z);
+  // am Boden ragt er etwas nach hinten heraus (Live-Wunsch 22.10.2026: nach dem Einsteigen sieht man von hinten drauf – so
+  // ist er hinter dem Heck zu sehen, wie ein Schatten der tiefstehenden Sonne)
+  if(state.onGround && !isWaterCraft()){ const hb = new THREE.Vector3(0, 0, 1).applyQuaternion(state.quat); hb.y = 0; if(hb.lengthSq() > 1e-6){ hb.normalize(); planeShadow.position.x += hb.x * SCHATTEN_HINTEN; planeShadow.position.z += hb.z * SCHATTEN_HINTEN; } }
   { const delta = MODEL_NAMES[currentModel] === 'AlphaJet'; shDelta.visible = delta; shWing.visible = !delta; }   // Eurofighter: Deltafluegel
   // Kurs (Gierwinkel) übernehmen, damit der Umriss in Flugrichtung zeigt
   const fwd = new THREE.Vector3(0,0,-1).applyQuaternion(state.quat);
@@ -6297,7 +6301,7 @@ function updateShadow(){
   shadowMat.opacity = (0.18 + 0.22 * (1 - f)) * SHADOW_DECK;
   // Am Boden kraeftiger (Live-Befund 22.10.2026: auf der hellen Bahn war der Schatten kaum zu sehen, der Flieger wirkte, als
   // laege er auf) – ein klarer Kontaktschatten unter Rumpf und Fluegeln
-  if(state.onGround && !isWaterCraft()) shadowMat.opacity = 0.55;
+  if(state.onGround && !isWaterCraft()) shadowMat.opacity = 0.85;
 }
 
 // ---------- Schleudersitz + Fallschirm (nur AlphaJet) ----------
@@ -11109,7 +11113,10 @@ planeShadow.add(shBody);
 // Masse: Spitze 1,5 m vor der Mitte, Hinterkante 3,2 m dahinter, 4,3 m halbe Spannweite (der Eurofighter im Spiel: 11 m
 // lang, 8,5 m breit). Die Schatten-Gruppe zeigt mit +z nach vorn (rotation.y = Kurs + PI), die Form liegt in x/y -> -x
 // gedreht auf den Boden: y wird zu -z, also Spitze bei y = -1,5.
-const shDelta = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -1.5), new THREE.Vector2(-4.3, 3.2), new THREE.Vector2(4.3, 3.2)])), shadowMat);
+// Live-Befund 22.10.2026 ("der Jet hat immer noch keinen Schatten, auch von der Seite nicht"): das Dreieck war mit 4,7 m
+// halb so lang wie der Jet und auf der hellen Bahn kaum zu sehen -> volle Laenge (Nase 5,5 m vor, Heck 5,5 m hinter der
+// Mitte), dazu der Rumpfstreifen (shBody)
+const shDelta = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -5.5), new THREE.Vector2(-4.4, 3.4), new THREE.Vector2(-1.2, 5.5), new THREE.Vector2(1.2, 5.5), new THREE.Vector2(4.4, 3.4)])), shadowMat);
 shDelta.rotation.x = -Math.PI/2; shDelta.renderOrder = 999; shDelta.visible = false;
 planeShadow.add(shDelta);
 const shWing = new THREE.Mesh(new THREE.CircleGeometry(1, 24), shadowMat);
@@ -13384,9 +13391,14 @@ function floatCanadair(dt){
 const _camRef = new THREE.Vector3();
 function planeCamRef(){
   _camRef.copy(state.pos);
-  _camRef.y = planeGroup.position.y + camBodenHub;   // beim Canadair die schwimmende Hoehe, sonst identisch
+  _camRef.y = planeGroup.position.y;   // beim Canadair die schwimmende Hoehe, sonst identisch
   return _camRef;
 }
+// Bezugspunkt der KAMERA: wie planeCamRef, am Boden auf Rumpfhoehe (camBodenHub). Getrennt, weil der Schatten (updateShadow)
+// planeCamRef fuer die Hoehe ueber Grund nimmt – mit dem Hub darin galt der Jet am Boden als einige Meter hoch, der Schatten
+// war gross, blass und kaum zu sehen (Live-Befund 22.10.2026: "erst ein paar Meter in der Luft sieht man ihn")
+const _camRefK = new THREE.Vector3();
+function camRefKamera(){ _camRefK.copy(planeCamRef()); _camRefK.y += camBodenHub; return _camRefK; }
 // Kamera am Boden (Live-Befund 22.10.2026: "auch wenn er korrekt auf den Raedern steht, sieht es so aus, als laege er auf
 // dem Boden"): der Ursprung der Flieger liegt an der Unterkante der Raeder, die Kamera zielte also auf den Boden und stand
 // knapp darueber – man sah unter den Fluegeln keinen Boden. Am Boden zielt sie auf die halbe Modellhoehe (der Rumpf) und
@@ -13652,7 +13664,7 @@ function updateCamera(){
   // 42-m-Nebel ueberhaupt zu sehen war. Das ist RUECKGEBAUT: bei 95 m Rumpflaenge sass sie damit
   // im Boot. Geloest ist es jetzt ueber die Sichtweite (UW_FOG_FAR 150 m) — der richtige Hebel,
   // denn zu sehen war das Problem, nicht der Abstand.
-  const desired = planeCamRef().clone()
+  const desired = camRefKamera().clone()
     .addScaledVector(back, cfg.dist*cc.dist + camBackExtra())
     .addScaledVector(upV,  cfg.height*cc.hgt);
   // Nur in der Inselwelt ist y = 0 der Meeresboden. Im Weltall liegt die Erdkugel UNTER dem Spieler
@@ -13709,8 +13721,8 @@ function updateCamera(){
   // Zeitkonstante bei 60, 45, 30 und 20 fps konstant bei 25,1 ms.
   const k = frameLerp(Math.min(0.5, cfg.lerp * (1 + camSpd/120)), dtCam);
   // Bezug ist die ANGEZEIGTE Position (siehe planeCamRef) — beim schwimmenden Canadair weicht sie
-  // von state.pos ab, sonst sind beide gleich.
-  const ref = planeCamRef();
+  // von state.pos ab, sonst sind beide gleich. Am Boden auf Rumpfhoehe (camRefKamera).
+  const ref = camRefKamera();
   // Den Abstand aus dem VORIGEN Bild nehmen, nicht camera.position - ref: camera.position stammt aus dem vorigen Bild,
   // ref schon aus diesem – darin steckte die Flugstrecke eines Bildes, und weil k bei hohem Tempo auf 0,5 gedeckelt ist,
   // blieb im Gleichgewicht genau diese Strecke als Rueckstand stehen. Gemessen bei Warp (12.000 m/s, 60 fps): Kamera
