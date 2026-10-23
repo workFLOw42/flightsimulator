@@ -12993,7 +12993,9 @@ function readInput() {
 }
 
 // ---- Verfolgerkamera fuer Kunstflug (Erde) – Engine-Standard seit 23.10.2026 (vorher nur in Trip to Japan) ---------------------
-// Nur fuer kunstflugfaehige Flieger (spec.aero: Mustang, Eurofighter …) – die anderen fliegen keinen Looping. Abschalten: kunstflugAus
+// Nur fuer kunstflugfaehige Flieger (spec.aero: Mustang, Eurofighter, X-Wing …) – die anderen fliegen keinen Looping. Ueber
+// der Erde und seit 23.10.2026 auch ueber Mond und Mars (dort fliegt der X-Wing; im Weltall rollt die Kamera weiter mit).
+// Abschalten: kunstflugAus
 // (oder STORY.kunstflugAus eines Spiels, z. B. in der Vulkanhoehle mit eigener Kamera).
 // Live-Wunsch: im Steilflug verdrehte sich die Kamera, bei 90 Grad sprang sie einmal um den Flieger
 // herum (gemessen 125 Grad in einem Bild), im Looping klappte das Bild oben um (178 Grad). Ursache in der
@@ -13014,7 +13016,7 @@ const kam = { an: false, up: new THREE.Vector3(0, 1, 0), back: new THREE.Vector3
 const _kF = new THREE.Vector3(), _kU = new THREE.Vector3(), _kW = new THREE.Vector3(), _kD = new THREE.Vector3(), _kX = new THREE.Vector3();
 let kunstflugAus = false;
 function kunstflugMoeglich(){
-  return !kunstflugAus && !(window.STORY && window.STORY.kunstflugAus) && spec && spec.aero && !eva && !parachute && sideView === 0 && locale === 'earth' && !isSub() && !spec.boat && !state.crashed && !state.onGround;
+  return !kunstflugAus && !(window.STORY && window.STORY.kunstflugAus) && spec && spec.aero && !eva && !parachute && sideView === 0 && (locale === 'earth' || locale === 'moon' || locale === 'mars') && !isSub() && !spec.boat && !state.crashed && !state.onGround;
 }
 // true = diese Kamera hat das Bild gemacht (dann die Engine-Kamera nicht rufen)
 function kunstflugKamera(camOrig){
