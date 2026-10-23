@@ -4672,7 +4672,9 @@ function orcaPose(o, dt, swimY){
 const strandleben = { an: false, forellen: [], loewen: [], rochen: [], tpl: {}, laedt: {}, t: 0 };
 const ROCHEN_N = 5, ROCHEN_LEN = 1.6;       // Anzahl um den Spieler, Spannweite (m)
 const ROCHEN_TIEF_MIN = TIER_TIEFE.rochen[0], ROCHEN_UNTER = 2.5;   // m Wassertiefe mindestens (Tabelle), m unter der Oberflaeche
-const ROCHEN_ABST_MIN = 25, ROCHEN_ABST_MAX = 160, ROCHEN_WEG = 260;   // m um den Spieler
+// naeher am Spieler (Live-Befund 22.10.2026: "noch keinen Rochen schwimmen gesehen" – mit 25..160 m lagen sie meist ausserhalb
+// der Sicht unter Wasser)
+const ROCHEN_ABST_MIN = 8, ROCHEN_ABST_MAX = 60, ROCHEN_WEG = 130;   // m um den Spieler
 const ROCHEN_SPD = 1.6, ROCHEN_GRUND = 0.8;  // m/s, m ueber dem Meeresgrund
 const FORELLE_LEN = 0.45;      // m – echte Forellen sind 30 bis 60 cm; mit 25 cm sah man sie im Wasser kaum
 const FORELLE_GRUPPEN = 3, FORELLE_JE = 4;
@@ -4705,6 +4707,13 @@ function strandGLB(key, win){
     if(mx0){ mx0.stopAllAction(); mx0.uncacheRoot(obj); }
     obj.traverse(o => { if(o.isMesh){ o.castShadow = false; o.frustumCulled = false; } });
     const w = new THREE.Group(); w.add(obj); w.userData.clips = g.animations || [];
+    // Seeloewe/Robbe: wie tief reicht der Koerper je Haltung unter den Ursprung? (Live-Befund 22.10.2026: beim Liegen lagen sie
+    // halb im Sand – die Liegehaltungen reichen tiefer als der Ursprung). Einmal je Clip in der Mitte gemessen, beim Liegen
+    // an Land um genau so viel angehoben (updateLoewen)
+    if(key === 'seeloewe' || key === 'robbe'){ const unten = {}, mx = new THREE.AnimationMixer(w);
+      for(const c of w.userData.clips){ mx.stopAllAction(); mx.clipAction(c).play(); mx.setTime(c.duration * 0.5); w.updateMatrixWorld(true);
+        unten[c.name] = new THREE.Box3().setFromPoints(orcaPunkte(w)).min.y; }
+      mx.stopAllAction(); mx.uncacheRoot(w); w.userData.unten = unten; }
     strandleben.tpl[key] = w;
   }, () => { strandleben.laedt[key] = false; });
 }
@@ -4883,7 +4892,10 @@ function updateLoewen(dt, F){
     // Hoehe: an Land auf dem Sand, im Wasser mit dem Ruecken knapp unter der Oberflaeche, beim Treten Kopf heraus
     const tief = strandTiefe(t.x, t.z);
     let y;
-    if(tief <= 0.6) y = Math.max(evaFootY(t.x, t.z), tief > 0 ? seaYAt(t.x, t.z) - 0.25 : -1e9);
+    // an Land die Haltung ausgleichen (unten: so weit reicht der Koerper unter den Ursprung), weich beim Clipwechsel
+    const un = strandleben.tpl[t.art].userData.unten, soll = (un && t.clip && un[t.clip.name] !== undefined) ? Math.max(0, -un[t.clip.name]) : 0;
+    t.hub = (t.hub || 0) + (soll - (t.hub || 0)) * Math.min(1, dt * 2.5);
+    if(tief <= 0.6) y = Math.max(evaFootY(t.x, t.z) + (tief <= 0 ? t.hub : 0), tief > 0 ? seaYAt(t.x, t.z) - 0.25 : -1e9);
     else y = seaYAt(t.x, t.z) - (t.zustand === 'planschen' && t.clip && /water_idle/.test(t.clip.name) ? 0.85 : 0.3);
     t.obj.position.set(t.x, y, t.z); t.obj.rotation.set(0, t.kurs, 0);
   }
@@ -10594,13 +10606,18 @@ function updateUnderwater(dt){
   // kind keinen unterschied macht ob im flachen oder tiefen wasser". Am Grund bleiben damit 92 %
   // des Lichts statt 70 %. Ein kleiner Rest Verlauf bleibt, damit Tiefe ueberhaupt spuerbar ist.
   const dunkel = 1 - 0.08*tief;
-  hemiLight.intensity = hemiLight.intensity + (1.75*dunkel - hemiLight.intensity)*b;
+  // Schwimmer (zu Fuss im Wasser) nur halb so stark aufhellen (Live-Befund 22.10.2026: "wenn Samu schwimmt, ist der Meeresboden
+  // ueberstrahlt hell, im U-Boot ist er ok" – die Aufhellung ist fuer die Tiefe gedacht; beim Schwimmen ist man im flachen
+  // Wasser ueber hellem Sand)
+  const st = eva ? UW_SCHWIMMER : 1;
+  hemiLight.intensity = hemiLight.intensity + (1.75*dunkel*st - hemiLight.intensity)*b;
   sun.intensity       = sun.intensity       + (0.60*dunkel - sun.intensity      )*b;
   // Das richtungslose Licht (siehe uwAmbient): es macht aus der schwarzen Bootssilhouette einen
   // Koerper und hebt den Meeresboden vom Wasser ab. 0,75 ist kraeftig, aber unter Wasser gehoert
   // das so — dort gibt es kaum Schatten, weil das Licht an jedem Wasserteilchen gestreut wird.
-  uwAmbient.intensity = uwAmbient.intensity + (0.95*dunkel - uwAmbient.intensity)*b;
+  uwAmbient.intensity = uwAmbient.intensity + (0.95*dunkel*st - uwAmbient.intensity)*b;
 }
+const UW_SCHWIMMER = 0.5;
 
 // ---------- Weltraum-Anzeige über dem Flieger ----------
 // Gleiche Machart und Größe wie die Wassertropfen/Kisten: ein 60-px-Symbol, das an die projizierte
