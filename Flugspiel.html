@@ -14406,17 +14406,37 @@ function setTxt(el, val){
   if(el.textContent !== s) el.textContent = s;
 }
 // ---- Schubbalken (rechts, unter Radar und Gyro) -----------------------------------------------------
-// Uebernommen aus "Trip to Japan": in allen Fahrzeugen ein senkrechter Schubbalken. 11 Segmente von unten:
-//   1 rot = Umkehrschub (Bremse) · 2 senfgelb = 10 % · 3 gelbgruen = 20 % · 4 gruen = 30 % · 5-11 = 40-100 %, fliessend
-//   von gruen nach blau. Bei 0 % ist der Balken leer. Zu Fuss (auch am Jetpack) nicht.
+// Uebernommen aus "Trip to Japan": in allen Fahrzeugen ein senkrechter Schubbalken. Seit 23.10.2026 10 Segmente von unten
+// (das rote Umkehrschub-Segment ist weg): 1 senfgelb = 10 % · 2 gelbgruen = 20 % · 3 gruen = 30 % · 4-10 = 40-100 %,
+// fliessend von gruen nach blau. Bei 0 % ist der Balken leer. Bremse (Umkehrschub: C, A am Controller, X beim
+// Kurzschluss) = ALLE Segmente rot. Abstaende: im Flugzeug zwischen 10/20 % und 30/40 % um die Haelfte groesser, im X-Wing
+// zwischen 10/20 % und 20/30 %, im Boot/U-Boot alle gleich (schubLuecken). Zu Fuss (auch am Jetpack) nicht.
 // Die Prozentzahl steht schon oben links im HUD (nicht doppelt).
-const SCHUB_N = 11;
-const SCHUB_FEST = ['#e8352b', '#d4a017', '#9acd32', '#2ecc40'];   // rot, senfgelb, gelbgruen, gruen
-function schubFarbe(i){                                    // i = 0..10 (Segment von unten)
+const SCHUB_N = 10;
+const SCHUB_FEST = ['#d4a017', '#9acd32', '#2ecc40'];     // senfgelb, gelbgruen, gruen
+const SCHUB_BREMSE = '#e8352b';                            // rot: alle Segmente beim Bremsen
+function schubFarbe(i){                                    // i = 0..9 (Segment von unten, i = (i + 1) * 10 %)
   if(i < SCHUB_FEST.length) return SCHUB_FEST[i];
-  const k = (i - 3) / 7;                                   // 40 % -> 0,14 .. 100 % -> 1
+  const k = (i - 2) / 7;                                   // 40 % -> 0,14 .. 100 % -> 1
   const a = [46, 204, 64], b = [40, 110, 255];             // gruen -> blau
   return 'rgb(' + a.map((v, j) => Math.round(v + (b[j] - v) * k)).join(',') + ')';
+}
+// Segmente, unter denen der Abstand groesser ist (Index von unten: 1 = zwischen 10 und 20 %). art: 'boot' | 'xwing' |
+// 'flieger', sonst aus dem aktuellen Fahrzeug
+function schubLuecken(art){
+  art = art || (isWaterCraft() ? 'boot' : isXWing() ? 'xwing' : 'flieger');
+  return art === 'boot' ? [] : art === 'xwing' ? [1, 2] : [1, 3];
+}
+// Segmente einfaerben (auch fuer die eigenen Balken der Spiele): seg = Elemente von unten, g = Schub (-1..1), gap =
+// normaler Abstand in px. Gibt einen Schluessel zurueck (aendert sich nur, wenn sich etwas Sichtbares aendert).
+function schubSegmente(seg, g, gap, art){
+  const bremse = g < -0.01, an = bremse ? seg.length : Math.round(Math.max(0, Math.min(1, g)) * 10), l = schubLuecken(art);
+  seg.forEach((s, i) => {
+    s.style.background = bremse ? SCHUB_BREMSE : schubFarbe(i);
+    s.style.opacity = i < an ? '1' : '.15';
+    s.style.marginBottom = l.includes(i) ? (gap * 0.5) + 'px' : '0px';   // column-reverse: Abstand zum Segment darunter
+  });
+  return (bremse ? 'b' : an) + '|' + l.join(',');
 }
 let schubEl = null, schubSeg = [], schubAlt = '';
 function schubBalken(){
@@ -14435,14 +14455,13 @@ function schubBalken(){
   if(!zeigen){ if(schubAlt !== 'aus'){ schubEl.style.display = 'none'; schubAlt = 'aus'; } return; }
   // Boote/U-Boot haben keinen Gyro (er wird ausgeblendet): dann direkt unter dem Radar
   const gyro = document.getElementById('gyro'), oben = gyro && gyro.style.display !== 'none' ? 292 : 154;
-  const g = state.throttle;
-  const an = g < 0 ? -1 : Math.round(g * 10);              // -1 = Umkehrschub, sonst 0..10 Stufen
-  const k = an + '|' + oben;
+  const g = state.throttle, gap = parseFloat(schubEl.style.gap) || 2;   // Spiele setzen den Abstand teils groesser
+  const bremse = g < -0.01, an = bremse ? -1 : Math.round(Math.max(0, Math.min(1, g)) * 10);
+  const k = an + '|' + oben + '|' + gap + '|' + schubLuecken().join(',');
   if(k === schubAlt) return;
   schubAlt = k;
   schubEl.style.display = 'flex'; schubEl.style.top = oben + 'px';
-  // Segment 0 leuchtet nur beim Umkehrschub; Segment i (1..10) ab i*10 %
-  schubSeg.forEach((s, i) => { s.style.opacity = (i === 0 ? an < 0 : i <= an) ? '1' : '.15'; });
+  schubSegmente(schubSeg, g, gap);
 }
 // ---- Y im Flug: Maschine gerade richten ---------------------------------------------------------------
 // Uebernommen aus "Trip to Japan": Y hatte in der Luft keine Funktion (aussteigen geht nur am Boden). Jetzt richtet
