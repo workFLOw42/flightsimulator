@@ -1147,7 +1147,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Großsegler | **Liaval** |
 | U-Boot (Submarine) | **Helindu** |
 | Killerwal (Killer Whale) | **Trouvaille** |
-| Ariane 6 (ESA) | **Clarence365** |
+| ESA Ariane 6 (64), CC-BY-4.0 | **Clarence365** |
 
 Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Community teilt! ❤️
 
