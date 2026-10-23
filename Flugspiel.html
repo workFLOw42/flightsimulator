@@ -13155,8 +13155,51 @@ function stepPhysics(dt, inp){
   // X-Wing: bis er oben ist und das Fahrwerk drin, wirkt nur die Schwebestufe (xwSchub); gewuenscht bleibt, was gewaehlt ist
   const thrWunsch = state.throttle;
   state.throttle = xwSchub(dt);
-  try { return stepPhysicsKern(dt, inp); }
+  try { return stepPhysicsNeigung(dt, inp); }
   finally { if(state.throttle === xwSchubZuletzt) state.throttle = thrWunsch; }
+}
+// ---- Flugzeuge: beim Lenken leicht in die Kurve legen, um die Rumpfmitte rollen (Engine-Standard seit 23.10.2026, vorher
+// nur in einem Spiel – im anderen neigte sich die Mustang beim Lenken gar nicht) ---------------------------------------------
+// Lenken (L-Stick / Pfeile = Gieren) ohne eigenes Rollen gibt etwas Rollrate, bis NEIG_MAX; beim Loslassen richtet die
+// Auto-Rueckstellung sie wieder auf. Die Engine dreht den Flieger um state.pos = Unterkante des Fahrwerks; die Rumpfmitte liegt
+// 1,5 (Mustang) bis 4 m (Airbus) darueber – beim Rollen schwang sie wie ein Pendel zur Seite. In der Luft wird state.pos nach
+// jedem Physikschritt um den Anteil zurueckgeschoben, den nur die Drehung der Rumpfmitte gegeben hat. Am Boden bleibt alles.
+const NEIG_MAX = 0.35, NEIG_RATE = 0.9;      // rad (~20 Grad) Querlage, Rollrate-Anteil beim Hineinlegen
+const _neigObenV = new THREE.Vector3(), _neigObenN = new THREE.Vector3(), _neigE = new THREE.Euler();
+let rumpfH = 0, rumpfMesh = null;
+function rumpfHoehe(){
+  const m = modelHolder.children[0] || null;
+  if(m !== rumpfMesh){
+    rumpfMesh = m; rumpfH = 0;
+    if(m){
+      // einmal je Modell: Box in den Koordinaten des Fliegers (Lage kurz auf null, gleich wieder zurueck)
+      const q = planeGroup.quaternion.clone(), p = planeGroup.position.clone();
+      planeGroup.quaternion.identity(); planeGroup.position.set(0, 0, 0); planeGroup.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(m); if(!bb.isEmpty()) rumpfH = (bb.min.y + bb.max.y) / 2;
+      planeGroup.quaternion.copy(q); planeGroup.position.copy(p); planeGroup.updateMatrixWorld(true);
+    }
+  }
+  return rumpfH;
+}
+function stepPhysicsNeigung(dt, inp){
+  const fliegt = !eva && !state.onGround && !state.crashed && locale !== 'space' && !spec.boat && !spec.sub;
+  if(!fliegt) return stepPhysicsKern(dt, inp);
+  let ein = inp;
+  if(inp && inp.yaw && !inp.roll){
+    const bank = _neigE.setFromQuaternion(state.quat, 'YXZ').z;                        // > 0 = links haengend
+    const soll = -Math.sign(inp.yaw) * NEIG_MAX * Math.min(1, Math.abs(inp.yaw));      // rechts lenken -> rechts neigen
+    const r = Math.max(-1, Math.min(1, (bank - soll) * 3)) * NEIG_RATE;                // roll > 0 rollt nach rechts
+    if(Math.abs(r) > 0.02) ein = Object.assign({}, inp, { roll: r });
+  }
+  const h = rumpfHoehe();
+  _neigObenV.set(0, 1, 0).applyQuaternion(state.quat);
+  const r = stepPhysicsKern(dt, ein);
+  if(h && !state.onGround && !state.crashed && !eva){
+    _neigObenN.set(0, 1, 0).applyQuaternion(state.quat);
+    state.pos.addScaledVector(_neigObenN.sub(_neigObenV), -h);                         // Rumpfmitte statt Fahrwerk als Drehpunkt
+    planeGroup.position.copy(state.pos);
+  }
+  return r;
 }
 let xwSchubZuletzt = 0;
 function stepPhysicsKern(dt, inp){
