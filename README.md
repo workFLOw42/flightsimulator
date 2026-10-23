@@ -82,7 +82,7 @@ durch die Modelle, und jedes andere Modell beginnt wieder in der Inselwelt:
 - **Airbus A380** — 🧍 **Menschen transportieren**: auf einer Landebahn stehen bleiben, Leute steigen
   um — bei **jeder** Landung, auf **jeder** Bahn. Man fliegt sie also weiter von A nach B und sucht
   sich B selbst aus. Startet in einer Wolkenkratzer-Stadt.
-- **Transall C-160** — 📦 **Fracht abwerfen**: auf der **Landebahn** oder auf dem **Trägerdeck**
+- **Transall (A400M)** — 📦 **Fracht abwerfen**: auf der **Landebahn** oder auf dem **Trägerdeck**
   4 Kisten laden (das 📦 über dem Flieger zeigt es an), dann mit **B** am Fallschirm abwerfen — wo man
   mag, ein vorgegebenes Ziel gibt es nicht mehr. Sie startet auf der Bahn einer **Nicht-Stadt-Insel**:
   träge wie sie ist, wäre eine Schneise zwischen Wolkenkratzern ein unschöner Anfang.
@@ -1110,7 +1110,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Lowpoly Eurofighter Typhoon F2 *(Modell des „AlphaJet“)* | **SIpriv** |
 | Orthoceras – Steampunk Abyssal Cruiser *(Modell des U-Boots)* | **Red Kaiser** |
 | Airbus A380-800 | **OUTPISTON** |
-| Transall C-160 | **42manako** |
+| Transall: „C-400“ (A400M) | **42manako** (CC-BY-NC-4.0) |
 | P-51 Mustang | **UlissesVinicios** |
 | Fire Rescue Boat | **gogiart** |
 | Mercedes Atego Fire Engine | **Aeroux Games 3D** |
