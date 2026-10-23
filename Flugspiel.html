@@ -11955,7 +11955,8 @@ function decodeSound(dataUrl) {
   });
 }
 function soundUrlFor(name){
-  // Canadair -> Propellersound (SuperCup), AlphaJet/X-Wing -> Turbine (Airbus), sonst Propeller.
+  // Canadair -> Propellersound (SuperCup), AlphaJet/X-Wing -> Turbine (Airbus), sonst Propeller. (Seit 23.10.2026 Aufnahmen von
+  // Pixabay statt der FMS-Samples, siehe Kopf von sounds.js; Pitts, Bf109 und CurtissR3C gibt es nicht mehr – kein Modell hiess so.)
   // Das Boot hat keinen Eintrag: sein Motor wird synthetisch erzeugt (siehe makeBoatEngineBuffer).
   const turbine = (name==='AlphaJet' || name==='XWing');
   return window.FMS_SND[name] || (turbine ? window.FMS_SND['Airbus'] : window.FMS_SND['SuperCup']);
@@ -11967,7 +11968,7 @@ function soundUrlFor(name){
 //  2. Wasserrauschen: gefiltertes Rauschen, das den Schaum am Rumpf andeutet.
 // Der Puffer ist so lang, dass der Grundton sauber durchläuft (ganze Perioden), sonst knackt es
 // bei jeder Loop-Wiederholung.
-let boatEngineBuf = null;
+let boatEngineBuf = null, boatSampleLaedt = false;
 function makeBoatEngineBuffer(){
   if(!audioCtx) return null;
   const sr = audioCtx.sampleRate;
@@ -12287,9 +12288,11 @@ function updateEngineSound() {
   // Das U-BOOT hat seit dieser Runde einen EIGENEN Motor ('Sub'). Vorher lief dort der
   // Aussenborder, und das klang falsch: ein Aussenborder blubbert und schlaegt, ein U-Boot summt.
   const model = (eva && eva.boat) ? 'Boat' : (isSub() ? 'Sub' : MODEL_NAMES[currentModel]);
-  // Boot: eigener, synthetisch erzeugter Motorloop (kein Sample zum Dekodieren).
+  // Boot: die Motorboot-Aufnahme (sounds.js FMS_SND.Boat, seit 23.10.2026); fehlt sie, der synthetische Motorloop
   if (model === 'Boat') {
-    if (!boatEngineBuf) boatEngineBuf = makeBoatEngineBuffer();
+    if (!boatEngineBuf && window.FMS_SND && window.FMS_SND.Boat){ if(!boatSampleLaedt){ boatSampleLaedt = true;
+        decodeSound(window.FMS_SND.Boat).then(b => { boatEngineBuf = b; engineFor = null; }).catch(() => { boatEngineBuf = makeBoatEngineBuffer(); }); } }
+    else if (!boatEngineBuf) boatEngineBuf = makeBoatEngineBuffer();
     if (boatEngineBuf && engineFor !== 'Boat') { engineBufCurrent = boatEngineBuf; engineFor = 'Boat'; }
   }
   // U-Boot: tiefes Summen mit Schraubenwummern (siehe makeSubEngineBuffer).

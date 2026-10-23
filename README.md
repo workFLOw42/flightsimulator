@@ -1153,7 +1153,7 @@ Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Commu
 
 Weitere verwendete Technik:
 - **[three.js](https://threejs.org)** (r128) — 3D-Rendering, inkl. GLTFLoader & DRACOLoader.
-- **Motor-/Crash-Sounds** aus dem **FMS (Flug-Modell-Simulator)**, Freeware von Möller (2001).
+- **Motor-, Crash- und Ambiente-Sounds** (seit 23.10.2026, alle [Pixabay](https://pixabay.com), Pixabay-Lizenz): „Prop Plane“ und „Jet Engine“ und „Thai Motor Boat“ von freesound_community, „Car Crash Sound Effect“ und „Deepsea Sonar“ von Dragon Studio, „Seagulls in Coastal Village“ von jonathanslattermusic, „Ocean Waves“ von magiaz.
 
 ## 🔧 Technik (kurz)
 - Reines HTML + JavaScript + WebGL, keine Installation, kein Build. Alle Modelle/Sounds sind
