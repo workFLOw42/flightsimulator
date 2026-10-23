@@ -815,8 +815,8 @@ Blip**.
 
 ### Wie genau sind die Größen?
 Die **Schiffslängen folgen den offiziellen Angaben**, damit die Verhältnisse untereinander stimmen:
-Space Shuttle 37 m · Razor Crest 24,3 m · Millennium Falcon 40 m · Serenity 82,1 m · USS Voyager
-344,5 m · USS Enterprise-D 642,5 m · Star Destroyer 1200 m · X-Wing 12,5 m.
+Space Shuttle 37 m · Razor Crest 24,3 m · Millennium Falcon 40 m · Serenity 82,1 m ·
+USS Enterprise-D 642,5 m · Star Destroyer 1200 m · X-Wing 12,5 m.
 
 Zwei Dinge sind **bewusst unmaßstäblich**, weil es sonst nicht spielbar wäre:
 
@@ -830,7 +830,7 @@ Auch die **Entfernungen** sind zusammengeschoben: der Mond steht 150 km weit weg
 Sonst wäre man mit Mach 2 wochenlang unterwegs.
 
 Im Weltall ist außerdem Verkehr: die **ISS** zieht in Erdnähe ihre Bahn, und **Space Shuttle** (9×),
-**Razor Crest** (6×), **Millennium Falcon** (4×), **Serenity** (2×), **USS Voyager** (2×) und
+**Razor Crest** (6×), **Millennium Falcon** (4×), **Serenity** (2×) und
 **USS Enterprise-D** (2×) fliegen ihre eigenen Kurse durchs All — jedes fünfte Schiff steuert einen Star Destroyer an, von denen fünf
 im Raum verteilt stehen. Ihr Tempo liegt nahe an
 deinem — manche überholen dich langsam, andere werden überholt, mancher zieht einfach quer durchs
@@ -1135,7 +1135,6 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Death Star (Star Wars) | **Sebastian Sosnowski** |
 | Star Wars Hangar Interior | **Aditya Voxel** |
 | Star Destroyer (Star Wars) | **rubaun** |
-| USS Voyager (Star Trek) | **CGI Tutorials** |
 | USS Enterprise-D (Star Trek) | **LoganRolphh** |
 | Astronaut im Raumanzug | **LasquetiSpice** |
 | Millennium Falcon (Star Wars) | **jay2307** |
@@ -1159,7 +1158,7 @@ Weitere verwendete Technik:
 - Reines HTML + JavaScript + WebGL, keine Installation, kein Build. Alle Modelle/Sounds sind
   eingebettet (Base64) — das Spiel läuft sowohl online als auch per Doppelklick lokal.
 - Die eingebetteten Modelle sind **rund 98 MB**; der Service Worker cached sie beim ersten Start
-  komplett und lädt sie bei einem Update erneut. Sechs schwere Modelle (Hangar, Serenity, Voyager,
+  komplett und lädt sie bei einem Update erneut. Fünf schwere Modelle (Hangar, Serenity,
   Rover, Enterprise, Razor Crest) wurden dafür **vereinfacht** — zusammen rund 100 MB und
   1,1 Mio. Dreiecke gespart, bei gleichen Außenmaßen.
 - Der **Astronaut** wurde von **19,3 MB auf 1,0 MB** gebracht (5 %). Texturen allein hätten wenig
