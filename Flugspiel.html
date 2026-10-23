@@ -6628,6 +6628,10 @@ function updateOvalShadow(){
   ovalShadow.scale.set(rx*grow, rz*grow, 1);
   ovalShadowMat.opacity = (0.18 + 0.22*(1-f)) * SHADOW_DECK * (eva && typeof untergrundSchatten === 'function' ? untergrundSchatten(px, pz, eva.group.position.y) : 1);
 }
+// Boden fuer den Flugzeugschatten, den die Engine nicht kennt (Hoehlen, eigene Raeume eines Spiels): Hoehe oder null. Die Spiele
+// ueberschreiben das (Live-Befund 23.10.2026: in der Vulkanhoehle von Trip to Japan gab es keinen Schatten – gerechnet wurde gegen
+// das Meer 100 m darunter, also nie unter 20 m)
+function schattenBoden(x, z){ return null; }
 function updateShadow(){
   // Im WELTALL gibt es keinen Boden, auf den ein Schatten fallen koennte -> aus. Ueberall sonst gibt
   // es einen: die Inselwelt, der Hangarboden, Mond und Mars. Vorher war der Schatten ausserhalb der
@@ -6666,10 +6670,12 @@ function updateShadow(){
   // Ausserhalb der Erdwelt gibt es kein Wasser und keinen Traeger: dort liefert surfaceY die
   // Bodenhoehe direkt (Hangarboden, Hoehenraster von Mond und Mars samt Mondbasis-Flaeche).
   const erde = (locale === 'earth');
+  // Eigener Boden eines Spiels (schattenBoden, z. B. die Felsroehre im Vulkan von Trip to Japan): dort gilt die 20-m-Regel gegen IHN
+  const eigen = schattenBoden(state.pos.x, state.pos.z);
   const onCar = erde && isOnCarrier(state.pos.x, state.pos.z);
   const overLand = erde && (isOnLand(state.pos.x, state.pos.z) || isOnBeach(state.pos.x, state.pos.z));
   const seaHere = (!erde || onCar || overLand) ? 0 : seaYAt(state.pos.x, state.pos.z);
-  const surfY = !erde ? surfaceY(state.pos.x, state.pos.z)
+  const surfY = eigen !== null ? eigen : !erde ? surfaceY(state.pos.x, state.pos.z)
               : (onCar ? fordDeckY : (overLand ? ISLAND_Y : seaHere));
   // Gerechnet wird mit der ANGEZEIGTEN Hoehe (planeCamRef), nicht mit state.pos.y. Beim schwimmenden
   // Canadair fallen die beiden auseinander: dessen state.pos.y bleibt auf der Nulllinie, waehrend
@@ -6692,7 +6698,7 @@ function updateShadow(){
   // Nur ueber offenem Wasser die Wellen abtasten: an Land und auf dem TRAEGERDECK ist die Flaeche
   // eben, und ein seaYAt in der Naehe des Traegers wuerde den Schatten vom Deck ins Wasser ziehen.
   let shadowY = surfY + (state.onGround ? 0.03 : 0.15);       // am Boden direkt auf der Flaeche (unter den Raedern)
-  if(erde && !overLand && !onCar){
+  if(erde && !overLand && !onCar && eigen === null){
     for(let a = 0; a < 6.283; a += Math.PI/4){
       const s2 = seaYAt(state.pos.x + Math.sin(a)*5.5, state.pos.z + Math.cos(a)*5.5);
       if(s2 + 0.15 > shadowY) shadowY = s2 + 0.15;
@@ -9442,6 +9448,10 @@ function preloadSpace(){
   preloadGround('mars');
   preloadStationGLB(window.MOONBASE_GLB, (g)=>{
     g.scale.setScalar(5.52);       // im Original 100 m — als Station auf dem Mond zu zierlich
+    // Die Bodenplatte der Basis (Plane, 552 m) an den Mondboden angleichen (Live-Wunsch 23.10.2026: "deutlich heller, man sieht den
+    // Uebergang"): gemessen mittlere Helligkeit der Textur 159 gegen 90 beim Kraterboden -> um diesen Faktor dunkler, matt wie er
+    g.traverse(o => { if(o.isMesh && /^Plane/.test(o.name) && o.material && o.material.map){
+      o.material = o.material.clone(); o.material.color.setScalar(MOND_PLATTE_ANGLEICH); o.material.roughness = 1; o.material.metalness = 0; } });
     moonBaseObj = g;
   });
   // ISS auf Star-Destroyer-Größe (1200 m). Im Original ist sie nur 120 m groß (gemessen) und war
@@ -9769,6 +9779,7 @@ function brightenISS(root){
 const ISS_LEN  = 2400;
 const ISS_DOCK = 1300;    // etwas mehr als die halbe Ausdehnung, sonst fliegt man durch das Modell
 const issDrift = new THREE.Vector3();      // ihr eigener, langsamer Kurs
+const MOND_PLATTE_ANGLEICH = 90 / 159;   // Helligkeit Kraterboden / Bodenplatte der Mondbasis (Texturmittel, gemessen 23.10.2026)
 function preloadStationGLB(dataUrl, cb){
   if(!dataUrl || !THREE.GLTFLoader) return;
   const gl = new THREE.GLTFLoader();
@@ -12342,7 +12353,8 @@ const AMB_GULL_R  = 900;    // m: bis hierher sind Moewen zu hoeren. Etwas mehr 
                             // (170 bis 330 m) plus Schelf — man hoert sie also schon beim Anfahren.
 const AMB_MAX_Y   = 400;    // m Hoehe: darueber verstummt die Kulisse. Ein Flugzeug in Reisehoehe
                             // hoert nur seinen Motor.
-const AMB_GULL_VOL = 0.26;  // Grundlautstaerke. Von 0,16 hoch ("das moewen ambiente kann ein wenig
+const AMB_GULL_VOL = 0.21;  // 23.10.2026 mit den neuen Aufnahmen: "einen Tick zu laut" (vorher 0,26)
+const AMB_MEER_VOL = 0.17;  // Meeresrauschen (neue Aufnahme, "einen Tick zu dezent" bei 0,13); AMB_OCEAN_VOL bleibt fuer die Spiele (Wind)  // Grundlautstaerke. Von 0,16 hoch ("das moewen ambiente kann ein wenig
                             // lauter werden") — Kulisse bleibt es trotzdem, der Motor liegt bei
                             // 0,09 bis 0,25 und das Ozeanrauschen bleibt, wo es war ("wind ist super").
 const AMB_OCEAN_VOL= 0.13;  // unveraendert: genau richtig getroffen.
@@ -12399,7 +12411,7 @@ function updateAmbient(dt){
       gull = gRoh*gRoh*(3-2*gRoh) * AMB_GULL_VOL * hoehe;
       // OZEAN: das Gegenstueck — draussen laut, an der Insel leise. Nicht ganz aus, denn Brandung
       // hoert man auch am Ufer; deshalb bleibt ein Drittel stehen.
-      ocean = (0.33 + 0.67*(1-gRoh)) * AMB_OCEAN_VOL * hoehe;
+      ocean = (0.33 + 0.67*(1-gRoh)) * AMB_MEER_VOL * hoehe;
     }
   }
   // Gleitend nachfuehren (siehe AMB_RATE): ein harter Wechsel waere als Klicken zu hoeren.
