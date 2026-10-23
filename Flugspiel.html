@@ -4676,6 +4676,9 @@ const ROCHEN_TIEF_MIN = TIER_TIEFE.rochen[0], ROCHEN_UNTER = 2.5;   // m Wassert
 // der Sicht unter Wasser)
 const ROCHEN_ABST_MIN = 8, ROCHEN_ABST_MAX = 60, ROCHEN_WEG = 130;   // m um den Spieler
 const ROCHEN_SPD = 1.6, ROCHEN_GRUND = 0.8;  // m/s, m ueber dem Meeresgrund
+// hoechstens so tief unter der Oberflaeche (Live-Befund 23.10.2026, Geheimland: "man sieht noch keine Rochen" – ueber dem Grund
+// lagen sie vor dem Steg 17 bis 33 m tief, Joshi schwimmt bei 2,5 m; im tiefen Wasser ziehen sie jetzt im Freiwasser)
+const ROCHEN_TIEF_MAX = 8;
 const FORELLE_LEN = 0.45;      // m – echte Forellen sind 30 bis 60 cm; mit 25 cm sah man sie im Wasser kaum
 const FORELLE_GRUPPEN = 3, FORELLE_JE = 4;
 // Nicht zu flach: vom Strand aus sah man sie schwimmen (Live-Befund 20.10.2026). Ab 1,8 m Wassertiefe und mindestens
@@ -4796,7 +4799,8 @@ function rochenPlatz(F){
 function rochenSetzen(r, F){
   const p = rochenPlatz(F); r.da = !!p; r.obj.visible = !!p;
   if(!p) return;
-  r.x = p.x; r.z = p.z; r.kurs = Math.random() * Math.PI * 2; r.ph = Math.random() * 6; r.y = seabedY(p.x, p.z) + ROCHEN_GRUND;
+  r.x = p.x; r.z = p.z; r.kurs = Math.random() * Math.PI * 2; r.ph = Math.random() * 6;
+  r.y = Math.max(seabedY(p.x, p.z) + ROCHEN_GRUND, seaYAt(p.x, p.z) - ROCHEN_TIEF_MAX);
 }
 function updateRochen(dt, F){
   const tpl = strandleben.tpl.rochen; if(!tpl) return;
@@ -4820,7 +4824,7 @@ function updateRochen(dt, F){
     if(Math.hypot(F.x - r.x, F.z - r.z) > ROCHEN_WEG){ r.da = false; r.obj.visible = false; r.warte = 2 + Math.random() * 4; continue; }
     // dicht ueber dem Grund, aber immer ROCHEN_UNTER unter der Oberflaeche; sanftes Auf und Ab
     const ober = seaYAt(r.x, r.z), grund = seabedY(r.x, r.z);
-    const soll = Math.min(ober - ROCHEN_UNTER, grund + ROCHEN_GRUND + Math.sin(r.ph * 0.4) * 0.4);
+    const soll = Math.min(ober - ROCHEN_UNTER, Math.max(grund + ROCHEN_GRUND, ober - ROCHEN_TIEF_MAX) + Math.sin(r.ph * 0.4) * 0.4);
     r.y += (soll - r.y) * Math.min(1, dt * 0.8);
     r.mixer.update(dt);
     if(wasserSperreAt(r.x, r.y, r.z)){ r.da = false; r.obj.visible = false; r.warte = 1; continue; }   // im Fels: neu setzen
