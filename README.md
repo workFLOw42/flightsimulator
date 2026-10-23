@@ -1132,6 +1132,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Razor Crest (Star Wars) | **Quiznos323** |
 | Serenity | **mohamedhussien** |
 | Perseverance (NASA Mars Landing 2021) | **Thomas Flynn** |
+| Mondfahrzeug (Lunar Rover), Deutsches Museum Inv.-Nr. 2019-407 – CC-BY-SA-4.0; im Spiel verkleinert, diese Fassung steht ebenfalls unter CC-BY-SA | **Deutsches Museum Digital** |
 | Death Star (Star Wars) | **Sebastian Sosnowski** |
 | Star Wars Hangar Interior | **Aditya Voxel** |
 | Star Destroyer (Star Wars) | **rubaun** |
