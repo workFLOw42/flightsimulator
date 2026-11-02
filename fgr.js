@@ -12,8 +12,8 @@
 //                 (Schlauchboot steht am Rumpf) – nicht mehr beim Dagegenfahren.
 //   Absprung: B in jedem Flugzeug (in der Luft; im Weltall bleibt B beim X-Wing der Laser) – auch aus dem abstuerzenden Flugzeug
 //   KI-Flieger: harte Grenze; wer dagegen fliegt, stuerzt ab (keine Steuerung mehr), der KI-Flieger auch. Danach zu Fuss aufs Vorfeld.
-//   X in Canadair und Transall: Wasser bzw. Kisten abwerfen (Controller X, Tastatur X); sonst ist X am Controller Vollgas.
-//             Vollgas geht auch mit dem rechten Stick und an der Tastatur mit Shift. Y in der Luft: Geraderichten (Engine). – erst ~2 s Falling, dann Flying (gesteuert:
+//   X in Canadair und Transall: Wasser bzw. Kisten abwerfen (Controller X, Tastatur X); sonst hat X im Fahrzeug keine Aufgabe
+//             (kein Vollgas mehr – das geht mit dem rechten Stick und an der Tastatur mit Shift). Y in der Luft: Geraderichten (Engine). – erst ~2 s Falling, dann Flying (gesteuert:
 //             Stick links/rechts drehen, vor = schneller), ab FALLSCHIRM_AUF m ueber dem Boden der Fallschirm (Hanging, gesteuert).
 //             B oeffnet ihn auch frueher. Gelandet steht man zu Fuss da, im Wasser im Schlauchboot; das Flugzeug steht wieder auf dem Vorfeld.
 (function(){
@@ -443,9 +443,12 @@ buttonB = function(){
 const aktionX = { gehalten: false, schub: 0 };
 const mitAktion = () => !eva && !SP.aktiv && locale === 'earth' && (isCanadair() || isTransall());
 function aktionAusloesen(){ if(isCanadair()) dropWater(); else dropCrate(); }
+// Controller-X ist im Flugspiel kein Vollgas mehr (Live-Wunsch 02.11.2026) – Vollgas: rechter Stick ganz nach vorn, Tastatur Shift
 boostDruck = (function(vorher){ return function(){
-  if(mitAktion()){ const gp = gamepadIndex !== null ? navigator.getGamepads()[gamepadIndex] : null;
-    if(gp && gp.buttons[2] && gp.buttons[2].pressed){ if(!aktionX.gehalten){ aktionX.gehalten = true; aktionAusloesen(); } return; } }
+  const gp = gamepadIndex !== null ? navigator.getGamepads()[gamepadIndex] : null;
+  const xDruck = !!(gp && gp.buttons[2] && gp.buttons[2].pressed), shift = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+  if(xDruck && mitAktion() && !aktionX.gehalten){ aktionX.gehalten = true; aktionAusloesen(); }
+  if(xDruck && !shift) return;
   return vorher.apply(this, arguments);
 }; })(boostDruck);
 addEventListener('keydown', e => { if(e.code !== 'KeyX' || e.repeat || !mitAktion()) return; state.throttle = aktionX.schub; aktionAusloesen(); });
