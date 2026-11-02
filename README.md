@@ -1148,6 +1148,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | U-Boot (Submarine) | **Helindu** |
 | Killerwal (Killer Whale) | **Trouvaille** |
 | ESA Ariane 6 (64), CC-BY-4.0 | **Clarence365** |
+| Ring-Billed Gull (sitzend und in Flight), CC-BY-4.0 | **Oregon State University Ecampus** (osuecampus) |
 
 Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Community teilt! ❤️
 
