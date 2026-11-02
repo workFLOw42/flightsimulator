@@ -8,8 +8,11 @@
 //   X: Headspin (Start, drehen, Ende)
 //   Y: einsteigen (wo ein gelbes Y steht), sonst Backflip
 //   Schlauchboot: Y, wenn es steht = aussteigen und schwimmen (am Steg: auf den Steg); schwimmend Y neben ihm = wieder hinein;
-//                 Land beruehrt = ausgestiegen (Engine). Am Steg liegt hinter dem Feuerwehrboot ein Schlauchboot.
-//   Absprung: B im Eurofighter, in der Mustang, im Airbus oder im X-Wing (in der Luft) – erst ~2 s Falling, dann Flying (gesteuert:
+//                 Land beruehrt = ausgestiegen (Engine). Am Steg liegt hinter dem Feuerwehrboot ein Schlauchboot. Ins U-Boot nur mit Y
+//                 (Schlauchboot steht am Rumpf) – nicht mehr beim Dagegenfahren.
+//   Absprung: B in jedem Flugzeug (in der Luft; im Weltall bleibt B beim X-Wing der Laser)
+//   X in Canadair und Transall: Wasser bzw. Kisten abwerfen (Controller X, Tastatur X); sonst ist X am Controller Vollgas.
+//             Vollgas geht auch mit dem rechten Stick und an der Tastatur mit Shift. Y in der Luft: Geraderichten (Engine). – erst ~2 s Falling, dann Flying (gesteuert:
 //             Stick links/rechts drehen, vor = schneller), ab FALLSCHIRM_AUF m ueber dem Boden der Fallschirm (Hanging, gesteuert).
 //             B oeffnet ihn auch frueher. Gelandet steht man zu Fuss da, im Wasser im Schlauchboot; das Flugzeug steht wieder auf dem Vorfeld.
 (function(){
@@ -250,8 +253,13 @@ function amStegAus(){
   if(!s || s.d < 2 || s.d > FS.STEG.dEnde || Math.abs(s.q) > FS.STEG.B / 2 + 3.5) return null;
   return s;
 }
+// Ins U-Boot nur mit Y (Live-Wunsch 02.11.2026: nicht beim Dagegenfahren) – die Engine fragt dinghyTouchesHarborSub jedes Bild
+const subBeruehrt = dinghyTouchesHarborSub;
+dinghyTouchesHarborSub = function(){ return null; };
 function bootAussteigen(){
   if(!bootSteht()) return;
+  const sub = subBeruehrt(eva.boat.position.x, eva.boat.position.z);
+  if(sub){ dinghyBoardSub(sub); return; }
   const b = eva.boat, s = amStegAus();
   if(s){                                                    // auf den Steg: das Boot ist wieder an seinem Platz
     scene.remove(b); eva.boat = null; eva.boatVel = null; eva.boatThr = 0; state.throttle = 0;
@@ -420,9 +428,24 @@ function sprungKamera(){
 const buttonBOrig = buttonB;
 buttonB = function(){
   if(SP.aktiv){ schirmAuf(); return; }
-  if(!eva && !state.onGround && locale === 'earth' && (isAlphaJet() || isMustang() || isAirbus() || isXWing())){ if(absprung()) return; }
+  // B = Fallschirm in jedem Flugzeug (Live-Wunsch 02.11.2026: einheitlich); Wasser und Kisten liegen auf X (aktionX)
+  if(!eva && !state.onGround && locale === 'earth' && !isWaterCraft()){ if(absprung()) return; }
   return buttonBOrig.apply(this, arguments);
 };
+// X in Canadair und Transall: die Aktion. Die Engine ruft boostDruck jedes Bild, solange Controller-X oder Shift gehalten wird –
+// hier zaehlt nur der erste Druck von Controller-X; Shift bleibt Vollgas. Tastatur-X stellt in der Engine den Schub auf 0 – in
+// diesen beiden Flugzeugen wird der Schub danach zurueckgestellt und die Aktion ausgeloest.
+const aktionX = { gehalten: false, schub: 0 };
+const mitAktion = () => !eva && !SP.aktiv && locale === 'earth' && (isCanadair() || isTransall());
+function aktionAusloesen(){ if(isCanadair()) dropWater(); else dropCrate(); }
+boostDruck = (function(vorher){ return function(){
+  if(mitAktion()){ const gp = gamepadIndex !== null ? navigator.getGamepads()[gamepadIndex] : null;
+    if(gp && gp.buttons[2] && gp.buttons[2].pressed){ if(!aktionX.gehalten){ aktionX.gehalten = true; aktionAusloesen(); } return; } }
+  return vorher.apply(this, arguments);
+}; })(boostDruck);
+addEventListener('keydown', e => { if(e.code !== 'KeyX' || e.repeat || !mitAktion()) return; state.throttle = aktionX.schub; aktionAusloesen(); });
+function aktionXTakt(){ const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  if(!(gp && gp.buttons[2] && gp.buttons[2].pressed)) aktionX.gehalten = false; aktionX.schub = state.throttle; }
 const stepPhysicsOrig = stepPhysics;
 stepPhysics = function(dt){ if(SP.aktiv){ sprungSchritt(dt); return; } return stepPhysicsOrig.apply(this, arguments); };
 
@@ -437,6 +460,7 @@ updateCamera = function(){
   tastenLesen();
   updateFigur(dt);
   updateBoote(dt);
+  aktionXTakt();
   if(SP.aktiv && SP.g){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; sprungKamera(); }
   return r;
 };
