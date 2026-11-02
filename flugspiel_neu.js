@@ -171,9 +171,9 @@ const STEG = {
 const BOOT_D = 14, BOOT_Q = STEG.B / 2 + BOAT_HALF_W + 1.2;            // Feuerwehrboot rechts, vorn
 const SUB_HALB = 31;                                                   // halbe Laenge des U-Boots (Modell 60 m)
 const SUB_D = 75, SUB_Q = -(STEG.B / 2 + SUB_HALF_W + 1.5);            // U-Boot links, weiter draussen
-const BOOT_ZONE = 9;                                                   // Y fuers Boot: so nah an der Bootsmitte
+const BOOT_ZONE = 8.5;                                                 // Y fuers Boot: so nah an der Bootsmitte
 const SUB_ZONE = 3;                                                    // Y fuers U-Boot: so nah am Rumpf
-// Stand: Bootszone endet bei d = 23, U-Boot-Zone beginnt bei d = 41 (SUB_D - SUB_HALB - SUB_ZONE) – nie beide Y zugleich.
+// Stand: Bootszone endet bei d = 22,5, Schlauchboot (fgr.js) 24,5..31,5, U-Boot-Zone beginnt bei d = 41 (SUB_D - SUB_HALB - SUB_ZONE) – nie beide Y zugleich.
 function stegRahmen(cx, cz){
   const key = cx + ',' + cz;
   if(FS.steg.has(key)) return FS.steg.get(key);
@@ -189,6 +189,7 @@ function stegRahmen(cx, cz){
 }
 // lokal (zur Inselmitte) bzw. Welt aus (d, q)
 const stegLokal = (R, d, q) => ({ x: R.rx * (R.r0 + d) + R.tx * q, z: R.rz * (R.r0 + d) + R.tz * q });
+FS.stegLokal = stegLokal; FS.stegRahmen = stegRahmen; FS.STEG = STEG;
 // (x, z) in Stegkoordinaten des naechsten Stegs, oder null (schnell: nur die 3x3 Zellen, grobe Kreisprobe)
 function stegBei(x, z){
   const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
@@ -206,6 +207,7 @@ function stegY(d){
   if(d >= STEG.dRampe1) return STEG.H;
   return sand + (STEG.H - sand) * (d - STEG.dRampe0) / (STEG.dRampe1 - STEG.dRampe0);
 }
+FS.stegY = stegY;
 const aufSteg = (s, rand) => !!s && s.d >= STEG.dSand && s.d <= STEG.dEnde && Math.abs(s.q) < STEG.B / 2 - (rand || 0);
 // Gilt der Steg fuer den, der gerade hier steht? Wer im Wasser ist (Schlauchboot, schwimmt), faehrt darunter durch; die flache
 // Rampe am Strand kann man immer betreten.
@@ -215,6 +217,8 @@ function stegGilt(s){
   const y = eva.group.position.y;
   return s.d <= 0 || y > stegY(s.d) - 0.6;
 }
+
+FS.stegBei = stegBei; FS.aufSteg = aufSteg; FS.stegGilt = stegGilt;
 
 // Bauen: in jede Insel (buildIsland), aus wenigen geteilten Geometrien (Planken und Pfaehle als InstancedMesh)
 const STEG_MAT = { planke: new THREE.MeshLambertMaterial({ color: 0x9a7348 }), planke2: new THREE.MeshLambertMaterial({ color: 0x8a6640 }),
@@ -320,8 +324,9 @@ evaFootY = function(x, z){
   }
   return evaFootYOrig.apply(this, arguments);
 };
+// Planken: Boden; Boote und Schlauchboot prallen ab, nur wer schwimmt, kommt darunter durch
 isOpenWater = function(x, z){
-  if(locale === 'earth'){ const s = stegBei(x, z); if(s && s.d >= STEG.dSand && s.d <= STEG.dEnde + 0.6 && Math.abs(s.q) < STEG.B / 2 + 0.6 && (!eva || stegGilt(s) || !eva.boat)) return false; }
+  if(locale === 'earth'){ const s = stegBei(x, z); if(s && s.d >= STEG.dSand && s.d <= STEG.dEnde + 0.6 && Math.abs(s.q) < STEG.B / 2 + 0.6 && (!eva || eva.boat || stegGilt(s))) return false; }
   return isOpenWaterOrig.apply(this, arguments);
 };
 evaEnterDinghy = function(x, z){
@@ -382,6 +387,7 @@ function yZeichen(){
 const _yp = new THREE.Vector3();
 function yZiel(){
   if(locale !== 'earth') return null;
+  if(FS.yZusatz){ const z = FS.yZusatz(); if(z) return _yp.copy(z); if(z === false) return null; }   // fgr.js: Schlauchboot, Schwimmen
   if(!eva){ const A = anlegePlatz(); if(A) return _yp.set(state.pos.x, state.pos.y + (A.art === 'Sub' ? 14 : 7), state.pos.z); return null; }
   if(eva.boat || eva.jet || eva.rover) return null;
   const pn = parkPlaneNear(); if(pn) return _yp.set(pn.x, ISLAND_Y + 7, pn.z);
@@ -736,7 +742,7 @@ const updateCameraOrig = updateCamera;
 updateCamera = function(){
   const r = updateCameraOrig.apply(this, arguments);
   FS.bild++;
-  if(!FS.gestartet && (astronautTemplate || FS.bild > 600)) fsStart();
+  if(!FS.gestartet && ((astronautTemplate && (!window.FGR_GLB || (FS.fig && FS.fig.obj))) || FS.bild > 600)) fsStart();   // mit der Figur (fgr.js), sobald sie geladen ist
   if(istPlatzhalter()){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; }
   sperreRechnen();
   updateWarpStreifen(ws.dt); ws.dt = 0;
