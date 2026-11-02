@@ -10,7 +10,8 @@
 //   Schlauchboot: Y, wenn es steht = aussteigen und schwimmen (am Steg: auf den Steg); schwimmend Y neben ihm = wieder hinein;
 //                 Land beruehrt = ausgestiegen (Engine). Am Steg liegt hinter dem Feuerwehrboot ein Schlauchboot. Ins U-Boot nur mit Y
 //                 (Schlauchboot steht am Rumpf) – nicht mehr beim Dagegenfahren.
-//   Absprung: B in jedem Flugzeug (in der Luft; im Weltall bleibt B beim X-Wing der Laser)
+//   Absprung: B in jedem Flugzeug (in der Luft; im Weltall bleibt B beim X-Wing der Laser) – auch aus dem abstuerzenden Flugzeug
+//   KI-Flieger: harte Grenze; wer dagegen fliegt, stuerzt ab (keine Steuerung mehr), der KI-Flieger auch. Danach zu Fuss aufs Vorfeld.
 //   X in Canadair und Transall: Wasser bzw. Kisten abwerfen (Controller X, Tastatur X); sonst ist X am Controller Vollgas.
 //             Vollgas geht auch mit dem rechten Stick und an der Tastatur mit Shift. Y in der Luft: Geraderichten (Engine). – erst ~2 s Falling, dann Flying (gesteuert:
 //             Stick links/rechts drehen, vor = schneller), ab FALLSCHIRM_AUF m ueber dem Boden der Fallschirm (Hanging, gesteuert).
@@ -337,7 +338,8 @@ const watGrundFS = (x, z) => FS.watGrund ? FS.watGrund(x, z) : null;
 function absprung(){
   if(eva || state.onGround || SP.aktiv || locale !== 'earth' || !fig.obj) return false;
   SP.aktiv = true; SP.phase = 'fall'; SP.t = 0;
-  const f = planeGroup.clone(true); scene.add(f); SP.flieger = { g: f, v: state.vel.clone(), t: 0 };   // fliegt geradeaus weiter
+  const f = planeGroup.clone(true); scene.add(f); SP.flieger = { g: f, v: state.vel.clone(), t: 0, faellt: !!(FS.absturz || state.falling) };   // fliegt geradeaus weiter (im Absturz: trudelt hinunter)
+  FS.absturz = null;
   planeGroup.visible = false;
   const e = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ'), back = new THREE.Vector3(0, 0, 1).applyQuaternion(state.quat);
   SP.yaw = e.y;
@@ -362,7 +364,10 @@ function schirmAuf(){
 }
 function sprungSchritt(dt){
   const f = SP.flieger;
-  if(f){ f.t += dt; f.g.position.addScaledVector(f.v, dt); if(f.t > 14){ scene.remove(f.g); SP.flieger = null; } }
+  if(f){ f.t += dt;
+    if(f.faellt){ f.v.y -= 26 * dt; f.g.rotateX(1.0 * dt); f.g.rotateY(1.4 * dt); f.g.rotateZ(2.2 * dt);
+      if(f.g.position.y + f.v.y * dt <= surfaceY(f.g.position.x, f.g.position.z)){ playCrash(); crashRescue(f.g.position.x, f.g.position.z, isOnLand(f.g.position.x, f.g.position.z)); scene.remove(f.g); SP.flieger = null; } }
+    if(SP.flieger){ f.g.position.addScaledVector(f.v, dt); if(f.t > 14 && !f.faellt){ scene.remove(f.g); SP.flieger = null; } } }
   SP.t += dt;
   const st = sprungStick(), p = SP.g.position, h = p.y - bodenUnter(p.x, p.z);
   const fx = -Math.sin(SP.yaw), fz = -Math.cos(SP.yaw);
@@ -446,8 +451,78 @@ boostDruck = (function(vorher){ return function(){
 addEventListener('keydown', e => { if(e.code !== 'KeyX' || e.repeat || !mitAktion()) return; state.throttle = aktionX.schub; aktionAusloesen(); });
 function aktionXTakt(){ const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(!(gp && gp.buttons[2] && gp.buttons[2].pressed)) aktionX.gehalten = false; aktionX.schub = state.throttle; }
+// ---- KI-Flieger als harte Grenze (Live-Wunsch 02.11.2026) ------------------------------------------------------------------------
+// Jeder KI-Flieger ist ein Quader in seiner Modellgroesse (lokal, mit ihm gedreht). Geprueft werden fuenf Punkte des eigenen Flugzeugs
+// (Mitte, Nase, Heck, beide Fluegelspitzen, aus seinem eigenen Quader). Trifft einer: der KI-Flieger stuerzt ab (aiCrash, sein Pilot
+// springt ab), das eigene trudelt ohne Steuerung schnell zu Boden (wie die Engine bei state.ejected) – B (Fallschirm) geht weiter.
+FS.absturz = null;
+function lokalBox(obj){
+  const key = MODEL_NAMES[currentModel];
+  if(obj.userData.fsBox && obj.userData.fsBoxKey === (obj === planeGroup ? key : obj.userData.fsBoxKey)) return obj.userData.fsBox;
+  obj.updateMatrixWorld(true);
+  const inv = obj.matrixWorld.clone().invert(), b = new THREE.Box3();
+  obj.traverse(o => { if(!o.isMesh || !o.geometry || !o.visible) return; if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    b.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld).applyMatrix4(inv)); });
+  obj.userData.fsBox = b; obj.userData.fsBoxKey = obj === planeGroup ? key : 'ki';
+  return b;
+}
+const _pk = [], _inv2 = new THREE.Matrix4(), _pv = new THREE.Vector3();
+for(let i = 0; i < 5; i++) _pk.push(new THREE.Vector3());
+function kiZusammenstoss(){
+  if(eva || SP.aktiv || FS.absturz || state.onGround || state.crashed || state.falling || state.ejected || locale !== 'earth' || typeof fleet === 'undefined') return;
+  const ob = lokalBox(planeGroup); if(ob.isEmpty()) return;
+  const c = ob.getCenter(_pv);
+  _pk[0].copy(c); _pk[1].set(c.x, c.y, ob.min.z); _pk[2].set(c.x, c.y, ob.max.z); _pk[3].set(ob.min.x, c.y, c.z); _pk[4].set(ob.max.x, c.y, c.z);
+  planeGroup.updateMatrixWorld(true);
+  const W = _pk.map(q => q.clone().applyMatrix4(planeGroup.matrixWorld));
+  for(const e of fleet){
+    if(!e || !e.group || !e.group.visible || e.state === 'crash') continue;
+    if(e.group.position.distanceTo(state.pos) > 90) continue;
+    const b = lokalBox(e.group); if(b.isEmpty()) continue;
+    e.group.updateMatrixWorld(true); _inv2.copy(e.group.matrixWorld).invert();
+    if(W.some(w => b.containsPoint(_pv.copy(w).applyMatrix4(_inv2)))){ absturzStart(e); return; }
+  }
+}
+function absturzStart(e){
+  try { aiCrash(e, false); } catch(err){ console.warn('aiCrash', err); }
+  FS.absturz = { t: 0 }; state.throttle = 0; playCrash();
+  state.vel.multiplyScalar(0.5);
+}
+function absturzSchritt(dt){
+  const A = FS.absturz; A.t += dt;
+  state.quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(1.0 * dt, 1.4 * dt, 2.2 * dt, 'XYZ'))); state.quat.normalize();
+  state.vel.y -= 26 * dt; state.vel.x *= Math.max(0, 1 - 0.3 * dt); state.vel.z *= Math.max(0, 1 - 0.3 * dt);
+  state.pos.addScaledVector(state.vel, dt); state.throttle = 0;
+  const gy = surfaceY(state.pos.x, state.pos.z);
+  if(state.pos.y <= gy){
+    state.pos.y = gy; FS.absturz = null;
+    state.crashed = true; state.crashTimer = 3.0; playCrash();
+    const w = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ'); state.quat.setFromEuler(new THREE.Euler(0.15, w.y, 0.4, 'YXZ'));
+    crashRescue(state.pos.x, state.pos.z, isOnLand(state.pos.x, state.pos.z));
+  }
+  planeGroup.position.copy(state.pos); planeGroup.quaternion.copy(state.quat);
+}
+// Nach dem Absturz (die Engine setzte einen zurueck ins Flugzeug auf die Startbahn): zu Fuss auf den Rollweg der naechsten Insel mit
+// Vorfeld, ohne Flugzeug – wie beim Spielstart (flugspiel_neu.js fsStart)
+const resetPlaneOrig = resetPlane;
+resetPlane = function(){
+  const r = resetPlaneOrig.apply(this, arguments);
+  FS.absturz = null;
+  if(!eva && locale === 'earth'){
+    const idx = Math.max(0, MODEL_NAMES.indexOf('XWing'));
+    if(currentModel !== idx){ currentModel = idx; document.getElementById('mdl').textContent = MODEL_NAMES[idx]; buildModel(MODEL_NAMES[idx]); spec = PLANE_SPECS[MODEL_NAMES[idx]] || DEFAULT_SPEC; placeAtStart(MODEL_NAMES[idx]); }
+    FS.ohneFlieger = true; harborBoatFrom = null; FS.gestartet = false;   // fsStart setzt ihn im naechsten Bild auf den Rollweg
+  }
+  return r;
+};
 const stepPhysicsOrig = stepPhysics;
-stepPhysics = function(dt){ if(SP.aktiv){ sprungSchritt(dt); return; } return stepPhysicsOrig.apply(this, arguments); };
+stepPhysics = function(dt){
+  if(SP.aktiv){ sprungSchritt(dt); return; }
+  if(FS.absturz && !eva){ absturzSchritt(dt); return; }
+  const r = stepPhysicsOrig.apply(this, arguments);
+  kiZusammenstoss();
+  return r;
+};
 
 // ============================================================================================================================
 // Jedes Bild (nach der Kamera der Engine und flugspiel_neu.js)
