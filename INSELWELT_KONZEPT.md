@@ -298,7 +298,7 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 |---|---|---|
 | 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
-| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a + 3b eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme); 3c Tower/Terminal, 3d See | L |
+| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3c eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; Tower und Terminal am Vorfeld im Inselstil, Weg ins Dorf); 3d See | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |

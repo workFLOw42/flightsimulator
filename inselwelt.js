@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Teil 3c (03.11.2026): Flughafen mit Tower und Terminal im Inselstil (Abschnitt 5b), ein Weg zum Dorf.
 // Teil 3b (03.11.2026): Doerfer mit Strassen und Haeusern im Inselstil (Abschnitt 5), Staedte mit Betonstrassen und Tuermen je Stil.
 // Teil 3a (03.11.2026):
 //   1. Steckbriefe: Stil je Insel (europa 5 + 1 Stadt, asien 4 + 1 Stadt, wueste 4 + 1 Stadt) und Fuji auf 7 Inseln.
@@ -336,6 +337,7 @@ function dorfAnlegen(cx, cz, e, list){
   const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
   const fuji = list.find(b => b.fuji);
   for(let i = list.length - 1; i >= 0; i--) if(list[i].type === 'house') list.splice(i, 1);    // die alten verstreuten Haeuser
+  const fh = flughafenAnlegen(cx, cz, e, list, pk, rl, stegW);                                     // Tower und Terminal (Abschnitt 5b)
   const xc = side * Math.min(R * 0.6, R - 62);                                                    // Dorfstrasse
   const xi = pk ? (side > 0 ? pk.xb : pk.xa) : side * 30;                                         // Zufahrt beginnt am Vorfeld
   const xe = xc + side * 32;                                                                       // ... und endet hinter dem Dorf
@@ -361,6 +363,7 @@ function dorfAnlegen(cx, cz, e, list){
   const lp = lang(1), lm = lang(-1);
   const strassen = [{ ax: xi, az: z0, bx: xe, bz: z0, b: STRASSE_B, y: 0.03 }];
   if(lp + lm > 20) strassen.push({ ax: xc, az: z0 - lm, bx: xc, bz: z0 + lp, b: STRASSE_B, y: 0.034 });
+  if(fh && fh.weg) strassen.push({ ax: fh.weg.x, az: z0, bx: fh.weg.x, bz: fh.weg.z, b: 5, y: 0.032 });   // Weg vom Terminal zur Zufahrt
   _dorfCache.set(cx + ',' + cz, { strassen, platz: { x: xc, z: z0, r: 9 }, beton: false });
   // Haeuser
   let idx = 0;
@@ -525,12 +528,74 @@ const makeHouseVorher = makeHouse;
 makeHouse = function(x, z, rnd, rnd2){
   const b = dorfBau && dorfBau.find(q => q.dorf && q.x === x && q.z === z);
   if(!b) return makeHouseVorher.apply(this, arguments);
-  const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
+  const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : D.art === 'terminal' ? terminalGeo(D.stil)
+    : D.art === 'flugturm' ? flugturmGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
   const g = new THREE.Group(), m = new THREE.Mesh(geo, dorfMat);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   g.position.set(x, ISLAND_Y, z); g.rotation.y = D.dreh;
   return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh };
 };
+// ---- 5b. Flughafen: Tower und Terminal (Teil 3c) ---------------------------------------------------------------------------
+// Das Terminal steht quer am einen Ende des Vorfelds (Tuer zum Vorfeld, 24 x 12 m), der Tower am anderen (Kanzel in ~20 m Hoehe).
+// Welches Ende: das, an dem kein Steg liegt. Ein Weg fuehrt aussen am Vorfeld entlang vom Terminal zur Zufahrt des Dorfs.
+const FLUGHAFEN = { terminal: { hw: 12, hh: 11 }, flugturm: { hw: 3.5, hh: 25 } };
+function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
+  if(!pk) return null;
+  const info = islandInfo(cx, cz), R = info.radius, side = pk.side, aussen = side > 0 ? pk.xb : pk.xa;
+  const stegNah = (x, z) => { const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); return Math.abs(dw) < 0.4 && Math.hypot(x, z) > R * 0.45; };
+  // Terminal am +z-Ende, Tower am -z-Ende – oder umgekehrt, wenn der Steg am +z-Ende liegt
+  let tz = pk.zb + 12, wz = pk.za - 14, tDreh = Math.PI, wDreh = 0;
+  if(stegNah(side * 38, tz) || stegNah(side * 40, -wz) && !stegNah(side * 40, wz)){ tz = pk.za - 12; wz = pk.zb + 14; tDreh = 0; wDreh = Math.PI; }
+  const out = {};
+  const setze = (art, x, z, dreh) => {
+    const F = FLUGHAFEN[art];
+    if(Math.hypot(Math.abs(x) + F.hw, Math.abs(z) + F.hw) > R * 0.92) return false;
+    if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + F.hw + 6) return false;
+    if(stegNah(x, z)) return false;
+    list.push({ x, z, type: 'house', hw: F.hw, hh: F.hh, hwS: F.hw, r1: 1, r2: 1, dorf: { stil: e.stil, art, dreh } });
+    return true;
+  };
+  if(setze('terminal', side * 38, tz, tDreh)) out.weg = { x: aussen + side * 3, z: tz };
+  setze('flugturm', side * 40, wz, wDreh);
+  return out;
+}
+function terminalGeo(stil){
+  const t = [];
+  if(stil === 'asien'){
+    t.push({ geo: kiste(24, 0.8, 12), farbe: 0x5b3a26, pos: [0, 0.4, 0] });
+    t.push({ geo: kiste(24, 5.4, 12), farbe: 0xf0ece2, pos: [0, 3.5, 0] });
+    t.push({ geo: kiste(20, 3.6, 0.15), farbe: 0x7fa7c4, pos: [0, 3.2, 6.05] });
+    const dg = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); dg.rotateY(Math.PI / 4);
+    t.push({ geo: dg, farbe: 0x3d434b, pos: [0, 6.2 + 1.9, 0], scale: [29, 3.8, 17] });
+  } else if(stil === 'wueste'){
+    t.push({ geo: kiste(24, 7, 12), farbe: 0xe3cba0, pos: [0, 3.5, 0] });
+    for(let i = 0; i < 5; i++) t.push({ geo: kiste(2.6, 4.2, 0.15), farbe: 0x6f8fa6, pos: [(i - 2) * 4.4, 2.3, 6.05] });
+    for(const [px, pz, sw, sd] of [[0, 5.85, 24, 0.3], [0, -5.85, 24, 0.3], [11.85, 0, 0.3, 12], [-11.85, 0, 0.3, 12]])
+      t.push({ geo: kiste(sw, 0.6, sd), farbe: 0xd9b98a, pos: [px, 7.3, pz] });
+    t.push({ geo: new THREE.SphereGeometry(4, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), farbe: 0x3f7fa8, pos: [0, 7, 0] });
+  } else {
+    t.push({ geo: kiste(24, 7, 12), farbe: 0xd7dade, pos: [0, 3.5, 0] });
+    t.push({ geo: kiste(22, 4.6, 0.15), farbe: 0x7fa7c4, pos: [0, 3.3, 6.05] });
+    t.push({ geo: kiste(25, 0.5, 13), farbe: 0x9aa0a6, pos: [0, 7.25, 0] });
+    t.push({ geo: kiste(6, 0.3, 3), farbe: 0x9aa0a6, pos: [0, 3.6, 7.4] });                                 // Vordach
+  }
+  t.push({ geo: kiste(2.6, 2.8, 0.2), farbe: 0x3a4048, pos: [0, 1.4, 6.12] });                               // Eingang
+  return bunt(t, true);
+}
+function flugturmGeo(stil){
+  const t = [], schaft = stil === 'wueste' ? 0xe3cba0 : 0xe6e6e6;
+  t.push({ geo: kiste(4, 18, 4), farbe: schaft, pos: [0, 9, 0] });
+  t.push({ geo: kiste(6, 0.6, 6), farbe: 0x9aa0a6, pos: [0, 18.2, 0] });
+  t.push({ geo: new THREE.CylinderGeometry(3.6, 3.0, 3.2, 8), farbe: 0x6f9fbf, pos: [0, 20.1, 0] });          // Kanzel (Glas)
+  if(stil === 'asien'){ const dg = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); dg.rotateY(Math.PI / 4);
+    t.push({ geo: dg, farbe: 0x3d434b, pos: [0, 22.6, 0], scale: [9, 1.8, 9] }); }
+  else if(stil === 'wueste') t.push({ geo: new THREE.SphereGeometry(3.4, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), farbe: 0x3f7fa8, pos: [0, 21.7, 0] });
+  else { t.push({ geo: new THREE.CylinderGeometry(3.8, 3.8, 0.5, 8), farbe: 0x9aa0a6, pos: [0, 21.95, 0] });
+         t.push({ geo: new THREE.CylinderGeometry(0.08, 0.08, 3, 4), farbe: 0x333333, pos: [0, 23.7, 0] }); }
+  t.push({ geo: kiste(1.4, 2.4, 0.2), farbe: 0x3a4048, pos: [0, 1.2, 2.1] });
+  return bunt(t, true);
+}
+
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
 const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
 const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
