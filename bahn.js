@@ -209,6 +209,48 @@ function roehre(Q, r, nurTyp){
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   return g;
 }
+// Flora und Fauna am Glastunnel (Konzept: "links und rechts der Roehre Seegras, Korallen, Steine und Fischschwaerme gezielt entlang der
+// Strecke"): je Seite in 6..16 m Abstand, je Baustueck eine InstancedMesh je Art (Farben je Instanz), Schwaerme als Gruppen, die sich drehen
+const FLORA = { gras: new THREE.ConeGeometry(0.35, 3.2, 5), koralle: new THREE.IcosahedronGeometry(1, 0), stein: new THREE.DodecahedronGeometry(1, 0), fisch: new THREE.ConeGeometry(0.22, 0.9, 5) };
+FLORA.fisch.rotateX(Math.PI / 2);
+const FLORA_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const KORALLE = [0xff6f61, 0xffa94d, 0xf06292, 0xba68c8, 0xffd54f], GRAS = [0x2e7d32, 0x388e3c, 0x4caf50], STEIN = [0x6d6a64, 0x857f74, 0x5a5650];
+const FISCH = [0xffb300, 0x29b6f6, 0xef5350, 0xffee58, 0x66bb6a];
+const schwaerme = [];
+let zufallS = 1; const rnd = () => (zufallS = (zufallS * 16807) % 2147483647) / 2147483647;
+function floraBauen(g, Q, a){
+  const punkte = Q.filter((p, i) => p.typ === 'glas' && p.y < -6 && (a + i) % 3 === 0); if(!punkte.length) return;
+  zufallS = 1 + a * 7919;
+  const je = { gras: [], koralle: [], stein: [] };
+  for(const p of punkte) for(const seite of [-1, 1]){
+    const n = 2 + Math.floor(rnd() * 3);
+    for(let k = 0; k < n; k++){
+      const q = seite * (6 + rnd() * 10), l = (rnd() - 0.5) * 12, w = rnd(), art = w < 0.5 ? 'gras' : w < 0.82 ? 'koralle' : 'stein';
+      je[art].push({ x: p.x - p.uz * q + p.ux * l, y: p.y - 1.6, z: p.z + p.ux * q + p.uz * l, s: art === 'gras' ? 0.7 + rnd() * 0.8 : 0.6 + rnd() * 1.4, d: rnd() * 6.28,
+        f: (art === 'gras' ? GRAS : art === 'koralle' ? KORALLE : STEIN)[Math.floor(rnd() * 5) % (art === 'gras' ? 3 : art === 'koralle' ? 5 : 3)] });
+    }
+  }
+  const m4 = new THREE.Matrix4(), qd = new THREE.Quaternion(), ach = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  for(const art in je){
+    const L = je[art]; if(!L.length) continue;
+    const im = new THREE.InstancedMesh(FLORA[art], FLORA_MAT, L.length);
+    L.forEach((o, i) => { qd.setFromAxisAngle(ach, o.d); const sy = art === 'gras' ? o.s : o.s * 0.7;
+      m4.compose(new THREE.Vector3(o.x, o.y + (art === 'gras' ? 1.6 * o.s : 0), o.z), qd, new THREE.Vector3(o.s, sy, o.s)); im.setMatrixAt(i, m4); im.setColorAt(i, c.setHex(o.f)); });
+    im.instanceMatrix.needsUpdate = true; if(im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false; g.add(im);
+  }
+  // ein Schwarm je 20 Glaspunkte: 14 Fische auf einem Ring um die Roehre, der Ring dreht sich (bahnSchritt -> schwaermeDrehen)
+  punkte.forEach((p, i) => { if(i % 7 !== 3) return;
+    const sw = new THREE.Group(); sw.position.set(p.x, p.y + 2.2, p.z); sw.rotation.y = Math.atan2(p.ux, p.uz);
+    const ring = new THREE.Group(); sw.add(ring);
+    const im = new THREE.InstancedMesh(FLORA.fisch, FLORA_MAT, 14), farbe = FISCH[Math.floor(rnd() * FISCH.length)];
+    for(let k = 0; k < 14; k++){ const w = k / 14 * Math.PI * 2, r = 9 + (k % 3) * 0.8; qd.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0);
+      const pos = new THREE.Vector3(Math.cos(w) * r, Math.sin(w) * r * 0.6, (k % 4) * 0.8);
+      const blick = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-Math.sin(w), Math.cos(w) * 0.6, 0).normalize());
+      m4.compose(pos, blick, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(k, m4); im.setColorAt(k, c.setHex(farbe)); }
+    im.instanceMatrix.needsUpdate = true; if(im.instanceColor) im.instanceColor.needsUpdate = true; im.frustumCulled = false;
+    ring.add(im); g.add(sw); schwaerme.push({ ring, g, v: (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.2) });
+  });
+}
 const SCHWELLE = new THREE.BoxGeometry(2.6, 0.18, 0.3), PFEILER = new THREE.CylinderGeometry(1.6, 2.0, 1, 10), PORTAL = new THREE.BoxGeometry(9, 8, 2);
 function stueckBauen(L, a, linie){
   const Q = L.slice(a, a + STUECK + 1); if(linie === 'ring' && a + STUECK >= L.length) Q.push(L[0]); if(Q.length < 2) return null;
@@ -236,6 +278,7 @@ function stueckBauen(L, a, linie){
       const po = new THREE.Mesh(PORTAL, MAT.portal); po.position.set((p.x + q.x) / 2, ISLAND_Y + 3.5, (p.z + q.z) / 2); po.rotation.y = Math.atan2(p.ux, p.uz); g.add(po); }
     if(p.kunst && glob % 20 === 0){ const k = new THREE.Mesh(new THREE.CircleGeometry(70, 24), MAT.sand); k.rotation.x = -Math.PI / 2; k.position.set(p.x, ISLAND_Y - 0.1, p.z); g.add(k); }
   });
+  floraBauen(g, Q, a);
   // Pylonen: in der Mitte jedes langen Brueckenstuecks ein A-Pylon (90 m) mit Seilen zur Fahrbahn
   for(let i = 0; i < Q.length; i++){ const p = Q[i], glob = a + i;
     if(p.typ !== 'bruecke' || p.y < BR_H - 1 || glob % 60 !== 30) continue;
@@ -278,11 +321,12 @@ function bahnSchritt(){
     if(Math.hypot(b.x + o.ox - cp.x, b.z + o.oz - cp.z) > SICHT) continue;
     const key = 'bf' + b.nr + '|' + o.ox + '|' + o.oz; soll.add(key);
     if(!gebaut.has(key)){ const g = bahnhofBauen(b); g.position.x += o.ox; g.position.z += o.oz; scene.add(g); gebaut.set(key, g); } }
-  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && o.geometry !== SCHWELLE && o.geometry !== PFEILER && o.geometry !== PORTAL) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
+  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && o.geometry !== SCHWELLE && o.geometry !== PFEILER && o.geometry !== PORTAL && !Object.values(FLORA).includes(o.geometry)) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
 }
 let takt = 0;
 const camVorher = updateCamera;
-updateCamera = function(){ const r = camVorher.apply(this, arguments); takt -= (typeof dtCam !== 'undefined' ? dtCam || 0 : 0);
+updateCamera = function(){ const r = camVorher.apply(this, arguments); const dtB = typeof dtCam !== 'undefined' ? dtCam || 0 : 0; takt -= dtB;
+  for(let i = schwaerme.length - 1; i >= 0; i--){ const S = schwaerme[i]; if(!S.g.parent){ schwaerme.splice(i, 1); continue; } S.ring.rotation.z += S.v * dtB; }
   if(takt <= 0){ takt = 0.5; try { bahnSchritt(); } catch(e){ console.warn('Bahn:', e); } } return r; };
 FS.bahnInfo = () => ({ ring: LINIEN.ring.length * DS / 1000 + ' km', express: EXPRESS_TEILE.map(t => t.von + '>' + t.nach + ' ' + (t.P.length * DS / 1000).toFixed(1) + ' km').join(', '), bahnhoefe: BAHNHOF.map(b => b.nr + ':' + Math.round(b.lang)), gebaut: gebaut.size });
 })();
