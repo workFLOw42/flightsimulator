@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Phase 3b Tiere (03.11.2026): thematisch je Insel, am Strand Schildkroeten, auf den Seen Entchen (Abschnitt 6).
 // Teil 3d (03.11.2026): Seen und Oasen auf 5 Inseln (Abschnitt 5e) – waten, Canadair tankt dort.
 // Flughafen komplett (03.11.2026): Rakete als 7. Platz am Vorfeld vor dem A380 statt auf der Wiese, Bahnbefeuerung (Abschnitt 5d).
 // Laternen (03.11.2026): an Dorf- und Stadtstrassen (Abschnitt 5c, laterne_glb.js).
@@ -847,6 +848,169 @@ makeTower = function(x, z, rnd, rnd2){
 };
 
 // ============================================================================================================================
+// 6. Tiere je Insel (Phase 3b, 03.11.2026)
+// ============================================================================================================================
+// Thematisch: europa Hasen mit Babys, Eichhoernchen, Elche · asien Pandas, Shibas, Mini-Godzillas (1 m, wie SFG Etappe 6) · wueste
+// Kamele, Lamas · Strand jeder Dorfinsel Meeresschildkroeten mit Babys · Seen Entchen. Modelle aus SFG und dem Geheimland
+// (*_glb.js, Lizenzen dort und in der README). Jedes Tier ist ein eigener Klon (cloneSkinned) mit eigenem Mixer; es steht eine Weile
+// (Stand-Clip), laeuft dann ein Stueck (Lauf-Clip) zu einem freien Ziel in der Naehe – nicht in Haeuser, Baeume, Bahn, Vorfeld oder
+// den See (hitsBuilding und die Freiflaechen-Pruefung). Tiere ohne Lauf-Clip (Kamel, Hasenbaby) bleiben stehen und drehen sich nur.
+// Erzeugt werden sie je Insel, sobald die Insel steht und das Modell geladen ist (tiereSchritt jedes Bild); animiert nur in der Naehe.
+// Annahme: die Modelle schauen nach +z (glTF); sonst je Art "dreh" (Bogenmass) im Steckbrief TIERE.
+const TIERE = {
+  hase:          { glb: 'HASE_GLB', mass: 0.45, lauf: /walk/i, steh: /idle|eat|lookaround/i, v: 0.9 },
+  hasenbaby:     { glb: 'HASENBABY_GLB', mass: 0.22, lauf: null, steh: /idle|lookaround|wash/i, v: 0 },
+  eichhoernchen: { glb: 'EICHHOERNCHEN_GLB', mass: 0.42, lauf: /^run$/i, steh: /^idle$|lookaround/i, v: 2.0, tempo: 0.5 },
+  elch:          { glb: 'ELCH_GLB', mass: 2.6, lauf: /walk/i, steh: /idle/i, v: 1.1 },
+  panda:         { glb: 'PANDA_GLB', mass: 1.5, lauf: /take/i, steh: null, v: 0.55 },
+  shiba:         { glb: 'SHIBA_GLB', mass: 0.75, lauf: /\|Walk$/, steh: /\|Idle$|\|SitDown$/, v: 1.2 },
+  godzi:         { glb: 'GODZILLA_GLB', hoehe: 1.0, lauf: /./, steh: null, v: 0.45 },
+  kamel:         { glb: 'KAMEL_GLB', mass: 3.0, lauf: null, steh: /idle/i, v: 0 },
+  lama:          { glb: 'LAMA_GLB', mass: 1.6, lauf: /^walk$/i, steh: /idle|lookaround/i, v: 0.9 },
+  schildkroete:  { glb: 'MEERESSCHILDKROETE_GLB', mass: 1.1, lauf: /Turtle_walk$/, steh: /Turtle_idle$|Turtle_eat$/, v: 0.22, ort: 'strand' },
+  schildbaby:    { glb: 'MEERESSCHILDKROETE_BABY_GLB', mass: 0.25, lauf: /\|walk$|^walk$/, steh: /\|idle$|^idle$/, v: 0.3, ort: 'strand' },
+  ente:          { glb: 'ENTCHEN_GLB', mass: 0.35, lauf: null, steh: null, v: 0.4, ort: 'see' },
+};
+const BESATZ = {
+  europa: [['hase', 4], ['hasenbaby', 3], ['eichhoernchen', 3], ['elch', 2]],
+  asien: [['panda', 3], ['shiba', 2], ['godzi', 3]],
+  wueste: [['kamel', 3], ['lama', 3]],
+};
+const TIER_SICHT = 450, TIER_ANIM = 260;
+const tierVorlagen = {};
+function tierVorlage(art){
+  const T = TIERE[art], v = tierVorlagen[art];
+  if(v) return v.tpl ? v : null;
+  const neu = tierVorlagen[art] = { tpl: null, clips: [] };
+  const daten = window[T.glb]; if(!daten || !THREE.GLTFLoader) return null;
+  const bin = atob(daten.split(',')[1]), bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(bytes.buffer, '', (g) => {
+    const obj = g.scene, clips = g.animations || [];
+    obj.traverse(o => { if(o.isMesh){ o.frustumCulled = false; o.castShadow = true; } });
+    // in der Laufhaltung messen (Skelett: Punkte ueber die Knochen, sonst die Geometrie)
+    const c = clips.find(k => T.lauf && T.lauf.test(k.name)) || clips[0], mx = new THREE.AnimationMixer(obj);
+    if(c){ mx.clipAction(c).play(); mx.setTime(c.duration * 0.3); }
+    obj.updateMatrixWorld(true);
+    const bb = new THREE.Box3(), p = new THREE.Vector3();
+    obj.traverse(m => { if(!m.isSkinnedMesh) return; const n = m.geometry.attributes.position.count;
+      for(let i = 0; i < n; i += 3){ m.boneTransform(i, p); p.applyMatrix4(m.matrixWorld); bb.expandByPoint(p); } });
+    if(bb.isEmpty()) bb.setFromObject(obj);
+    const sz = bb.getSize(new THREE.Vector3()), mi = bb.getCenter(new THREE.Vector3());
+    const k = T.hoehe ? T.hoehe / sz.y : T.mass / Math.max(sz.x, sz.z);
+    obj.scale.multiplyScalar(k); obj.position.set(-mi.x * k, -bb.min.y * k, -mi.z * k);
+    mx.stopAllAction(); mx.uncacheRoot(obj);
+    const tpl = new THREE.Group(); tpl.add(obj); if(T.dreh) obj.rotation.y += T.dreh;
+    tpl.traverse(o => { if(o.geometry) GETEILT.add(o.geometry); });          // die Klone teilen die Geometrie: beim Inselabbau behalten
+    neu.tpl = tpl; neu.clips = clips;
+  }, (e) => console.warn('Tier ' + art + ':', e));
+  return null;
+}
+const tiere = [];                                         // { art, g, mx, acts, cur, insel, key, lx, lz, ziel, t, ... }
+// Freie Stelle fuer ein Landtier (lokal): Insel, nicht Bahn/Vorfeld/See/Haus/Baum/Strasse
+function tierFrei(cx, cz, info, x, z, ort){
+  const r = Math.hypot(x, z), R = info.radius;
+  if(ort === 'strand') return r > R * 1.01 && r < R * 1.09;
+  if(r > R * 0.88 || Math.abs(x) < 26) return false;
+  const pk = parkLocal(cx, cz); if(pk && inParkLocal(pk, x, z, 4)) return false;
+  const s = seeVon(cx, cz); if(s && Math.hypot(x - s.x, z - s.z) < s.r + 1) return false;
+  return !hitsBuilding(info.wx + x, ISLAND_Y + 0.6, info.wz + z, false);
+}
+function tierSetzen(art, key, cx, cz, info, insel, i){
+  const v = tierVorlage(art); if(!v) return false;
+  const T = TIERE[art], S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
+  let lx = null, lz = null;
+  if(T.ort === 'see'){ const s = seeVon(cx, cz); if(!s) return true; lx = s.x; lz = s.z; }
+  else for(let k = 0; k < 30; k++){
+    const a = cellRnd(cx, cz, 6000 + i * 37 + k * 2) * Math.PI * 2, f = cellRnd(cx, cz, 6001 + i * 37 + k * 2);
+    const rr = T.ort === 'strand' ? info.radius * (1.03 + f * 0.05) : info.radius * (0.25 + f * 0.6);
+    const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    if(T.ort === 'strand'){ const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); if(Math.abs(dw) < 0.4) continue; }
+    if(tierFrei(cx, cz, info, x, z, T.ort)){ lx = x; lz = z; break; }
+  }
+  if(lx === null) return true;                                                    // kein Platz: weglassen
+  const g = cloneSkinned(v.tpl); g.position.set(lx, ISLAND_Y, lz); g.rotation.y = cellRnd(cx, cz, 6020 + i) * Math.PI * 2;
+  insel.add(g);
+  const mx = new THREE.AnimationMixer(g), t = { art, T, g, mx, acts: {}, cur: null, insel, key, cx, cz, info, lx, lz, ziel: null,
+    warte: 1 + cellRnd(cx, cz, 6030 + i) * 6, see: T.ort === 'see' ? seeVon(cx, cz) : null, phase: cellRnd(cx, cz, 6040 + i) * Math.PI * 2 };
+  tierClip(t, T.steh || T.lauf, true);
+  if(!T.steh && t.cur) t.cur.timeScale = 0;                                       // ohne Stand-Clip: Laufhaltung, angehalten
+  if(t.see) g.position.y = ISLAND_Y + SEE_WASSER;
+  tiere.push(t);
+  return true;
+}
+function tierClip(t, re, sofort){
+  if(!re) return;
+  const v = tierVorlagen[t.art], c = v.clips.filter(k => re.test(k.name));
+  if(!c.length) return;
+  const clip = c[Math.floor(Math.random() * c.length)];
+  if(t.cur && t.cur.getClip() === clip) return;
+  const a = t.acts[clip.name] || (t.acts[clip.name] = t.mx.clipAction(clip));
+  a.reset(); a.timeScale = t.T.tempo || 1; a.play();
+  if(t.cur && !sofort) t.cur.crossFadeTo(a, 0.35, false); else if(t.cur) t.cur.stop();
+  if(sofort) a.time = Math.random() * clip.duration;
+  t.cur = a;
+}
+// je Insel und Art einmal erzeugen, sobald die Vorlage da ist
+function tiereErzeugen(){
+  for(const [key, insel] of islandCells){
+    if(!insel) continue;
+    const [cx, cz] = key.split(',').map(Number), e = A.inselAn(cx, cz); if(!e || e.stadt || e.godzilla) continue;
+    const info = islandInfo(cx, cz); if(!info) continue;
+    const ud = insel.userData.tiere || (insel.userData.tiere = {});
+    const liste = (BESATZ[e.stil] || []).concat([['schildkroete', 2], ['schildbaby', 3]], seeVon(cx, cz) ? [['ente', 4]] : []);
+    let i = 0;
+    for(const [art, n] of liste){
+      if(ud[art]){ i += n; continue; }
+      if(!tierVorlage(art)){ i += n; continue; }
+      for(let k = 0; k < n; k++) tierSetzen(art, key, cx, cz, info, insel, i++);
+      ud[art] = true;
+    }
+  }
+}
+let tierTakt = 0;
+function tiereSchritt(dt){
+  if(locale !== 'earth'){ return; }
+  tierTakt -= dt; if(tierTakt <= 0){ tierTakt = 0.5; tiereErzeugen(); }
+  const cp = camera.position;
+  for(let i = tiere.length - 1; i >= 0; i--){
+    const t = tiere[i];
+    if(islandCells.get(t.key) !== t.insel){ tiere.splice(i, 1); continue; }    // Insel abgebaut
+    const wx = t.info.wx + t.g.position.x, wz = t.info.wz + t.g.position.z, d = Math.hypot(wx - cp.x, wz - cp.z);
+    t.g.visible = d < TIER_SICHT;
+    if(d > TIER_ANIM) continue;
+    if(t.see){                                                                  // Ente: langsame Kreise auf dem See
+      t.phase += dt * t.T.v / Math.max(4, t.see.r * 0.6);
+      const r = t.see.r * (0.35 + 0.25 * Math.sin(t.phase * 0.7 + i));
+      t.g.position.set(t.see.x + Math.cos(t.phase) * r, ISLAND_Y + SEE_WASSER - 0.05 + Math.sin(t.phase * 6) * 0.02, t.see.z + Math.sin(t.phase) * r);
+      t.g.rotation.y = Math.atan2(-Math.sin(t.phase), Math.cos(t.phase));
+      continue;
+    }
+    t.mx.update(dt);
+    if(!t.ziel){
+      t.warte -= dt;
+      if(t.warte <= 0){
+        if(!t.T.lauf || !t.T.v){ t.warte = 4 + Math.random() * 6; t.g.rotation.y += (Math.random() - 0.5) * 1.2; tierClip(t, t.T.steh); continue; }
+        const a = Math.random() * Math.PI * 2, s = 5 + Math.random() * 14, x = t.g.position.x + Math.cos(a) * s, z = t.g.position.z + Math.sin(a) * s;
+        if(tierFrei(t.cx, t.cz, t.info, x, z, t.T.ort) && tierFrei(t.cx, t.cz, t.info, (x + t.g.position.x) / 2, (z + t.g.position.z) / 2, t.T.ort)){
+          t.ziel = { x, z }; tierClip(t, t.T.lauf);
+        } else t.warte = 1 + Math.random() * 2;
+      }
+      continue;
+    }
+    const dx = t.ziel.x - t.g.position.x, dz = t.ziel.z - t.g.position.z, l = Math.hypot(dx, dz);
+    if(l < 0.3){ t.ziel = null; t.warte = 3 + Math.random() * 7; tierClip(t, t.T.steh || t.T.lauf); if(!t.T.steh && t.cur) t.cur.timeScale = 0; continue; }
+    if(t.cur && t.cur.timeScale === 0) t.cur.timeScale = t.T.tempo || 1;
+    const soll = Math.atan2(dx, dz); let dw = soll - t.g.rotation.y; dw = Math.atan2(Math.sin(dw), Math.cos(dw));
+    t.g.rotation.y += dw * Math.min(1, dt * 3);
+    const sch = Math.min(l, t.T.v * dt);
+    t.g.position.x += dx / l * sch; t.g.position.z += dz / l * sch;
+  }
+}
+const camTiere = updateCamera;
+updateCamera = function(){ const r = camTiere.apply(this, arguments); try { tiereSchritt(typeof dtCam !== 'undefined' ? dtCam || 0 : 0); } catch(e){ console.warn('Tiere:', e); } return r; };
+
+// ============================================================================================================================
 // Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume
 // ============================================================================================================================
 const buildIslandVorher = buildIsland;
@@ -869,5 +1033,7 @@ buildIsland = function(cx, cz){
 for(const c of [_bldgCache, _rockCache, _xwpCache]) c.clear();
 _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
-FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei };
+FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen };
+// Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen
+FS.tierInfo = () => { const n = {}; for(const t of tiere) n[t.art] = (n[t.art] || 0) + 1; return { tiere: n, vorlagen: Object.keys(tierVorlagen).filter(k => tierVorlagen[k].tpl) }; };
 })();

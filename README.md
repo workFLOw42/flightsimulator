@@ -1150,6 +1150,12 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | ESA Ariane 6 (64), CC-BY-4.0 | **Clarence365** |
 | Mount Fuji – Honshu, Japan (vereinfacht auf 2.752 Dreiecke), CC-BY-4.0 | **Rafael Kenji Horota** |
 | Street Light Lamp (Straßenlaternen), CC-BY-4.0 | **amurin** |
+| Bactrian Camel (Low Poly), CC-BY-NC-SA-4.0 (Kamele auf den Wüsteninseln, aus SFG) | **Nyilonelycompany** |
+| Panda, CC-BY-4.0 (asiatische Inseln, aus SFG) | **firoh** (Assets 4 Games) |
+| Godzilla, CC-BY-4.0 (Mini-Godzillas, verkleinert und aufgehellt, aus SFG) | **savounited** |
+| Sea Turtle und SeaTurtle Baby – Animated Low Poly, CC-BY-NC-4.0 (an den Stränden) | **WildPoly3D** |
+| Llama, Rabbit, Rabbit Baby, Squirrel, Moose – Animated Low Poly, CC-BY-NC-4.0 (aus dem Geheimland) | **WildPoly3D** |
+| Wooden Duck Toy (Entchen auf den Seen), CC-BY-4.0 | **Ujjwal Chauhan** |
 | Ring-Billed Gull (sitzend und in Flight), CC-BY-4.0 | **Oregon State University Ecampus** (osuecampus) |
 | Spielfigur FGR (eigenes Foto → Google Gemini → Bambu Lab MakerWorld → Adobe Mixamo, 24 Animationen) | **workFLOw42** |
 | Passagiere im A380: Joshi und Samu (Figuren aus „Das Geheimland“ und „Reise nach Japan“, gleicher Weg wie FGR) | **workFLOw42** |

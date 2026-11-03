@@ -113,6 +113,13 @@ Alle Modelle gibt es schon (SFG, Geheimland, Flugspiel); sie laufen frei auf „
 | Strände und Meer | **Meeresschildkröten** mit Babys (SFG/JFG), Seelöwen, Robben, Möwen, Orcas, Fische, Rochen (Flugspiel) |
 | Insel 17 | **Riesen-Godzilla** (SFG, so groß wie in Etappe 6 – überragt alles) |
 
+**Umgesetzt (03.11.2026, Phase 3b, `inselwelt.js` Abschnitt 6):** europäisch 4 Hasen, 3 Hasenbabys, 3 Eichhörnchen, 2 Elche ·
+asiatisch 3 Pandas, 2 Shibas, 3 Mini-Godzillas (1 m) · Wüste 3 Kamele, 3 Lamas · an jedem Dorfstrand 2 Meeresschildkröten und
+3 Babys · auf jedem See 4 Entchen (Holzspielzeug, ziehen Kreise). Sie stehen, schauen, laufen ein Stück zu einem freien Ziel (nicht
+in Häuser, Bäume, Bahn, Vorfeld, See), Kamel und Hasenbaby nur stehend (kein Lauf-Clip). Konsole: `FS_NEU.tierInfo()`. Annahme:
+die Modelle schauen nach +z – läuft eins rückwärts, bekommt es im Steckbrief `TIERE` ein `dreh`. Die Städte bleiben ohne Tiere.
+Insel 17 (Riesen-Godzilla) folgt als eigener Schritt.
+
 ### Weitere Tiere aus der Modellsammlung
 
 Quelle: `C:\Users\flori\Documents\Software\3d Modelle\Spiele` (153 GLBs, Stand 03.11.2026). Viele sind **animiert** (Skelett +
@@ -321,7 +328,7 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 | 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
 | 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3d eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; kompletter Flughafen mit Tower, Terminal, Rakete am Vorfeld und Bahnlichtern; Laternen; Seen und Oasen zum Waten, Canadair tankt dort) | L |
-| 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
+| 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla – **Tiere eingebaut 03.11.2026**, Insel 17 offen | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |
 | 5 | Gleisnetz zum Anschauen: Ring und Express, Bahnhöfe, Wechselbereiche, Brücken, Glastunnel mit Flora und Fauna, Grenzen | L |
