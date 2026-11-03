@@ -122,6 +122,10 @@ islandBuildings = function(cx, cz){
       list.push(f);
     }
   }
+  // Stadt (seit 03.11.2026 480 m Radius): innen dicht, aussen nur jeder dritte Turm – sonst ueber 1.500 Meshes je Stadt, und am Rand braucht
+  // es Platz fuer Hafen und Bahnhof
+  if(e.stadt){ const info = islandInfo(cx, cz);
+    for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.hypot(b.x, b.z) > info.radius * 0.62 && cellRnd(cx, cz, 5800 + i) > 0.33) list.splice(i, 1); } }
   if(e.stadt){ stadtFlughafen(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
@@ -1000,7 +1004,7 @@ makeTower = function(x, z, rnd, rnd2){
   const g = t.mesh, w = t.w, h = t.h, teil = (geo, mat, sx, sy, sz, y) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.y = y; g.add(m); return m; };
   if(bauStil === 'asien'){
     let y = h, r = w * 0.95;
-    for(let i = 0; i < 4; i++){ teil(UNIT_ZYL, turmMat.silber, r, h * 0.035, r, y + h * 0.0175); y += h * 0.035; r *= 0.78; }
+    for(let i = 0; i < 2; i++){ teil(UNIT_ZYL, turmMat.silber, r, h * 0.05, r, y + h * 0.025); y += h * 0.05; r *= 0.7; }   // 2 Stufen (Staedte mit 480 m: Meshes sparen)
     teil(UNIT_CONE16, turmMat.silber, r * 0.5, h * 0.16, r * 0.5, y + h * 0.08);
     t.h = y + h * 0.16;
   } else if(bauStil === 'wueste'){

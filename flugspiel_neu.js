@@ -1524,24 +1524,26 @@ FS.ubootInfo = function(){
 const KACHEL = 10;
 const kachel = (c) => ((c % KACHEL) + KACHEL) % KACHEL;
 // zelle: Kachelzelle [x, z] · d: Versatz in der Zelle (Anteil von CELL) · r: Radius (m) · stadt: Wolkenkratzer · start: Startinsel
+// Radien seit 03.11.2026 groesser (Platz fuer Bahnhof, Gleise und den Stadthafen): normale Inseln x1,4 (252..448 m), Staedte 480 m,
+// Insel 17 300 m – kleinster Strand-Abstand weiter 656 m (C:/tmp/fz/archipel_gross.js).
 const ARCHIPEL = [
-  { zelle: [0, 0], d: [0, 0], r: 260, start: true },
-  { zelle: [3, 0], d: [0.12, 0.18], r: 230 },
-  { zelle: [5, 1], d: [0.1, -0.15], r: 300 },
-  { zelle: [8, 0], d: [-0.1, 0.2], r: 280, stadt: true },
-  { zelle: [1, 3], d: [0.2, -0.1], r: 200 },
-  { zelle: [4, 2], d: [-0.15, 0.2], r: 250 },
-  { zelle: [6, 3], d: [0.2, 0.15], r: 190 },
-  { zelle: [9, 2], d: [0.05, 0.25], r: 220 },
-  { zelle: [0, 5], d: [0.15, 0.1], r: 290, stadt: true },
-  { zelle: [2, 6], d: [0.1, -0.2], r: 240 },
-  { zelle: [5, 5], d: [-0.2, 0.05], r: 320 },
-  { zelle: [7, 6], d: [0.15, -0.1], r: 180 },
-  { zelle: [1, 8], d: [-0.1, 0.2], r: 230 },
-  { zelle: [4, 8], d: [0.2, 0.1], r: 270 },
-  { zelle: [6, 8], d: [0.1, 0.2], r: 260, stadt: true },
-  { zelle: [9, 8], d: [-0.05, -0.15], r: 210 },
-  { zelle: [8, 4], d: [0, 0.1], r: 240, godzilla: true },      // Insel 17: Riesen-Godzilla, nur Wildnis (inselwelt.js Abschnitt 8)
+  { zelle: [0, 0], d: [0, 0], r: 364, start: true },
+  { zelle: [3, 0], d: [0.12, 0.18], r: 322 },
+  { zelle: [5, 1], d: [0.1, -0.15], r: 420 },
+  { zelle: [8, 0], d: [-0.1, 0.2], r: 480, stadt: true },
+  { zelle: [1, 3], d: [0.2, -0.1], r: 280 },
+  { zelle: [4, 2], d: [-0.15, 0.2], r: 350 },
+  { zelle: [6, 3], d: [0.2, 0.15], r: 266 },
+  { zelle: [9, 2], d: [0.05, 0.25], r: 308 },
+  { zelle: [0, 5], d: [0.15, 0.1], r: 480, stadt: true },
+  { zelle: [2, 6], d: [0.1, -0.2], r: 336 },
+  { zelle: [5, 5], d: [-0.2, 0.05], r: 448 },
+  { zelle: [7, 6], d: [0.15, -0.1], r: 252 },
+  { zelle: [1, 8], d: [-0.1, 0.2], r: 322 },
+  { zelle: [4, 8], d: [0.2, 0.1], r: 378 },
+  { zelle: [6, 8], d: [0.1, 0.2], r: 480, stadt: true },
+  { zelle: [9, 8], d: [-0.05, -0.15], r: 294 },
+  { zelle: [8, 4], d: [0, 0.1], r: 300, godzilla: true },      // Insel 17: Riesen-Godzilla, nur Wildnis (inselwelt.js Abschnitt 8)
 ];
 const ARCHIPEL_MAP = new Map(ARCHIPEL.map((e, i) => { e.nr = i + 1; return [e.zelle[0] + ',' + e.zelle[1], e]; }));
 FS.archipel = { KACHEL, ARCHIPEL, kachel, inselAn: (cx, cz) => ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)) || null };
