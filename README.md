@@ -1153,6 +1153,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Lighthouse (Lampe mit Dreh-Animation, Laterne, Tür, Fenster; Turm nachgebaut), CC-BY-4.0 | **dylanheyes** |
 | N700-3000 Series Shinkansen (Triebwagen und Mittelwagen, aus SFG), CC-BY-4.0 | **Layo** (bciarfello) |
 | Cargo Ship 06 without containers (Frachtschiff im Stadthafen, aus SFG), CC-BY-4.0 | **gogiart** (agt14032013) |
+| Cargo Ship 06 (beladenes Frachtschiff, auf 52.000 Dreiecke und 256-px-Texturen verkleinert), CC-BY-4.0 | **gogiart** |
 | Container (Hafen, skaliert, eingefärbt), CC-BY-4.0 | **H.A.K_Niazi** |
 | Building crane low poly (Hafenkran, Haken/Laufkatze ersetzt), CC-BY-4.0 | **Mostafa Hamed** |
 | Prancha de Surf / surfboard (Surfbrett, ausgerichtet, skaliert, aus SFG), CC-BY-SA-4.0 | **Leandro Cruz** |

@@ -16,7 +16,11 @@
 //    Fahrt, Schub, Ziel mit Pfeil und Entfernung (naechste Stadt in der Reihe 4 -> 15 -> 9 -> 4, naechste Kopie in der Welt).
 // 4. Ankunft: naeher als 150 m am freien Liegeplatz und langsamer als 2 m/s – Y legt an, die Container stehen am Kai, Daumen hoch. Dort
 //    kann man wieder mit dem Kran laden und weiterfahren.
-// Zustand je Stadt (ST): c[i] je Container -2 = nicht da, -1 = am Kai, 0..3 = in Luecke; schiff 'da' oder 'weg' (unterwegs/frei).
+// Zustand je Stadt (ST): c[i] je Container -2 = nicht da, -1 = am Kai, 0..3 = in Luecke; schiff 'da' (leeres Schiff, Kran), 'voll' (volles
+// Schiff, Modell mit Containern aus hafen_voll_glb.js: Y an der Gangway und losfahren) oder 'weg' (Liegeplatz frei).
+// 5. (Wunsch 03.11.2026) Volles Schiff: Y an der Gangway, ohne Kran. Beim Ablegen macht das Schiff am Ziel den Liegeplatz frei; bei der
+//    Ankunft liegt es dann am Start (Tausch). Angelegt wird immer ausgeladen: die Container stehen am Kai, das Schiff ist leer (Kran).
+//    Anfang: Insel 4 leeres Schiff + Container (Kran), Insel 15 volles Schiff, Insel 9 freier Liegeplatz mit Containern am Kai.
 (function(){
 'use strict';
 const FS = window.FS_NEU;
@@ -134,7 +138,7 @@ const contGeo = () => vorlage.contGeo || CONT_BOX;
 // ============================================================================================================================
 // Modelle (hafen_glb.js) – fehlen sie (oder laden sie noch), gibt es Ersatz: Kisten als Container, ein Kasten als Rumpf, kein Kranmodell
 // ============================================================================================================================
-const vorlage = { schiff: null, kran: null, contGeo: null, contMat: null };
+const vorlage = { schiff: null, voll: null, kran: null, contGeo: null, contMat: null };
 function ladeGlb(daten, fertig){
   if(!daten || !THREE.GLTFLoader || typeof atob !== 'function') return;
   const bin = atob(daten.split(',')[1]), bytes = new Uint8Array(bin.length);
@@ -157,6 +161,8 @@ function modelleLaden(){
 // Schiff: gemessen liegt die Laenge im Modell auf x, der Aufbau (Bruecke) bei +x, der spitze Bug bei -x (C:/tmp/fz/hafen/bug.js).
 // Im Hafen um 90 Grad gedreht: Bug zeigt nach +z.
 ladeGlb(window.HAFEN_SCHIFF_GLB, (g) => { const s = normiere(g.scene, SCHIFF_L); geoMerken(s); vorlage.schiff = s; });
+// volles Schiff: dasselbe Modell mit Containern (gleiche Box -3,78..4,01 x -1,05..1,53, also gleiche Lage, Wasserlinie und Bug)
+ladeGlb(window.HAFEN_SCHIFF_VOLL_GLB, (g) => { const s = normiere(g.scene, SCHIFF_L); geoMerken(s); vorlage.voll = s; });
 // Container: eine Kiste (12 Dreiecke, Textur). Geometrie einmal fertig gerechnet (Laenge auf z, Mitte im Ursprung) – geteilt fuer alle
 ladeGlb(window.HAFEN_CONTAINER_GLB, (g) => {
   const o = g.scene; o.updateMatrixWorld(true);
@@ -330,7 +336,12 @@ function kopieNah(nr, x, z){
 // ============================================================================================================================
 const ST = {};
 for(const nr of STAEDTE) ST[nr] = { c: [-1, -1, -1, -1], schiff: 'da' };
-const beladen = (nr) => !!ST[nr] && ST[nr].schiff === 'da' && ST[nr].c.every(c => c >= 0);
+if(ST[15]){ ST[15].schiff = 'voll'; ST[15].c = [-2, -2, -2, -2]; }
+if(ST[9]) ST[9].schiff = 'weg';
+// mit Y an der Gangway abfahren: mit dem Kran beladen oder volles Schiff
+const beladen = (nr) => !!ST[nr] && ((ST[nr].schiff === 'da' && ST[nr].c.every(c => c >= 0)) || ST[nr].schiff === 'voll');
+// ein leeres Schiff ohne Container am Kai bekommt neue Container (jeder Hafen hat immer etwas zu tun)
+function auffuellen(){ for(const nr of STAEDTE) if(ST[nr].schiff === 'da' && ST[nr].c.every(c => c === -2)) ST[nr].c = [-1, -1, -1, -1]; }
 const kranMoeglich = (nr) => !!ST[nr] && ST[nr].schiff === 'da' && ST[nr].c.some(c => c === -1);
 const instanzen = new Map();                                 // Zelle 'cx,cz' -> Hafen-Instanz (Teil der Inselgruppe)
 function geaendert(nr){ for(const I of instanzen.values()) if(I.nr === nr) stellen(I); }
@@ -365,12 +376,15 @@ function hafenBauen(insel, cx, cz, e, P){
   const fueller = fuellerBauen(schiffG, 0);
   const gl = Math.hypot(RUMPF.x0 + 1.5 - KAI_X, 9 - KAI_Y), gang = new THREE.Mesh(GANG_GEO, MAT.gang);
   gang.scale.x = gl; gang.position.set((KAI_X + RUMPF.x0 + 1.5) / 2 - 0.6, (KAI_Y + 9) / 2, GANG_Z); gang.rotation.z = Math.atan2(9 - KAI_Y, RUMPF.x0 + 1.5 - KAI_X); schiffG.add(gang);
+  // volles Schiff (eigenes Modell) mit eigener Gangway
+  const vollG = new THREE.Group(); hg.add(vollG);
+  const gang2 = gang.clone(); vollG.add(gang2);
   // die 4 Container der Ladung
   const cont = LADUNG_FARBEN.map(f => { const m = containerMesh(f); hg.add(m); return m; });
   // Seil, Haken, Laufkatze (eigene, wie SFG)
   const seil = new THREE.Mesh(SEIL_GEO, MAT.seil), haken = new THREE.Mesh(HAKEN_GEO, MAT.gelb), katze2 = new THREE.Mesh(KATZE_GEO, MAT.gelb);
   hg.add(seil, haken, katze2);
-  const I = { key, cx, cz, nr: e.nr, info, P, g: hg, insel, schiffG, ersatz, schiffM: null, kran: null, dreh: null, fueller, cont, seil, haken, katze2,
+  const I = { key, cx, cz, nr: e.nr, info, P, g: hg, insel, schiffG, vollG, vollM: null, ersatz, schiffM: null, kran: null, dreh: null, fueller, cont, seil, haken, katze2,
               ox: info.wx + P.cx, oz: info.wz + P.cz, geboren: bild };
   modelle(I); stellen(I); kranZeigen(I, kranAktivIn(I) ? kran : RUHE);
   instanzen.set(key, I);
@@ -379,6 +393,7 @@ function hafenBauen(insel, cx, cz, e, P){
 // Modelle einsetzen (sobald geladen)
 function modelle(I){
   if(vorlage.schiff && !I.schiffM){ const s = vorlage.schiff.clone(true); s.rotation.y = Math.PI / 2; s.position.set(SCHIFF_X, SCHIFF_Y, 0); I.schiffG.add(s); I.schiffM = s; I.ersatz.visible = false; }
+  if(vorlage.voll && !I.vollM){ const s = vorlage.voll.clone(true); s.rotation.y = Math.PI / 2; s.position.set(SCHIFF_X, SCHIFF_Y, 0); I.vollG.add(s); I.vollM = s; stellen(I); }
   if(vorlage.kran && I.g && !I.kran){ const k = vorlage.kran.clone(true); k.position.set(0, KAI_Y, 0); I.g.add(k); I.kran = k; I.dreh = k.getObjectByName('Null_1') || null; }
   for(const m of I.cont){ m.geometry = contGeo(); m.material = matFarbe(m.userData.farbe); }
   for(const im of I.fueller){ im.geometry = contGeo(); im.material = matFarbe(im.userData.farbe); }
@@ -387,7 +402,9 @@ function modelleUeberall(){ for(const I of instanzen.values()) modelle(I); if(fa
 // Container und Schiff nach dem Zustand stellen
 function stellen(I){
   const S = ST[I.nr]; if(!S) return;
-  I.schiffG.visible = S.schiff === 'da';
+  // ohne geladenes Vollmodell zeigt 'voll' das leere Schiff mit seiner Ladung im Laderaum
+  I.vollG.visible = S.schiff === 'voll' && !!I.vollM;
+  I.schiffG.visible = S.schiff === 'da' || (S.schiff === 'voll' && !I.vollM);
   const aktiv = kranAktivIn(I);
   I.cont.forEach((m, i) => {
     if(aktiv && kran.haengt === i) return;                   // haengt am Kran (kranZeigen)
@@ -428,7 +445,7 @@ function trifftHafen(K, y){
       if(Math.abs(u) < CONT.l / 2 + 0.2 && Math.abs(v) < CONT.b / 2 + 0.2) return true;
     }
   }
-  if(S.schiff === 'da' && hx > RUMPF.x0 && hx < RUMPF.x1 && Math.abs(hz) < RUMPF.z && y < RUMPF.h) return true;   // Schiffsrumpf
+  if(S.schiff !== 'weg' && hx > RUMPF.x0 && hx < RUMPF.x1 && Math.abs(hz) < RUMPF.z && y < RUMPF.h) return true;   // Schiffsrumpf
   return false;
 }
 const hitsHafen = hitsBuilding;
@@ -751,15 +768,19 @@ const fahrt = { aktiv: false, von: 0, ziel: 0, x: 0, z: 0, psi: 0, v: 0, schub: 
 const RUMPF_PUNKTE = [[0, 48], [8, 40], [-8, 40], [13, 15], [-13, 15], [13, -15], [-13, -15], [12, -46], [-12, -46], [0, -48]];
 function fahrtBauen(){
   if(fahrt.g) return;
-  const g = new THREE.Group();
-  fahrt.ersatz = new THREE.Mesh(RUMPF_BOX, MAT.rumpf); fahrt.ersatz.position.set(0, 1.3, 0); g.add(fahrt.ersatz);
-  fahrt.fueller = fuellerBauen(g, -SCHIFF_X);
+  // leerG: leeres Schiff mit Ladung im Laderaum und den 4 selbst geladenen Containern; vollG: das volle Modell
+  const g = new THREE.Group(), leer = new THREE.Group(), voll = new THREE.Group(); g.add(leer, voll);
+  fahrt.ersatz = new THREE.Mesh(RUMPF_BOX, MAT.rumpf); fahrt.ersatz.position.set(0, 1.3, 0); leer.add(fahrt.ersatz);
+  fahrt.fueller = fuellerBauen(leer, -SCHIFF_X);
   fahrt.cont = LADUNG_FARBEN.map((f, i) => { const m = containerMesh(f), l = LUECKEN[i];
-    m.position.set(l.x - SCHIFF_X, DECK_Y + CONT.h / 2, l.z); m.rotation.y = Math.PI / 2 - l.grad * Math.PI / 180; g.add(m); return m; });
-  fahrt.g = g; fahrtModelle();
+    m.position.set(l.x - SCHIFF_X, DECK_Y + CONT.h / 2, l.z); m.rotation.y = Math.PI / 2 - l.grad * Math.PI / 180; leer.add(m); return m; });
+  fahrt.g = g; fahrt.leerG = leer; fahrt.vollG = voll; fahrtModelle();
 }
 function fahrtModelle(){
-  if(vorlage.schiff && !fahrt.schiffM){ const s = vorlage.schiff.clone(true); s.rotation.y = Math.PI / 2; s.position.set(0, SCHIFF_Y, 0); fahrt.g.add(s); fahrt.schiffM = s; fahrt.ersatz.visible = false; }
+  if(vorlage.schiff && !fahrt.schiffM){ const s = vorlage.schiff.clone(true); s.rotation.y = Math.PI / 2; s.position.set(0, SCHIFF_Y, 0); fahrt.leerG.add(s); fahrt.schiffM = s; fahrt.ersatz.visible = false; }
+  if(vorlage.voll && !fahrt.vollM){ const s = vorlage.voll.clone(true); s.rotation.y = Math.PI / 2; s.position.set(0, SCHIFF_Y, 0); fahrt.vollG.add(s); fahrt.vollM = s; }
+  // volles Schiff gefahren: das volle Modell (sobald geladen); mit dem Kran beladen: das eigene Schiff mit den 4 Containern des Kindes
+  const v = !!(fahrt.vollModell && fahrt.vollM); fahrt.vollG.visible = v; fahrt.leerG.visible = !v;
   for(const m of fahrt.cont){ m.geometry = contGeo(); m.material = matFarbe(m.userData.farbe); }
   for(const im of fahrt.fueller){ im.geometry = contGeo(); im.material = matFarbe(im.userData.farbe); }
 }
@@ -826,26 +847,34 @@ function anlegeZiel(){
   return best;
 }
 function schiffEinsteigen(K){
-  const von = K.nr, ziel = naechsteStadt(von);
-  ST[von].schiff = 'weg'; ST[von].c = [-2, -2, -2, -2];
-  if(ziel !== von && ST[ziel] && ST[ziel].schiff === 'da'){            // dort macht das leere Schiff den Liegeplatz frei
+  const von = K.nr, ziel = naechsteStadt(von), voll = ST[von].schiff === 'voll';
+  ST[von].schiff = 'weg';
+  if(!voll) ST[von].c = [-2, -2, -2, -2];                                 // die 4 geladenen Container fahren mit (volles Schiff: Kai bleibt)
+  fahrt.tausch = null;
+  if(ziel !== von && ST[ziel] && ST[ziel].schiff !== 'weg'){              // das Schiff am Ziel macht den Liegeplatz frei (liegt dann am Start)
+    fahrt.tausch = ST[ziel].schiff;
     ST[ziel].schiff = 'weg'; ST[ziel].c = ST[ziel].c.map(c => c >= 0 ? -1 : c);
   }
   geaendert(von); geaendert(ziel);
-  fahrtBauen();
+  fahrt.vollModell = voll;
+  fahrtBauen(); fahrtModelle();
   const b = welt(K, SCHIFF_X, 0);
   Object.assign(fahrt, { aktiv: true, von, ziel, x: b.x, z: b.z, psi: -K.P.a, v: 0, schub: 0, y: 0, kam: null, stossT: 0 });
   scene.add(fahrt.g); fahrt.g.visible = true; fahrtStellen();
   if(eva && eva.group) eva.group.visible = false;
   if(typeof flashFade === 'function') flashFade(0.5);
   horn();
-  hinweis('Leinen los! Rechter Stick (W/S): Gas · linker Stick (A/D): Ruder · A (Leertaste): bremsen · B: Horn. Folge dem Pfeil zur nächsten Wolkenkratzer-Insel!', 12);
+  hinweis((voll ? 'Volles Frachtschiff! ' : '') + 'Leinen los! Rechter Stick (W/S): Gas · linker Stick (A/D): Ruder · A (Leertaste): bremsen · B: Horn. Folge dem Pfeil zur nächsten Wolkenkratzer-Insel!', 12);
 }
 FS.leineFrei = FS.leineFrei || false;   // gemeinsam mit zug.js (nach einer langen Fahrt die EVA-Leine kurz um die Figur)
 function anlegen(K){
   const nr = K.nr;
-  ST[nr].schiff = 'da'; ST[nr].c = [-1, -1, -1, -1];                    // ausgeladen: die Container stehen am Kai
-  for(const n of STAEDTE) if(n !== nr && ST[n].schiff === 'weg') ST[n].schiff = 'da';   // am Start liegt ein neues, leeres Schiff
+  const von = fahrt.von, ziel = fahrt.ziel, tausch = fahrt.tausch;
+  ST[nr].schiff = 'da'; ST[nr].c = [-1, -1, -1, -1];                    // ausgeladen: die Container stehen am Kai, das Schiff ist leer
+  if(nr !== von && ST[von].schiff === 'weg') ST[von].schiff = nr === ziel && tausch ? tausch : 'da';   // Tausch: das Schiff vom Ziel liegt am Start
+  if(nr !== ziel && tausch && ST[ziel].schiff === 'weg') ST[ziel].schiff = tausch;                     // woanders angelegt: Ziel wie vorher
+  fahrt.tausch = null;
+  auffuellen();
   for(const n of STAEDTE) geaendert(n);
   fahrt.aktiv = false; fahrt.v = 0; fahrt.schub = 0;
   if(fahrt.g && fahrt.g.parent) fahrt.g.parent.remove(fahrt.g);
@@ -864,8 +893,9 @@ function anlegen(K){
 function fahrtAbbrechen(){
   if(!fahrt.aktiv) return;
   fahrt.aktiv = false;
-  ST[fahrt.von].schiff = 'da'; ST[fahrt.von].c = [0, 1, 2, 3];
-  for(const n of STAEDTE) if(ST[n].schiff === 'weg') ST[n].schiff = 'da';
+  if(fahrt.vollModell) ST[fahrt.von].schiff = 'voll'; else { ST[fahrt.von].schiff = 'da'; ST[fahrt.von].c = [0, 1, 2, 3]; }
+  if(fahrt.tausch && ST[fahrt.ziel].schiff === 'weg') ST[fahrt.ziel].schiff = fahrt.tausch;
+  fahrt.tausch = null;
   for(const n of STAEDTE) geaendert(n);
   if(fahrt.g && fahrt.g.parent) fahrt.g.parent.remove(fahrt.g);
 }
@@ -941,7 +971,7 @@ evaBoardY = function(){
   if(K && K.amKran){
     if(kranMoeglich(K.nr)){ kranEinsteigen(K); return; }
     if(beladen(K.nr)){ hinweis('Das Schiff ist schon beladen – geh zur Gangway (gelbes Y) und steig ein!', 5); return; }
-    hinweis(ST[K.nr] && ST[K.nr].schiff !== 'da' ? 'Das Schiff ist gerade unterwegs.' : 'Hier sind gerade keine Container zum Laden.', 5); return;
+    hinweis(ST[K.nr] && ST[K.nr].schiff === 'weg' ? 'Der Liegeplatz ist frei – hier legt bald ein Schiff an. Bring eins her!' : 'Hier sind gerade keine Container zum Laden.', 5); return;
   }
   if(K && K.amGang && beladen(K.nr)){ schiffEinsteigen(K); return; }
   return evaBoardYHafen.apply(this, arguments);
@@ -1017,7 +1047,8 @@ function schritt(dt){
       if(zuletztNah !== K.nr && !hinwT){
         zuletztNah = K.nr;
         hinweis(kranMoeglich(K.nr) ? 'Ein Hafen! Am Kran (gelbes Y) kannst du die Container aufs Frachtschiff laden.'
-          : beladen(K.nr) ? 'Das Frachtschiff ist beladen – steig an der Gangway mit Y ein!' : 'Ein Hafen. Das Frachtschiff ist gerade unterwegs.', 7);
+          : beladen(K.nr) ? 'Das Frachtschiff ist beladen – steig an der Gangway mit Y ein und fahr los!'
+          : 'Ein Hafen mit freiem Liegeplatz – bring ein Frachtschiff her!', 7);
       }
     } else if(!K) zuletztNah = 0;
   }
