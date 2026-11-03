@@ -137,6 +137,11 @@ also leicht genug für viele Tiere gleichzeitig. Vorschlag zur Verteilung:
 
 ### Godzilla auf Insel 17 (entschieden 03.11.2026: er soll etwas tun)
 
+**Umgesetzt (03.11.2026, `inselwelt.js` Abschnitt 8):** Insel 17 in Zelle 8,4 (Radius 240 m), nur dichter Wald, kein Flughafen, Steg,
+Hafen, Dorf oder Leuchtturm. Der Riese (60 m) stapft im Kreis, bleibt ab und zu stehen und schaut sich um; näher als 300 m dreht er
+sich zum Fahrzeug (oder zur Figur) und brüllt (alle 7 s, drei Brüller abwechselnd). Jeder Schritt stampft, in der Nähe bebt die
+Kamera. Harte Grenze (Zylinder 9 m). Töne: `godzilla_snd.js`. Schwanz- und Armschläge nach tief Vorbeifliegenden: noch offen.
+
 - Er **stapft** über seine Insel (die eine Animation des Modells, 1,6 s Schritt), bleibt stehen, schaut sich um.
 - **Stampfen:** bei jedem schweren Schritt bebt die Kamera leicht (in der Nähe), Staub steigt auf, Wasser am Ufer spritzt.
 - **Brüllen:** ab und zu von selbst, und **sobald ein Flugzeug (oder Boot) näher als ~300 m kommt**: er dreht Kopf und Körper zum

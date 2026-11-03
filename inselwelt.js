@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Insel 17 (03.11.2026): Wildnis mit Riesen-Godzilla – stapft, schaut, bruellt Fahrzeuge an, Stampfen und Beben (Abschnitt 8).
 // Phase 4 (03.11.2026): der Fuji in der Naehe bricht aus, danach brennt es an seinem Fuss – loeschen mit Canadair/Feuerwehrboot (Abschnitt 7).
 // Leuchttuerme (03.11.2026): auf jeder Insel einer am Wiesenrand (Abschnitt 5g, leuchtturm_glb.js), Lichtkegel nachts (FS.nacht).
 // Staedte mit Flughafen (03.11.2026): Vorfeld, Terminal, Tower und Rakete auch dort; die Tuerme im Weg fallen weg (Abschnitt 5f).
@@ -46,6 +47,7 @@ const STECKBRIEF = {
   14: { stil: 'wueste', see: true },
   15: { stil: 'wueste' },              // Stadt (Wuestenstadt)
   16: { stil: 'europa', fuji: true },
+  17: { stil: 'europa', godzilla: true },   // Insel 17: Wildnis mit Riesen-Godzilla
 };
 for(const e of A.ARCHIPEL) Object.assign(e, STECKBRIEF[e.nr] || { stil: 'europa' });
 A.stilAn = (cx, cz) => { const e = A.inselAn(cx, cz); return e ? e.stil : null; };
@@ -110,6 +112,7 @@ islandBuildings = function(cx, cz){
   const list = islandBuildingsVorher.apply(this, arguments);
   const e = list && A.inselAn(cx, cz);
   if(!e) return list;
+  if(e.godzilla){ list.length = 0; _dorfCache.set(cx + ',' + cz, null); _seeCache.set(cx + ',' + cz, null); return list; }   // Insel 17: nur Wildnis
   rocketLocal(cx, cz);                                   // die Rampe zuerst festlegen (sie liest die Liste): immer dieselbe Reihenfolge
   for(let i = list.length - 1; i >= 0; i--) if(list[i].type === 'hill') list.splice(i, 1);
   if(e.fuji && !e.stadt){
@@ -240,7 +243,7 @@ function inselBaeume(cx, cz){
     out = [];
     const R = info.radius, pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz), list = islandBuildings(cx, cz) || [];
     const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
-    const ziel = Math.round(R * (e.stadt ? 0.06 : 0.22)), see = seeVon(cx, cz);
+    const ziel = Math.round(R * (e.stadt ? 0.06 : e.godzilla ? 0.6 : 0.22)), see = seeVon(cx, cz);
     if(see && see.oase) for(let i = 0; i < 9; i++){                                     // Palmen rings um die Oase
       const a = i / 9 * Math.PI * 2 + cellRnd(cx, cz, 5910 + i) * 0.4, rr = see.r + 6 + cellRnd(cx, cz, 5920 + i) * 5;
       const x = see.x + Math.cos(a) * rr, z = see.z + Math.sin(a) * rr;
@@ -250,7 +253,7 @@ function inselBaeume(cx, cz){
     for(let i = 0; i < ziel * 5 && out.length < ziel; i++){
       const a = cellRnd(cx, cz, 5000 + i * 3) * Math.PI * 2, rr = R * (0.15 + 0.75 * Math.sqrt(cellRnd(cx, cz, 5001 + i * 3)));
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if(Math.abs(x) < 30) continue;                                                     // Landebahn samt Anflug
+      if(Math.abs(x) < 30 && !e.godzilla) continue;                                     // Landebahn samt Anflug (Insel 17 hat keine)
       if(pk && inParkLocal(pk, x, z, 12)) continue;                                      // Vorfeld und Rollweg
       const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW));
       if(Math.abs(dw) < 0.3 && rr > R * 0.55) continue;                                  // Steg und Hafen
@@ -266,7 +269,7 @@ function inselBaeume(cx, cz){
       if(see && Math.hypot(x - see.x, z - see.z) < see.r + 5) continue;                 // nicht in den See
       if(out.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
       const mix = BAUM_MIX[e.stil] || BAUM_MIX.europa, w = cellRnd(cx, cz, 5002 + i * 3);
-      const art = e.stadt ? STADT_BAUM[e.stil] : (w < mix[0][1] ? mix[0][0] : mix[1][0]);
+      const art = e.stadt ? STADT_BAUM[e.stil] : e.godzilla ? ['tanne', 'laub', 'kiefer'][Math.floor(w * 3) % 3] : (w < mix[0][1] ? mix[0][0] : mix[1][0]);
       out.push({ x, z, art, s: 0.8 + w * 0.5, dreh: w * 37 % (Math.PI * 2) });
     }
   }
@@ -310,7 +313,7 @@ function trifftBaum(x, y, z){
 const hitsBuildingVorher = hitsBuilding;
 hitsBuilding = function(x, y, z){
   if(hitsBuildingVorher.apply(this, arguments)) return true;
-  return locale === 'earth' && (trifftBaum(x, y, z) || trifftLaterne(x, y, z));
+  return locale === 'earth' && (trifftBaum(x, y, z) || trifftLaterne(x, y, z) || trifftRiese(x, y, z));
 };
 
 // ============================================================================================================================
@@ -727,6 +730,7 @@ function stadtFlughafen(cx, cz, e, list){
 const parkLocalVorher = parkLocal;
 parkLocal = function(cx, cz){
   const e = locale === 'earth' && A.inselAn(cx, cz);
+  if(e && e.godzilla) return null;                                  // Insel 17: kein Flughafen
   if(!e || !e.stadt) return parkLocalVorher.apply(this, arguments);
   const key = cx + ',' + cz; if(_parkCache.has(key)) return _parkCache.get(key);
   const info = islandInfo(cx, cz), side = cellRnd(cx, cz, PARK_SALT) < 0.5 ? -1 : 1, xi = 12 + PARK_GAP, xo = xi + PARK_WID;
@@ -1176,6 +1180,7 @@ updateCamera = function(){ const r = camTiere.apply(this, arguments); const dt =
   try { tiereSchritt(dt); } catch(e){ console.warn('Tiere:', e); }
   try { leuchttuermeSchritt(dt); } catch(e){ console.warn('Leuchttuerme:', e); }
   try { vulkanSchritt(dt); } catch(e){ console.warn('Vulkan:', e); }
+  try { riesenSchritt(dt); bebenSchritt(dt); } catch(e){ console.warn('Godzilla:', e); }
   return r; };
 
 // ============================================================================================================================
@@ -1285,6 +1290,106 @@ function vulkanSchritt(dt){
 FS.vulkane = vulkane;
 
 // ============================================================================================================================
+// 8. Insel 17: Riesen-Godzilla (03.11.2026)
+// ============================================================================================================================
+// Eine einsame Insel abseits (Zelle 8,4), nur Wildnis: kein Dorf, kein Flughafen, kein Steg, kein Hafen, kein Leuchtturm – dichter Wald
+// und ein Riesen-Godzilla (godzilla_glb.js aus SFG, 60 m hoch). Er stapft im grossen Kreis ueber seine Insel (die eine Animation des
+// Modells, 1,6 s je Doppelschritt), bleibt ab und zu stehen und schaut sich um. Kommt ein Flugzeug, Boot oder die Figur naeher als
+// GODZI_WACH, bleibt er stehen, dreht sich dorthin und bruellt (godzilla_snd.js: drei Brueller abwechselnd). Jeder Schritt stampft
+// (zwei Stampfer abwechselnd, leiser mit der Entfernung) und laesst in der Naehe die Kamera beben. Er ist eine harte Grenze.
+const GODZI = { hoehe: 60, v: 3.2, tempo: 0.6, wach: 300, bruellPause: 7, beben: 350, r: 9 };
+TIERE.riese = { glb: 'GODZILLA_GLB', hoehe: GODZI.hoehe, lauf: /./, steh: null, v: GODZI.v };
+const riesen = [];                                        // { g, insel, key, info, phi, rad, t, steht, bruell, act, letzt, dreh }
+let godziBufs = null, godziLaedt = false, beben = 0, stampfNr = 0, bruellNr = 0;
+function godziTon(art, d){
+  if(!soundOn || !audioCtx || !window.GODZILLA_SND) return;
+  if(!godziBufs){ if(!godziLaedt){ godziLaedt = true; const S = window.GODZILLA_SND;
+      Promise.all([...S.bruell, ...S.stampf].map(decodeSound)).then(b => { godziBufs = { bruell: b.slice(0, S.bruell.length), stampf: b.slice(S.bruell.length) }; }).catch(e => console.warn('Godzilla-Ton:', e)); }
+    return; }
+  const liste = godziBufs[art]; if(!liste || !liste.length) return;
+  const vol = art === 'bruell' ? 0.9 * Math.max(0, 1 - d / 1200) : 0.55 * Math.max(0, 1 - d / 700);
+  if(vol < 0.02) return;
+  const buf = art === 'bruell' ? liste[bruellNr++ % liste.length] : liste[stampfNr++ % liste.length];
+  const src = audioCtx.createBufferSource(), g = audioCtx.createGain(); src.buffer = buf; g.gain.value = vol;
+  src.connect(g).connect(audioCtx.destination); src.start();
+}
+function riesenErzeugen(){
+  for(const [key, insel] of islandCells){
+    if(!insel || insel.userData.riese) continue;
+    const [cx, cz] = key.split(',').map(Number), e = A.inselAn(cx, cz); if(!e || !e.godzilla) continue;
+    const v = tierVorlage('riese'); if(!v) continue;
+    const info = islandInfo(cx, cz), g = cloneSkinned(v.tpl), mx = new THREE.AnimationMixer(g), clip = v.clips[0];
+    insel.add(g); insel.userData.riese = true;
+    const R = { g, mx, act: clip ? mx.clipAction(clip) : null, insel, key, info, phi: Math.random() * Math.PI * 2, rad: info.radius * 0.45,
+      t: 20 + Math.random() * 10, steht: 0, bruell: 0, letzt: 0, dreh: 0, blick: 0 };
+    if(R.act){ R.act.play(); R.act.timeScale = GODZI.tempo; }
+    riesen.push(R);
+  }
+}
+const _rp = new THREE.Vector3();
+function riesenSchritt(dt){
+  if(locale !== 'earth') return;
+  riesenErzeugen();
+  const ziel = eva ? eva.group.position : state.pos, cp = camera.position;
+  for(let i = riesen.length - 1; i >= 0; i--){
+    const R = riesen[i];
+    if(islandCells.get(R.key) !== R.insel){ riesen.splice(i, 1); continue; }
+    const lx = Math.cos(R.phi) * R.rad, lz = Math.sin(R.phi) * R.rad;
+    const wx = R.info.wx + R.g.position.x, wz = R.info.wz + R.g.position.z;
+    const dZiel = Math.hypot(ziel.x - wx, ziel.z - wz, (ziel.y - ISLAND_Y) * 0.5), dKam = Math.hypot(cp.x - wx, cp.z - wz);
+    R.bruell -= dt; R.t -= dt;
+    let soll;                                               // gewuenschte Blickrichtung
+    if(dZiel < GODZI.wach){
+      soll = Math.atan2(ziel.x - wx, ziel.z - wz);           // zum Fahrzeug drehen, stehen bleiben, bruellen
+      R.steht = Math.max(R.steht, 1.5);
+      if(R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause; }
+    } else if(R.steht > 0){
+      R.blick += dt * 0.5; soll = R.dreh + Math.sin(R.blick) * 0.7;   // umschauen
+    } else {
+      R.phi += GODZI.v / R.rad * dt;                         // im Kreis stapfen
+      R.g.position.set(Math.cos(R.phi) * R.rad, ISLAND_Y, Math.sin(R.phi) * R.rad);
+      soll = Math.atan2(-Math.sin(R.phi), Math.cos(R.phi));  // Tangente (gegen den Uhrzeigersinn um die Inselmitte)
+      R.dreh = soll;
+      if(R.t <= 0){ R.steht = 5 + Math.random() * 4; R.t = 25 + Math.random() * 15; R.blick = 0; }
+    }
+    if(R.steht > 0) R.steht -= dt;
+    let dw = soll - R.g.rotation.y; dw = Math.atan2(Math.sin(dw), Math.cos(dw)); R.g.rotation.y += dw * Math.min(1, dt * 1.2);
+    // Animation: laufen, im Stand angehalten (die eine Animation ist der Schritt)
+    if(R.act){
+      const lauf = !(R.steht > 0);
+      R.act.timeScale += ((lauf ? GODZI.tempo : 0) - R.act.timeScale) * Math.min(1, dt * 4);
+      if(dKam < 3000) R.mx.update(dt);
+      // Stampfen: zweimal je Durchlauf (Doppelschritt)
+      const dur = R.act.getClip().duration, ph = Math.floor(R.act.time / (dur / 2));
+      if(lauf && ph !== R.letzt){ R.letzt = ph; godziTon('stampf', dKam); if(dKam < GODZI.beben) beben = Math.max(beben, 0.7 * (1 - dKam / GODZI.beben)); }
+    }
+    R.g.visible = dKam < 4000;
+  }
+}
+// harte Grenze: ein Zylinder um den Koerper
+function trifftRiese(x, y, z){
+  for(const R of riesen){
+    R.g.getWorldPosition(_rp);
+    if(Math.hypot(x - _rp.x, z - _rp.z) < GODZI.r && y < ISLAND_Y + GODZI.hoehe) return true;
+  }
+  return false;
+}
+// Kamerabeben (nach der Kamera)
+function bebenSchritt(dt){
+  if(beben <= 0.001) return;
+  camera.position.x += (Math.random() - 0.5) * beben; camera.position.y += (Math.random() - 0.5) * beben;
+  beben *= Math.max(0, 1 - dt * 6);
+}
+// Insel 17 ohne Flughafen, Steg und Hafen
+const harborLocalVorher = harborLocal;
+harborLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return { x: 1e7, z: 1e7, rot: 0 }; return harborLocalVorher.apply(this, arguments); };
+const harborBoatLocalVorher = harborBoatLocal;
+harborBoatLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return null; return harborBoatLocalVorher.apply(this, arguments); };
+const harborSubLocalVorher = harborSubLocal;
+harborSubLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return null; return harborSubLocalVorher.apply(this, arguments); };
+FS.riesen = riesen;
+
+// ============================================================================================================================
 // Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume
 // ============================================================================================================================
 const buildIslandVorher = buildIsland;
@@ -1296,6 +1401,11 @@ buildIsland = function(cx, cz){
   if(!g || !e) return g;
   if(e.stil === 'wueste') for(const o of g.children) if(o.isMesh && o.material === grassMat) o.material = wuesteMat;
   seeBauen(g, cx, cz, islandInfo(cx, cz));
+  if(e.godzilla){                                            // Insel 17: Bahn, Markierungen und Hafen weg
+    for(let i = g.children.length - 1; i >= 0; i--){ const o = g.children[i]; if(o.isMesh && (o.material === runwayMat || o.material === lineMat)) g.remove(o); }
+    if(g.userData.harbor){ g.remove(g.userData.harbor); g.userData.harbor = null; }
+    baeumeBauen(g, cx, cz); return g;
+  }
   strassenBauen(g, cx, cz);
   laternenBauen(g, cx, cz);
   bahnLichter(g, cx, cz);

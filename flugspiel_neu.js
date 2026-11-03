@@ -203,9 +203,9 @@ const SUB_ZONE = 0.5;                                                  // Einsti
 function stegRahmen(cx, cz){
   const key = cx + ',' + cz;
   if(FS.steg.has(key)) return FS.steg.get(key);
-  const info = islandInfo(cx, cz);
+  const info = islandInfo(cx, cz), ae = FS.archipel && FS.archipel.inselAn(cx, cz);
   let R = null;
-  if(info){
+  if(info && !(ae && ae.godzilla)){                                   // Insel 17 (Godzilla): kein Steg
     const ang = -Math.PI / 2 + (cellRnd(cx, cz, 46) - 0.5) * 1.2;      // wie harborLocal
     const rx = Math.cos(ang), rz = Math.sin(ang), r0 = info.radius * BEACH_FACTOR;
     R = { cx, cz, info, rx, rz, tx: -rz, tz: rx, r0, ox: info.wx + rx * r0, oz: info.wz + rz * r0, rot: Math.atan2(-rx, -rz) };
@@ -1541,6 +1541,7 @@ const ARCHIPEL = [
   { zelle: [4, 8], d: [0.2, 0.1], r: 270 },
   { zelle: [6, 8], d: [0.1, 0.2], r: 260, stadt: true },
   { zelle: [9, 8], d: [-0.05, -0.15], r: 210 },
+  { zelle: [8, 4], d: [0, 0.1], r: 240, godzilla: true },      // Insel 17: Riesen-Godzilla, nur Wildnis (inselwelt.js Abschnitt 8)
 ];
 const ARCHIPEL_MAP = new Map(ARCHIPEL.map((e, i) => { e.nr = i + 1; return [e.zelle[0] + ',' + e.zelle[1], e]; }));
 FS.archipel = { KACHEL, ARCHIPEL, kachel, inselAn: (cx, cz) => ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)) || null };
