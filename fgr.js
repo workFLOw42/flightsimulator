@@ -819,6 +819,24 @@ function schrittTon(){
   }
   schrittPhase = ph;
 }
+// Vibration nur, solange jemand im Flugzeug sitzt (Live-Befund 03.11.2026: nach dem Absprung ueber einer Insel vibrierte der Controller
+// ohne Ende weiter, auch nach der Landung zu Fuss). Ursache: das unsichtbare echte Flugzeug (state) bleibt nach dem Absprung im Zustand
+// "Stall" stehen, und updateRumble stoesst dafuer alle 0,22 s ein Zittern an – ohne zu fragen, ob noch jemand drin ist. Im Sprung, am
+// Schirm und zu Fuss deshalb keine Flugzeug-Vibration; die Flanken (Crash, Aufsetzen) laufen still mit, damit beim Wiedereinsteigen
+// nichts nachtraeglich ausgeloest wird. Beim Uebergang einmal stopRumble (ein gerade laufender Stoss endet sofort).
+const updateRumbleFlug = updateRumble;
+let rumbleOhnePilot = false;
+updateRumble = function(dt){
+  const ohne = !!(SP.aktiv || (eva && !eva.boat));
+  if(ohne){
+    if(!rumbleOhnePilot) stopRumble();
+    rumbleOhnePilot = true;
+    _rumPrevCrashed = state.crashed; _rumPrevGround = state.onGround; _rumStallT = 0;
+    return;
+  }
+  rumbleOhnePilot = false;
+  return updateRumbleFlug.apply(this, arguments);
+};
 const camVorher = updateCamera;
 updateCamera = function(){
   const r = kameraMitHalten(camVorher, this, arguments);
