@@ -178,6 +178,16 @@ Flachdach mit Brüstung, Balkenköpfen, manche mit Kuppel. Straßen: Kies 6 m (D
 gerade und breit genug für spätere Autos. Wolkenkratzer je Stil: asiatisch mit „Kronen“, Wüste sandfarben mit goldener Nadel,
 europäisch mit Glasaufsatz. Je Haus ein Mesh (Vertexfarben), keine InstancedMesh – die Häuser sind alle verschieden.
 
+**Laternen** (03.11.2026): „Street Light Lamp“ von amurin (CC-BY-4.0, 0,2 MB, 4,8 m) an jeder Dorfstraße alle 24 m, in der Stadt alle
+40 m, abwechselnd links und rechts; der Mast ist eine harte Grenze.
+
+**Für die Autos vorgemerkt** (Modelle vom Nutzer, 03.11.2026, alle CC-BY-4.0, in `3d Modelle/Spiele`):
+- `traffic_light_animated_by_BaptisteBerard.glb` – Ampel (3,8 m; Einheiten ×0,01), 2,7 MB, 12.000 Dreiecke. Ruhepose = **Rot**, die
+  Animation „Take 001“ (13 s) schaltet auf **Grün** und zurück. An die Kreuzungen in den Städten (und am Ortskern), wenn Autos fahren.
+- `street_light_-_impact_damage_by_juleswilcox.glb` – große Laterne (8 m, Ausleger 2 m). Ruhepose = normale Laterne, die Animation
+  (4,5 s) wackelt wie nach einem Aufprall. **47,9 MB** (fast nur Animationsdaten) – vor dem Einbetten verkleinern. Idee: fährt ein
+  Auto (oder rollt ein Flugzeug) in eine Laterne, spielt die Wackel-Animation.
+
 ## 4. Fuji und Ausbruch
 
 - SFG `fuji_glb.js` (2.752 Dreiecke), auf die heutigen Hügelmaße skaliert (Radius 30–80 m, Höhe 20–60 m), je Berg gedreht. Weil

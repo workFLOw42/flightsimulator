@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Laternen (03.11.2026): an Dorf- und Stadtstrassen (Abschnitt 5c, laterne_glb.js).
 // Teil 3c (03.11.2026): Flughafen mit Tower und Terminal im Inselstil (Abschnitt 5b), ein Weg zum Dorf.
 // Teil 3b (03.11.2026): Doerfer mit Strassen und Haeusern im Inselstil (Abschnitt 5), Staedte mit Betonstrassen und Tuermen je Stil.
 // Teil 3a (03.11.2026):
@@ -293,7 +294,7 @@ function trifftBaum(x, y, z){
 const hitsBuildingVorher = hitsBuilding;
 hitsBuilding = function(x, y, z){
   if(hitsBuildingVorher.apply(this, arguments)) return true;
-  return locale === 'earth' && trifftBaum(x, y, z);
+  return locale === 'earth' && (trifftBaum(x, y, z) || trifftLaterne(x, y, z));
 };
 
 // ============================================================================================================================
@@ -596,6 +597,92 @@ function flugturmGeo(stil){
   return bunt(t, true);
 }
 
+// ---- 5c. Strassenlaternen (03.11.2026) ---------------------------------------------------------------------------------------
+// "Street Light Lamp" von amurin (laterne_glb.js, CC-BY-4.0): 4,8 m, an jeder Dorfstrasse alle 24 m, in der Stadt alle 40 m, abwechselnd
+// links und rechts knapp neben der Fahrbahn. Je Insel eine InstancedMesh je Bauteil (Mast, Leuchte). Der Mast ist eine harte Grenze.
+// In den Staedten (rund 160 Laternen je Stadt) waere das Modell mit seinen 6.000 Dreiecken zu schwer (fast 1 Mio. Dreiecke je Stadt):
+// dort eine schlichte, selbst gebaute Mastleuchte mit Ausleger (6,5 m, ~60 Dreiecke).
+// Das Modell laedt im Hintergrund; ist es da, werden die Inseln einmal neu gebaut (refreshIslands).
+const LATERNE = { h: 4.8, hStadt: 6.5, r: 0.3, abst: 24, abstStadt: 40 };
+let stadtLaterneGeo = null;
+function stadtLaterne(){
+  return stadtLaterneGeo || (stadtLaterneGeo = bunt([
+    { geo: new THREE.CylinderGeometry(0.1, 0.15, 6.5, 6), farbe: 0x5c636b, pos: [0, 3.25, 0] },
+    { geo: kiste(0.12, 0.12, 1.6), farbe: 0x5c636b, pos: [0, 6.4, 0.75] },
+    { geo: kiste(0.5, 0.18, 0.8), farbe: 0xfff2c4, pos: [0, 6.3, 1.45] }]));
+}
+let laterneTeile = null, laterneLaedt = false;
+function laterneLaden(){
+  if(laterneTeile || laterneLaedt || !window.LATERNE_GLB || !THREE.GLTFLoader) return;
+  laterneLaedt = true;
+  const bin = atob(window.LATERNE_GLB.split(',')[1]), bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(bytes.buffer, '', (gl) => {
+    gl.scene.updateMatrixWorld(true);
+    const teile = [], bb = new THREE.Box3();
+    gl.scene.traverse(o => { if(!o.isMesh) return; const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.computeBoundingBox(); bb.union(geo.boundingBox); teile.push({ geo, mat: o.material }); });
+    if(!teile.length) return;
+    // Mast-Fuss in den Ursprung (das Modell liegt neben dem Nullpunkt), unten auf y = 0, auf LATERNE.h Hoehe
+    const k = LATERNE.h / (bb.max.y - bb.min.y), cx = (bb.min.x + bb.max.x) / 2, cz = (bb.min.z + bb.max.z) / 2;
+    for(const t of teile){ t.geo.translate(-cx, -bb.min.y, -cz); t.geo.scale(k, k, k); t.geo.computeBoundingSphere(); GETEILT.add(t.geo); }
+    laterneTeile = teile;
+    refreshIslands();
+  }, (e) => console.warn('Laterne:', e));
+}
+const _laternenCache = new Map();
+function inselLaternen(cx, cz){
+  const key = cx + ',' + cz;
+  if(_laternenCache.has(key)) return _laternenCache.get(key);
+  const d = (islandBuildings(cx, cz), dorfVon(cx, cz)), list = islandBuildings(cx, cz) || [], out = [];
+  if(d){
+    for(const s of d.strassen){
+      const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 10) continue;
+      const ux = (s.bx - s.ax) / len, uz = (s.bz - s.az) / len, ab = d.beton ? LATERNE.abstStadt : LATERNE.abst;
+      let seite = 1;
+      for(let t = ab / 2; t < len - 4; t += ab, seite = -seite){
+        const q = s.b / 2 + 1.2, x = s.ax + ux * t - uz * q * seite, z = s.az + uz * t + ux * q * seite;
+        if(Math.abs(x) < 26) continue;                                                            // nicht an die Bahn
+        if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + 0.6 && Math.abs(b.z - z) < (b.hw || 8) + 0.6)) continue;
+        if(d.strassen.some(o => o !== s && abstandStrecke(x, z, o) < o.b / 2 + 0.5)) continue;   // nicht auf eine Querstrasse
+        if(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + 0.5) continue;
+        out.push({ x, z, dreh: Math.atan2(uz * seite, -ux * seite) });                         // Ausleger zur Fahrbahn (Stadt)
+      }
+    }
+  }
+  _laternenCache.set(key, out);
+  return out;
+}
+function laternenBauen(g, cx, cz){
+  const l = inselLaternen(cx, cz); if(!l.length) return;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), ach = new THREE.Vector3(0, 1, 0), eins = new THREE.Vector3(1, 1, 1);
+  const d = dorfVon(cx, cz);
+  if(d && d.beton){
+    const im = new THREE.InstancedMesh(stadtLaterne(), dorfMat, l.length);
+    l.forEach((p, i) => { m.compose(new THREE.Vector3(p.x, ISLAND_Y, p.z), q.setFromAxisAngle(ach, p.dreh), eins); im.setMatrixAt(i, m); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true; g.add(im);
+    return;
+  }
+  laterneLaden();
+  if(!laterneTeile) return;
+  for(const t of laterneTeile){
+    const im = new THREE.InstancedMesh(t.geo, t.mat, l.length);
+    l.forEach((p, i) => { m.makeTranslation(p.x, ISLAND_Y, p.z); im.setMatrixAt(i, m); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = true;
+    g.add(im);
+  }
+}
+function trifftLaterne(x, y, z){
+  const ay = y - ISLAND_Y; if(ay > LATERNE.hStadt + 0.3 || ay < -1) return false;
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
+    const lx = x - info.wx, lz = z - info.wz;
+    if(lx * lx + lz * lz > info.radius * info.radius) continue;
+    for(const p of inselLaternen(pcx + dx, pcz + dz)) if(Math.abs(lx - p.x) < 1 && Math.abs(lz - p.z) < 1 && Math.hypot(lx - p.x, lz - p.z) < LATERNE.r + 0.2) return true;
+  }
+  return false;
+}
+
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
 const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
 const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
@@ -634,13 +721,14 @@ buildIsland = function(cx, cz){
   if(!g || !e) return g;
   if(e.stil === 'wueste') for(const o of g.children) if(o.isMesh && o.material === grassMat) o.material = wuesteMat;
   strassenBauen(g, cx, cz);
+  laternenBauen(g, cx, cz);
   baeumeBauen(g, cx, cz);
   return g;
 };
 
 // Alles, was schon mit den alten Huegeln gebaut oder gemerkt wurde, neu (wie weltNeu in Abschnitt 24)
 for(const c of [_bldgCache, _rockCache, _xwpCache]) c.clear();
-_baumCache.clear(); _dorfCache.clear();
+_baumCache.clear(); _dorfCache.clear(); _laternenCache.clear();
 refreshIslands();
-FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse };
+FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen };
 })();

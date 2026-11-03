@@ -1149,6 +1149,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Killerwal (Killer Whale) | **Trouvaille** |
 | ESA Ariane 6 (64), CC-BY-4.0 | **Clarence365** |
 | Mount Fuji – Honshu, Japan (vereinfacht auf 2.752 Dreiecke), CC-BY-4.0 | **Rafael Kenji Horota** |
+| Street Light Lamp (Straßenlaternen), CC-BY-4.0 | **amurin** |
 | Ring-Billed Gull (sitzend und in Flight), CC-BY-4.0 | **Oregon State University Ecampus** (osuecampus) |
 | Spielfigur FGR (eigenes Foto → Google Gemini → Bambu Lab MakerWorld → Adobe Mixamo, 24 Animationen) | **workFLOw42** |
 | Passagiere im A380: Joshi und Samu (Figuren aus „Das Geheimland“ und „Reise nach Japan“, gleicher Weg wie FGR) | **workFLOw42** |
