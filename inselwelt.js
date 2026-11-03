@@ -1,6 +1,8 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Gleis (03.11.2026): Doerfer, Baeume, Laternen, See, Leuchtturm und Tiere halten Abstand zum Gleis an der Oberflaeche (bahn.js,
+// FS.aufGleis); bahn.js ruft danach FS.inselwelt.neuRechnen.
 // Insel 17 (03.11.2026): Wildnis mit Riesen-Godzilla – stapft, schaut, bruellt Fahrzeuge an, Stampfen und Beben (Abschnitt 8).
 // Phase 4 (03.11.2026): der Fuji in der Naehe bricht aus, danach brennt es an seinem Fuss – loeschen mit Canadair/Feuerwehrboot (Abschnitt 7).
 // Leuchttuerme (03.11.2026): auf jeder Insel einer am Wiesenrand (Abschnitt 5g, leuchtturm_glb.js), Lichtkegel nachts (FS.nacht).
@@ -271,6 +273,7 @@ function inselBaeume(cx, cz){
       if(!frei) continue;
       if(aufStrasse(cx, cz, x, z, 3)) continue;                                        // Strassen und Platz
       if(see && Math.hypot(x - see.x, z - see.z) < see.r + 5) continue;                 // nicht in den See
+      if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, 3)) continue;                                   // nicht aufs Gleis
       if(out.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
       const mix = BAUM_MIX[e.stil] || BAUM_MIX.europa, w = cellRnd(cx, cz, 5002 + i * 3);
       const art = e.stadt ? STADT_BAUM[e.stil] : e.godzilla ? ['tanne', 'laub', 'kiefer'][Math.floor(w * 3) % 3] : (w < mix[0][1] ? mix[0][0] : mix[1][0]);
@@ -371,6 +374,7 @@ function dorfAnlegen(cx, cz, e, list){
     if(pk && inParkLocal(pk, x, z, rand + 2)) return false;
     if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 6) return false;
     if(fuji && Math.hypot(x - fuji.x, z - fuji.z) < fuji.rFuji + rand + 6) return false;
+    if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, rand + 2)) return false;                       // Gleis und Bahnsteig
     const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW));
     return !(Math.abs(dw) < 0.32 && r > R * 0.5);
   };
@@ -691,6 +695,7 @@ function leuchtturmAnlegen(cx, cz, e, list){
     if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + hw + 6) continue;
     if(see && Math.hypot(x - see.x, z - see.z) < see.r + SEE_UFER + hw) continue;
     if(aufStrasse(cx, cz, x, z, hw + 2)) continue;
+    if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, hw + 2)) continue;
     if(list.some(b => b.type !== 'tower' && (b.type === 'hill' ? Math.hypot(b.x - x, b.z - z) < 30 + b.r1 * 50 + hw + 4
       : Math.abs(b.x - x) < (b.hwS || b.hw || 8) + hw + 3 && Math.abs(b.z - z) < (b.hwS || b.hw || 8) + hw + 3))) continue;
     if(e.stadt) for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.abs(b.x - x) < 13 + hw + 3 && Math.abs(b.z - z) < 13 + hw + 3) list.splice(i, 1); }
@@ -830,6 +835,7 @@ function inselLaternen(cx, cz){
         if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + 0.6 && Math.abs(b.z - z) < (b.hw || 8) + 0.6)) continue;
         if(d.strassen.some(o => o !== s && abstandStrecke(x, z, o) < o.b / 2 + 0.5)) continue;   // nicht auf eine Querstrasse
         if(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + 0.5) continue;
+        if(FS.aufGleis){ const iI = islandInfo(cx, cz); if(iI && FS.aufGleis(iI.wx + x, iI.wz + z, 1)) continue; }
         out.push({ x, z, dreh: Math.atan2(uz * seite, -ux * seite) });                         // Ausleger zur Fahrbahn (Stadt)
       }
     }
@@ -936,6 +942,7 @@ function seeAnlegen(cx, cz, e, list){
     if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 4) continue;
     const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); if(Math.abs(dw) < 0.35) continue;
     if(aufStrasse(cx, cz, x, z, rand)) continue;
+    if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, rand)) continue;
     if(list.some(b => b.type === 'hill' ? Math.hypot(b.x - x, b.z - z) < 30 + b.r1 * 50 + rand
       : Math.abs(b.x - x) < (b.hwS || b.hw || 8) + rand && Math.abs(b.z - z) < (b.hwS || b.hw || 8) + rand)) continue;
     _seeCache.set(key, { x, z, r, oase: e.stil === 'wueste' });
@@ -1086,6 +1093,7 @@ function tierFrei(cx, cz, info, x, z, ort){
   if(r > R * 0.88 || Math.abs(x) < 26) return false;
   const pk = parkLocal(cx, cz); if(pk && inParkLocal(pk, x, z, 4)) return false;
   const s = seeVon(cx, cz); if(s && Math.hypot(x - s.x, z - s.z) < s.r + 1) return false;
+  if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, 1)) return false;
   return !hitsBuilding(info.wx + x, ISLAND_Y + 0.6, info.wz + z, false);
 }
 function tierSetzen(art, key, cx, cz, info, insel, i){
@@ -1422,6 +1430,8 @@ for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
 _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
 FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen };
+FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
+  _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen
 FS.tierInfo = () => { const n = {}; for(const t of tiere) n[t.art] = (n[t.art] || 0) + 1; return { tiere: n, vorlagen: Object.keys(tierVorlagen).filter(k => tierVorlagen[k].tpl) }; };
 })();
