@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Leuchttuerme (03.11.2026): auf jeder Insel einer am Wiesenrand (Abschnitt 5g, leuchtturm_glb.js), Lichtkegel nachts (FS.nacht).
 // Staedte mit Flughafen (03.11.2026): Vorfeld, Terminal, Tower und Rakete auch dort; die Tuerme im Weg fallen weg (Abschnitt 5f).
 // Terminal-Tuer: gläserne Schiebetuer, die fuer die Passagiere aufgeht (ladung.js).
 // Phase 3b Tiere (03.11.2026): thematisch je Insel, am Strand Schildkroeten, auf den Seen Entchen (Abschnitt 6).
@@ -117,8 +118,9 @@ islandBuildings = function(cx, cz){
       list.push(f);
     }
   }
-  if(e.stadt){ stadtFlughafen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
+  if(e.stadt){ stadtFlughafen(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
+  if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
   return list;
 };
 
@@ -559,6 +561,7 @@ const makeHouseVorher = makeHouse;
 makeHouse = function(x, z, rnd, rnd2){
   const b = dorfBau && dorfBau.find(q => q.dorf && q.x === x && q.z === z);
   if(!b) return makeHouseVorher.apply(this, arguments);
+  if(b.dorf.art === 'leuchtturm'){ const g = leuchtturmBauen(b.dorf); g.position.set(x, ISLAND_Y, z); g.rotation.y = b.dorf.dreh; return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh }; }
   const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : D.art === 'terminal' ? terminalGeo(D.stil)
     : D.art === 'flugturm' ? flugturmGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
   const g = new THREE.Group(), m = new THREE.Mesh(geo, dorfMat);
@@ -587,7 +590,9 @@ function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
   const stegNah = (x, z) => { const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); return Math.abs(dw) < 0.35 && Math.hypot(x, z) > R * 0.7; };
   let ende = rl ? -Math.sign(rl.z) : 1;
   if(!rl && stegNah(side * 38, pk.zb + 12)) ende = -1;
-  const tz = ende > 0 ? pk.zb + 12 : pk.za - 12, tDreh = ende > 0 ? Math.PI : 0;
+  // Tuer zur Bahn (Live-Befund 03.11.2026: quer zum Vorfeld kamen die Passagiere hinter der Ecke hervor, die Tuer war vom Gebaeude verdeckt):
+  // Laengsseite parallel zur Bahn, 16 m hinter dem Vorfeld-Ende
+  const tz = ende > 0 ? pk.zb + 16 : pk.za - 16, tDreh = side > 0 ? -Math.PI / 2 : Math.PI / 2;
   const out = {};
   const setze = (art, x, z, dreh) => {
     const F = FLUGHAFEN[art];
@@ -601,6 +606,107 @@ function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
   setze('flugturm', aussen + side * 12, tz, tDreh);
   return out;
 }
+// ---- 5g. Leuchttuerme (Wunsch 03.11.2026: "koennten die Inseln bitte auch einen Leuchtturm bekommen") ----------------------------
+// Modell "Lighthouse" von dylanheyes (CC-BY-4.0): Lampe mit Dreh-Animation, Laternenglas, Tuer und Fenster aus leuchtturm_glb.js (verschlankt);
+// der Turmkoerper (im Original 155.000 Dreiecke) als Drehform mit seinen gemessenen Massen (rot-weiss, Galerie, rotes Dach).
+// Auf jeder Insel einer am Rand der Wiese, nicht vor der Bahn, nicht am Steg, frei von allem anderen; in den Staedten weichen die Tuerme.
+// ~30 m hoch, harte Grenze (Bauwerksliste). Nachts (FS.nacht 0..1, sobald es einen Tag-Nacht-Wechsel gibt) leuchtet ein Lichtkegel,
+// der sich mit der Lampe dreht; das Lampenglas leuchtet schon im Modell.
+const LT = { S: 2.44, hw: 4.8, hh: 31 };
+FS.nacht = FS.nacht || 0;
+let ltVorlage = null, ltLaedt = false;
+function ltLaden(){
+  if(ltVorlage || ltLaedt || !window.LEUCHTTURM_GLB || !THREE.GLTFLoader) return;
+  ltLaedt = true;
+  const bin = atob(window.LEUCHTTURM_GLB.split(',')[1]), bytes = new Uint8Array(bin.length);
+  for(let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  new THREE.GLTFLoader().parse(bytes.buffer, '', (gl) => {
+    gl.scene.traverse(o => { if(o.isMesh){ o.castShadow = true; if(o.geometry) GETEILT.add(o.geometry); } });
+    ltVorlage = { scene: gl.scene, clip: gl.animations[0] || null };
+    refreshIslands();
+  }, (e) => console.warn('Leuchtturm:', e));
+}
+const LT_MAT = { rot: new THREE.MeshLambertMaterial({ color: 0xb8322a }), weiss: new THREE.MeshLambertMaterial({ color: 0xf2efe8 }),
+  schiefer: new THREE.MeshLambertMaterial({ color: 0x3d4248 }),
+  kegel: new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }) };
+let ltGeo = null;
+function ltKoerper(){                                       // Drehformen in Modell-Einheiten (Fuss bei y = -1,66)
+  if(ltGeo) return ltGeo;
+  const dreh = (pts) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 24); GETEILT.add(g); return g; };
+  ltGeo = [
+    [dreh([[0, -1.66], [1.78, -1.66], [1.55, -1.4], [1.42, -0.4], [1.41, 0.05], [1.12, 1.86], [0, 1.86]]), 'rot'],
+    [dreh([[1.12, 1.85], [1.0, 4.02]]), 'weiss'],
+    [dreh([[1.005, 4.0], [1.01, 6.12]]), 'rot'],
+    [dreh([[1.015, 6.1], [1.11, 7.6]]), 'weiss'],
+    [dreh([[1.08, 6.7], [1.9, 7.0], [2.06, 7.24], [0, 7.24]]), 'rot'],
+    [dreh([[0, 7.24], [1.9, 7.24], [1.9, 7.4], [0, 7.4]]), 'schiefer'],
+    [dreh([[1.0, 7.38], [1.0, 8.27]]), 'weiss'],
+    [dreh([[0, 9.62], [1.2, 9.65], [1.17, 9.8], [0.8, 10.0], [0.23, 10.2], [0.12, 10.4], [0.04, 10.64], [0, 10.64]]), 'rot'],
+    [dreh([[1.86, 7.82], [1.9, 7.86], [1.9, 7.92], [1.86, 7.95]]), 'schiefer'],
+  ];
+  const pfosten = new THREE.BoxGeometry(0.06, 0.55, 0.06), sprosse = new THREE.BoxGeometry(0.08, 1.4, 0.08);
+  GETEILT.add(pfosten); GETEILT.add(sprosse);
+  ltGeo.pfosten = pfosten; ltGeo.sprosse = sprosse;
+  return ltGeo;
+}
+const leuchttuermeIW = [];                                  // { g, mx, lampe, kegel }
+function leuchtturmBauen(D){
+  const g = new THREE.Group(), m = new THREE.Group(); m.scale.setScalar(LT.S); m.position.y = 1.66 * LT.S; g.add(m);
+  const K = ltKoerper();
+  for(const [geo, mat] of K){ const t = new THREE.Mesh(geo, LT_MAT[mat]); t.castShadow = true; m.add(t); }
+  for(let i = 0; i < 12; i++){ const a = i / 12 * Math.PI * 2, p = new THREE.Mesh(K.pfosten, LT_MAT.schiefer); p.position.set(Math.cos(a) * 1.88, 7.66, Math.sin(a) * 1.88); m.add(p); }
+  for(let i = 0; i < 8; i++){ const a = i / 8 * Math.PI * 2 + 0.2, p = new THREE.Mesh(K.sprosse, LT_MAT.weiss); p.position.set(Math.cos(a) * 0.98, 8.95, Math.sin(a) * 0.98); m.add(p); }
+  const E = { g, mx: null, lampe: null, kegel: null };
+  if(ltVorlage){
+    const k = ltVorlage.scene.clone(true); m.add(k);
+    k.traverse(o => { if(!E.lampe && /^Lamp$/i.test(o.name)) E.lampe = o; });
+    if(ltVorlage.clip){ E.mx = new THREE.AnimationMixer(k); E.mx.clipAction(ltVorlage.clip).play(); E.mx.setTime(Math.random() * ltVorlage.clip.duration); }
+  }
+  // Lichtkegel (nachts): zwei lange flache Kegel um die Lampe, dreht sich mit ihr
+  const kegel = new THREE.Group(); kegel.position.y = (1.66 + 8.75) * LT.S;
+  for(const s of [1, -1]){ const c = new THREE.Mesh(new THREE.ConeGeometry(10, 220, 16, 1, true), LT_MAT.kegel); c.rotation.z = s * Math.PI / 2; c.position.x = s * 110; kegel.add(c); }
+  kegel.visible = false; g.add(kegel); E.kegel = kegel;
+  leuchttuermeIW.push(E);
+  return g;
+}
+// Platz: am Wiesenrand, Tuer zur Inselmitte
+function leuchtturmAnlegen(cx, cz, e, list){
+  ltLaden();
+  const info = islandInfo(cx, cz), R = info.radius, pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz), see = _seeCache.get(cx + ',' + cz);
+  const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2, a0 = stegW + Math.PI;
+  const hw = LT.hw, rr = R * 0.9 - hw - 1;
+  for(let k = 0; k < 24; k++){
+    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    if(Math.abs(x) < 30 + hw) continue;                                                   // Bahn samt Anflug
+    const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); if(Math.abs(dw) < 0.5) continue;
+    if(pk && inParkLocal(pk, x, z, hw + 4)) continue;
+    if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + hw + 6) continue;
+    if(see && Math.hypot(x - see.x, z - see.z) < see.r + SEE_UFER + hw) continue;
+    if(aufStrasse(cx, cz, x, z, hw + 2)) continue;
+    if(list.some(b => b.type !== 'tower' && (b.type === 'hill' ? Math.hypot(b.x - x, b.z - z) < 30 + b.r1 * 50 + hw + 4
+      : Math.abs(b.x - x) < (b.hwS || b.hw || 8) + hw + 3 && Math.abs(b.z - z) < (b.hwS || b.hw || 8) + hw + 3))) continue;
+    if(e.stadt) for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.abs(b.x - x) < 13 + hw + 3 && Math.abs(b.z - z) < 13 + hw + 3) list.splice(i, 1); }
+    else if(list.some(b => b.type === 'tower' && Math.abs(b.x - x) < 13 + hw + 3 && Math.abs(b.z - z) < 13 + hw + 3)) continue;
+    list.push({ x, z, type: 'house', hw, hh: LT.hh, hwS: hw, r1: 1, r2: 1, dorf: { stil: e.stil, art: 'leuchtturm', dreh: Math.atan2(-x, -z) } });
+    return;
+  }
+}
+function leuchttuermeSchritt(dt){
+  const cp = camera.position, nacht = Math.max(0, Math.min(1, FS.nacht || 0));
+  LT_MAT.kegel.opacity = 0.22 * nacht;
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3();
+  for(let i = leuchttuermeIW.length - 1; i >= 0; i--){
+    const L = leuchttuermeIW[i]; let o = L.g; while(o.parent) o = o.parent;
+    if(o !== scene){ leuchttuermeIW.splice(i, 1); continue; }                            // Insel abgebaut
+    L.g.getWorldPosition(_p);
+    if(Math.hypot(_p.x - cp.x, _p.z - cp.z) > 2000) continue;
+    if(L.mx) L.mx.update(dt);
+    L.kegel.visible = nacht > 0.01;
+    if(L.kegel.visible && L.lampe){ L.lampe.getWorldQuaternion(_q); _e.setFromQuaternion(_q, 'YXZ'); L.g.getWorldQuaternion(_q);
+      const gy = new THREE.Euler().setFromQuaternion(_q, 'YXZ').y; L.kegel.rotation.y = _e.y - gy; }
+  }
+}
+
 // ---- 5f. Flughafen in der Stadt (Wunsch 03.11.2026: "die Wolkenkratzer-Inseln brauchen auch Platz fuer einen kompletten Flughafen") --
 // Vorfeld (parkLocal gibt es jetzt auch fuer die Staedte), Rampe vor dem A380, Terminal und Tower: genau die Tuerme, die dort stehen,
 // fallen weg (Turm-Halbbreite bis 12 m plus Rand); Strassen werden an diesen Flaechen abgeschnitten (stadtStrassen).
@@ -612,7 +718,7 @@ function stadtFlughafen(cx, cz, e, list){
   weg(pk.xa - 6, pk.xb + 6, pk.za - 6, pk.zb + 6);                                              // Vorfeld samt Rand
   if(rl) weg(rl.x - PAD_R - 8, rl.x + PAD_R + 8, rl.z - PAD_R - 8, rl.z + PAD_R + 8);          // Rampe
   // Terminal und Tower: ihre Plaetze (wie flughafenAnlegen) vorher frei raeumen
-  const ende = rl ? -Math.sign(rl.z) : 1, tz = ende > 0 ? pk.zb + 12 : pk.za - 12, aussen = pk.side > 0 ? pk.xb : pk.xa;
+  const ende = rl ? -Math.sign(rl.z) : 1, tz = ende > 0 ? pk.zb + 16 : pk.za - 16, aussen = pk.side > 0 ? pk.xb : pk.xa;
   weg(pk.side * 38 - 16, pk.side * 38 + 16, tz - 16, tz + 16);
   weg(aussen + pk.side * 12 - 7, aussen + pk.side * 12 + 7, tz - 7, tz + 7);
   flughafenAnlegen(cx, cz, e, list, pk, rl, stegW);
@@ -1065,7 +1171,10 @@ function tiereSchritt(dt){
   }
 }
 const camTiere = updateCamera;
-updateCamera = function(){ const r = camTiere.apply(this, arguments); try { tiereSchritt(typeof dtCam !== 'undefined' ? dtCam || 0 : 0); } catch(e){ console.warn('Tiere:', e); } return r; };
+updateCamera = function(){ const r = camTiere.apply(this, arguments); const dt = typeof dtCam !== 'undefined' ? dtCam || 0 : 0;
+  try { tiereSchritt(dt); } catch(e){ console.warn('Tiere:', e); }
+  try { leuchttuermeSchritt(dt); } catch(e){ console.warn('Leuchttuerme:', e); }
+  return r; };
 
 // ============================================================================================================================
 // Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume

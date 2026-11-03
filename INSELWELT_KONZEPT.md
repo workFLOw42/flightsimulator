@@ -308,7 +308,14 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
   Enterprise, Serenity, Razor Crest) – auch die sind Fan-Modelle unter CC-Lizenzen und für private, nicht kommerzielle Nutzung
   verbreitet.
 
-## 8b. Leuchtturm auf der Startinsel (für später)
+## 8b. Leuchtturm – **umgesetzt 03.11.2026 auf allen 16 Inseln** (inselwelt.js Abschnitt 5g)
+
+- Eingebaut: Lampe (mit „LampAction“), Laternenglas, Tür und Fenster aus dem Modell (verschlankt auf 84 KB, Texturen durch Farben ersetzt),
+  der Turmkörper als Drehform mit den gemessenen Maßen (rot-weiß, Galerie, rotes Dach) – ~30 m hoch, am Wiesenrand, Tür zur Inselmitte,
+  harte Grenze. Nachts (`FS_NEU.nacht` 0..1) ein Lichtkegel, der sich mit der Lampe dreht – wartet auf den Tag-Nacht-Wechsel.
+
+Ursprüngliche Notiz:
+
 
 - Der Code steht schon in `flugspiel_neu.js` Abschnitt 25 (Platz am Inselrand gegenüber dem Steg, harte Grenze, drehender
   Lichtkegel), ist aber mit `LEUCHTTURM_AN = false` aus. Zum Testen der Weltumrundung reicht vorerst das weiße Haus auf dem Radar.
