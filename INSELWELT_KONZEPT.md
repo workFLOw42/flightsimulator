@@ -74,6 +74,32 @@ Für die 16: **Bahnhof** und **Flughafen** (Landebahn, **Tower**, kleines **Term
 Flugzeugen, Steg mit Schlauchboot, Feuerwehrboot und U-Boot. Fuji auf 6–8 Inseln, See auf 4–6 (Oasen auf den Wüsteninseln), Ariane
 auf 2. Insel 17 liegt abseits des Rings; erreichbar per Flugzeug (Canadair auf dem Wasser, X-Wing senkrecht), Boot oder U-Boot.
 
+**Umgesetzt (03.11.2026, Phase 3a, `inselwelt.js`):** Stile und Fuji je Insel (Nummer wie in `ARCHIPEL`):
+
+| Nr | Zelle | Stil | Besonderes |
+|---|---|---|---|
+| 1 | 0,0 | europäisch | Startinsel |
+| 2 | 3,0 | europäisch | |
+| 3 | 5,1 | asiatisch | Fuji |
+| 4 | 8,0 | asiatisch | Stadt (Kronen) |
+| 5 | 1,3 | europäisch | Fuji |
+| 6 | 4,2 | Wüste | |
+| 7 | 6,3 | asiatisch | |
+| 8 | 9,2 | Wüste | |
+| 9 | 0,5 | europäisch | Stadt (modern) |
+| 10 | 2,6 | asiatisch | Fuji |
+| 11 | 5,5 | Wüste | Fuji |
+| 12 | 7,6 | europäisch | Fuji |
+| 13 | 1,8 | asiatisch | Fuji |
+| 14 | 4,8 | Wüste | |
+| 15 | 6,8 | Wüste | Stadt (Wüstenstadt) |
+| 16 | 9,8 | europäisch | Fuji |
+
+Je Stil 4–5 Inseln plus eine Stadt (europäisch 5 + 1, asiatisch 4 + 1, Wüste 4 + 1). Der Fuji (SFG `fuji_glb.js`) ersetzt die
+Kegelhügel: nur auf den 7 Fuji-Inseln, je einer, gegenüber dem Vorfeld (Radius bis 75 m, Höhe bis 60 m). Wüsteninseln haben
+Sand statt Wiese. Bäume je Stil (InstancedMesh, harte Grenzen): europäisch Tanne + Laubbaum, asiatisch Kiefer + Kirschbaum, Wüste
+Palme + Kaktus, in Städten nur wenige. Noch die alten Häuser – Dörfer mit Straßen kommen in 3b.
+
 ### Tiere – thematisch auf die Inseln verteilt
 
 Alle Modelle gibt es schon (SFG, Geheimland, Flugspiel); sie laufen frei auf „ihrer“ Insel herum (wie die Tiere im Geheimland).
@@ -264,7 +290,7 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 |---|---|---|
 | 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
-| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) | L |
+| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume); 3b Dörfer/Straßen/Häuser, 3c Tower/Terminal, 3d See | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |

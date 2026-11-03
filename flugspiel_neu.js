@@ -239,7 +239,7 @@ function stegGilt(s){
   return s.d <= 0 || y > stegY(s.d) - 0.6;
 }
 
-FS.stegBei = stegBei; FS.aufSteg = aufSteg; FS.stegGilt = stegGilt;
+FS.stegBei = stegBei; FS.aufSteg = aufSteg; FS.stegGilt = stegGilt; FS.stegRahmen = stegRahmen;
 
 // Bauen: in jede Insel (buildIsland), aus wenigen geteilten Geometrien (Planken und Pfaehle als InstancedMesh)
 const STEG_MAT = { planke: new THREE.MeshLambertMaterial({ color: 0x9a7348 }), planke2: new THREE.MeshLambertMaterial({ color: 0x8a6640 }),
