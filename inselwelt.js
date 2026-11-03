@@ -10,6 +10,8 @@
 // Terminal-Tuer: gläserne Schiebetuer, die fuer die Passagiere aufgeht (ladung.js).
 // Phase 3b Tiere (03.11.2026): thematisch je Insel, am Strand Schildkroeten, auf den Seen Entchen (Abschnitt 6).
 // Teil 3d (03.11.2026): Seen und Oasen auf 5 Inseln (Abschnitt 5e) – waten, Canadair tankt dort.
+// Seen (03.11.2026): ~2,7 m tief, schwimmen und tauchen wie im Geheimland (5e), Schilf, Seerosen, Seegras, Forellen, Libellen (5h).
+// Leuchttuerme (03.11.2026): nachts nur ein kleiner Lichtkegel (45 m, Radius 3 m).
 // Flughafen komplett (03.11.2026): Rakete als 7. Platz am Vorfeld vor dem A380 statt auf der Wiese, Bahnbefeuerung (Abschnitt 5d).
 // Laternen (03.11.2026): an Dorf- und Stadtstrassen (Abschnitt 5c, laterne_glb.js).
 // Teil 3c (03.11.2026): Flughafen mit Tower und Terminal im Inselstil (Abschnitt 5b), ein Weg zum Dorf.
@@ -674,9 +676,9 @@ function leuchtturmBauen(D){
     k.traverse(o => { if(!E.lampe && /^Lamp$/i.test(o.name)) E.lampe = o; });
     if(ltVorlage.clip){ E.mx = new THREE.AnimationMixer(k); E.mx.clipAction(ltVorlage.clip).play(); E.mx.setTime(Math.random() * ltVorlage.clip.duration); }
   }
-  // Lichtkegel (nachts): zwei lange flache Kegel um die Lampe, dreht sich mit ihr
+  // Lichtkegel (nachts): zwei kurze schmale Kegel um die Lampe (45 m, Radius 3 m – Wunsch 03.11.2026: keine grossen Kegel), dreht sich mit ihr
   const kegel = new THREE.Group(); kegel.position.y = (1.66 + 8.75) * LT.S;
-  for(const s of [1, -1]){ const c = new THREE.Mesh(new THREE.ConeGeometry(10, 220, 16, 1, true), LT_MAT.kegel); c.rotation.z = s * Math.PI / 2; c.position.x = s * 110; kegel.add(c); }
+  for(const s of [1, -1]){ const c = new THREE.Mesh(new THREE.ConeGeometry(3, 45, 12, 1, true), LT_MAT.kegel); c.rotation.z = s * Math.PI / 2; c.position.x = s * 22.5; kegel.add(c); }
   kegel.visible = false; g.add(kegel); E.kegel = kegel;
   leuchttuermeIW.push(E);
   return g;
@@ -706,7 +708,7 @@ function leuchtturmAnlegen(cx, cz, e, list){
 }
 function leuchttuermeSchritt(dt){
   const cp = camera.position, nacht = Math.max(0, Math.min(1, FS.nacht || 0));
-  LT_MAT.kegel.opacity = 0.22 * nacht;
+  LT_MAT.kegel.opacity = 0.35 * nacht;
   const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3();
   for(let i = leuchttuermeIW.length - 1; i >= 0; i--){
     const L = leuchttuermeIW[i]; let o = L.g; while(o.parent) o = o.parent;
@@ -926,7 +928,29 @@ function bahnLichter(g, cx, cz){
 // man watet hinein (evaFootY folgt dem Grund, Wasserringe statt Staub), die Canadair tankt im Tiefflug (ueberSee der Engine).
 // Bau: ein Loch in der Wiese (Dreiecke mit einer Ecke im See fallen weg), darueber ein Uferring in der Bodenfarbe, der den zackigen
 // Lochrand deckt, darunter das Seebett (Mulde) und die Wasserflaeche knapp unter der Wiese.
-const SEE_TIEF = 1.1, SEE_WASSER = -0.12, SEE_UFER = 24;      // m Tiefe in der Mitte · Wasser unter ISLAND_Y · Breite des Uferrings
+// Schwimmen wie im Geheimland (Wunsch 03.11.2026: "Schwimmen im See wie bei Joshi auch. Auch Flora und Fauna koennte uebernommen
+// werden"): der See ist jetzt in der Mitte ~2,7 m tief. Am Ufer ein Flachwasser zum Waten (SEE_WAT m breit, bis ~0,8 m tief), dann
+// steil bis zur Kante, zur Mitte gemaechlich (Profil wie wueste.js im Geheimland). Ab SEE_SCHWIMM m Wassertiefe schwimmt die Figur
+// (fgr.js: schwimmStart ueber evaEnterDinghy), bei hoechstens SEE_STEH steht sie wieder auf (Abstand dazwischen: kein Flattern).
+// Solange sie im See schwimmt (und nur dann, seeAktiv), gelten fuer Punkte im See: seaYAt = Seespiegel, seabedY = Seegrund,
+// isOpenWater = tiefer Teil, evaSolid = nicht im tiefen Teil. So bleibt sie im See (das Flachwasser rundum ist "Land"), und Boote,
+// Schiffe und Feuerwehrboot sehen den See nie als offenes Wasser.
+// Unter der Insel liegen das Meeresgitter (-1 m) und der Meeresboden (-1,2 m) der Engine; im See werden beide ausgeblendet
+// (seeMaske: Shader verwirft Fragmente in den naechsten Seekreisen), sonst laege eine Flaeche mitten im tiefen Wasser.
+// Der Sand der Insel (Scheibe knapp unter der Wiese) bekommt dasselbe Loch wie die Wiese (sonst deckte er Wasser und Grund).
+const SEE_TIEF = 2.8, SEE_WASSER = -0.12, SEE_UFER = 24;      // m Grund in der Mitte (unter ISLAND_Y) · Wasser unter ISLAND_Y · Uferring
+const SEE_WAT = 5, SEE_WAT_TIEF = 0.9, SEE_KANTE = 10, SEE_KANTE_TIEF = 2.3;   // m vom Ufer: Flachwasser, Kante (Grundtiefe dort)
+const SEE_STEH = 1.0, SEE_SCHWIMM = 1.2;                       // m Wassertiefe: bis hier steht er · ab hier schwimmt er
+const SEE_Y = ISLAND_Y + SEE_WASSER;                           // Seespiegel
+const seeWeich = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+// Grundtiefe unter ISLAND_Y - 0,02 bei d m vom Ufer (d <= 0: Ufer)
+function seeProfil(d, r){
+  if(d <= 0) return 0;
+  if(d <= SEE_WAT) return SEE_WAT_TIEF * d / SEE_WAT;
+  if(d <= SEE_KANTE) return SEE_WAT_TIEF + (SEE_KANTE_TIEF - SEE_WAT_TIEF) * seeWeich((d - SEE_WAT) / (SEE_KANTE - SEE_WAT));
+  return SEE_KANTE_TIEF + (SEE_TIEF - SEE_KANTE_TIEF) * seeWeich((d - SEE_KANTE) / Math.max(1, r - SEE_KANTE));
+}
+const seeGrundLokal = (d, r) => ISLAND_Y - 0.02 - seeProfil(d, r);
 const _seeCache = new Map();
 function seeVon(cx, cz){ islandBuildings(cx, cz); return _seeCache.get(cx + ',' + cz) || null; }
 function seeAnlegen(cx, cz, e, list){
@@ -961,7 +985,8 @@ function seeBei(x, z){
   }
   return null;
 }
-const seeGrundY = (h) => ISLAND_Y - 0.02 - SEE_TIEF * Math.max(0, 1 - (h.d / h.see.r) ** 2);
+const seeGrundY = (h) => seeGrundLokal(h.see.r - h.d, h.see.r);
+const seeWasserTiefe = (h) => SEE_Y - seeGrundY(h);
 FS.seeBei = seeBei;
 // Engine-Haken: Canadair tankt ueber dem See (updateScoop/updateScoopHint fragen ueberSee)
 ueberSee = function(x, z){ const h = seeBei(x, z); return !!(h && h.d < h.see.r - 2); };
@@ -973,18 +998,62 @@ if(typeof untergrundAt === 'function'){
   const untergrundVorher = untergrundAt;
   untergrundAt = function(x, z, y){ const h = seeBei(x, z); if(h && seeGrundY(h) < ISLAND_Y + SEE_WASSER - 0.05) return 'wasser'; return untergrundVorher.apply(this, arguments); };
 }
-const seeMat = { wasser: new THREE.MeshLambertMaterial({ color: 0x3d86a8, transparent: true, opacity: 0.8, depthWrite: false }),
+// ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
+// seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
+let seeStartet = false, seeSchwimmt = null;
+const seeAktiv = () => seeStartet || !!(seeSchwimmt && FS.schwimm && FS.schwimm.aktiv && eva && !eva.boat && locale === 'earth');
+const seeTiefBei = (x, z) => { const h = seeBei(x, z); return h && seeWasserTiefe(h) > SEE_STEH ? h : null; };
+if(typeof seaYAt === 'function'){
+  const seaYAtVorher = seaYAt;
+  seaYAt = function(x, z){ if(seeAktiv() && seeBei(x, z)) return SEE_Y; return seaYAtVorher.apply(this, arguments); };
+}
+if(typeof seabedY === 'function'){
+  const seabedYVorher = seabedY;
+  seabedY = function(x, z, islands){ if(!islands && seeAktiv()){ const h = seeBei(x, z); if(h) return seeGrundY(h); } return seabedYVorher.apply(this, arguments); };
+}
+if(typeof isOpenWater === 'function'){
+  const isOpenWaterVorher = isOpenWater;
+  isOpenWater = function(x, z){ if(seeAktiv() && seeTiefBei(x, z)) return true; return isOpenWaterVorher.apply(this, arguments); };
+}
+if(typeof evaSolid === 'function'){
+  const evaSolidVorher = evaSolid;
+  evaSolid = function(x, z){ if(seeAktiv() && seeTiefBei(x, z)) return false; return evaSolidVorher.apply(this, arguments); };
+}
+// Nach jedem Schritt zu Fuss: steht (oder faellt) die Figur im tiefen Teil eines Sees, schwimmt sie los (mit Schwung: Eintauchen).
+// Aussteigen macht fgr.js selbst: evaSolid meldet das Flachwasser als Land, dort steht er auf (evaFootY = Seegrund).
+function seeSchwimmPruefen(){
+  const sw = FS.schwimm;
+  if(!eva || !sw || eva.boat || eva.rover || eva.jet || locale !== 'earth' || (FS.sprung && FS.sprung.aktiv)){ seeSchwimmt = null; return; }
+  if(sw.aktiv) return;
+  seeSchwimmt = null;
+  if(FS.surfen && FS.surfen.modus !== 'aus') return;                           // mit dem Surfbrett: kein Paddeln im See (surfen.js)
+  const p = eva.group.position, h = seeBei(p.x, p.z);
+  if(!h || seeWasserTiefe(h) < SEE_SCHWIMM || p.y > SEE_Y + 0.05 || typeof evaEnterDinghy !== 'function') return;
+  seeStartet = true;
+  try { evaEnterDinghy(p.x, p.z); } finally { seeStartet = false; }
+  if(sw.aktiv) seeSchwimmt = h.see;
+}
+if(typeof updateEva === 'function'){
+  const updateEvaSee = updateEva;
+  updateEva = function(){ const r = updateEvaSee.apply(this, arguments);
+    try { seeSchwimmPruefen(); } catch(e){ console.warn('See schwimmen:', e); }
+    return r; };
+}
+const seeMat = { wasser: new THREE.MeshLambertMaterial({ color: 0x3d86a8, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }),
   bett: new THREE.MeshLambertMaterial({ color: 0x6d6448 }), oase: new THREE.MeshLambertMaterial({ color: 0x8a7a50 }),
   rand: new THREE.MeshLambertMaterial({ color: 0xcdbb8a }) };
 function seeBauen(g, cx, cz, info){
   const s = seeVon(cx, cz); if(!s) return;
-  // 1. Loch in die Wiese: Dreiecke mit einer Ecke naeher als r + 2 am See weglassen (Wiese liegt in x-y, Welt-z = -y)
+  // 1. Loch in die Wiese und in die Sandscheibe darunter: Dreiecke mit einer Ecke naeher als r + 2 am See weglassen (beide liegen
+  // in x-y, Welt-z = -y)
   const gras = g.children.find(o => o.isMesh && (o.material === grassMat || o.material === wuesteMat));
-  if(gras && gras.geometry.index){
-    const p = gras.geometry.attributes.position, idx = gras.geometry.index.array, neu = [], gr = (s.r + 2) ** 2;
+  const sand = typeof sandMat !== 'undefined' ? g.children.find(o => o.isMesh && o.material === sandMat) : null;
+  for(const m of [gras, sand]){
+    if(!m || !m.geometry.index) continue;
+    const p = m.geometry.attributes.position, idx = m.geometry.index.array, neu = [], gr = (s.r + 2) ** 2;
     const nah = (i) => { const dx = p.getX(i) - s.x, dz = -p.getY(i) - s.z; return dx * dx + dz * dz < gr; };
     for(let i = 0; i < idx.length; i += 3) if(!nah(idx[i]) && !nah(idx[i + 1]) && !nah(idx[i + 2])) neu.push(idx[i], idx[i + 1], idx[i + 2]);
-    gras.geometry.setIndex(neu);
+    m.geometry.setIndex(neu);
   }
   const flach = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(s.x, y, s.z); m.receiveShadow = true; g.add(m); return m; };
   // 2. Uferring in der Bodenfarbe (Meter-UVs wie die Wiese), schmaler Sandrand am Wasser
@@ -992,12 +1061,197 @@ function seeBauen(g, cx, cz, info){
   for(let i = 0; i < uv.count; i++) uv.setXY(i, (up.getX(i) + s.x + info.wx) / GRASS_TILE_M, (up.getY(i) - s.z + info.wz) / GRASS_TILE_M);
   flach(ufer, gras ? gras.material : grassMat, ISLAND_Y + 0.012);
   flach(new THREE.RingGeometry(s.r - 1.5, s.r + 2.5, 48, 1), seeMat.rand, ISLAND_Y + 0.016);
-  // 3. Seebett (Mulde) und Wasser
-  const bett = new THREE.RingGeometry(0, s.r + 3, 40, 8), bp = bett.attributes.position;
-  for(let i = 0; i < bp.count; i++){ const d = Math.hypot(bp.getX(i), bp.getY(i)); bp.setZ(i, -0.02 - SEE_TIEF * Math.max(0, 1 - (d / s.r) ** 2)); }
+  // 3. Seebett (Profil seeProfil, Ringe alle ~1,3 m) und Wasser (beidseitig: getaucht sieht man die Oberflaeche von unten)
+  const bett = new THREE.RingGeometry(0, s.r + 3, 40, 22), bp = bett.attributes.position;
+  for(let i = 0; i < bp.count; i++){ const d = Math.hypot(bp.getX(i), bp.getY(i)); bp.setZ(i, seeGrundLokal(s.r - d, s.r) - ISLAND_Y); }
   bett.computeVertexNormals();
   flach(bett, s.oase ? seeMat.oase : seeMat.bett, ISLAND_Y);
-  flach(new THREE.RingGeometry(0, s.r + 0.5, 40, 4), seeMat.wasser, ISLAND_Y + SEE_WASSER).renderOrder = 2;
+  flach(new THREE.RingGeometry(0, s.r + 0.5, 40, 4), seeMat.wasser, SEE_Y).renderOrder = 2;
+  seeFloraBauen(g, cx, cz, s);
+}
+
+// ---- 5h. Flora und Fauna am See (Wunsch 03.11.2026, nach dem Geheimland) ----------------------------------------------------------
+// Das Geheimland hat in seiner Oase Palmen am Ufer, am Grund Seegras und Pflanzen, im Wasser Forellen. Hier je See, guenstig und
+// selbst gebaut (Vertexfarben wie die Baeume, je Art eine InstancedMesh je See): am Ufer Schilf mit Rohrkolben (Oase: Papyrus), Steine,
+// auf dem Wasser Seerosen mit Blueten (Oase: rosa Lotus) und ein paar Froesche darauf, am Grund Seegras (nur im Tiefen, mindestens
+// 0,4 m unter der Oberflaeche). Tiere: Forellen (Vorlage der Engine wie im Geheimland, strandGLB), ein Schwarm kleiner Fische und
+// Libellen ueber dem Schilf – animiert nur in der Naehe (SEE_ANIM). Alles deterministisch aus der Kachelzelle (Salt 5910).
+const SEE_ANIM = 260, SEE_FORELLEN = 3, SEE_SCHWARM = 14, SEE_LIBELLEN = 5;
+const seeFloraMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const seeFloraGeo = {};
+function seeGeo(art){
+  if(seeFloraGeo[art]) return seeFloraGeo[art];
+  const t = [];
+  if(art === 'schilf' || art === 'papyrus'){
+    const pap = art === 'papyrus';
+    const n = pap ? 3 : 5;
+    for(let i = 0; i < n; i++){
+      const a = i / n * Math.PI * 2 + 0.3, h = (pap ? 2.2 : 1.6) + (i % 3) * 0.25, k = pap ? 0.08 : 0.16;
+      t.push({ geo: new THREE.ConeGeometry(pap ? 0.035 : 0.045, h, 3, 1, true), farbe: i % 2 ? 0x5f8a3a : 0x6f9a44,
+        pos: [Math.cos(a) * 0.12 + Math.sin(a) * k * h / 2, h / 2, Math.sin(a) * 0.12], rot: [0, 0, -k * Math.cos(a)] });
+      if(pap) t.push({ geo: new THREE.ConeGeometry(0.32, 0.3, 6, 1, true), farbe: 0x7aa64a, pos: [Math.cos(a) * 0.12 + Math.sin(a) * k * h, h + 0.05, Math.sin(a) * 0.12], rot: [Math.PI, 0, 0] });
+    }
+    if(!pap) for(const [x, z, h] of [[0.05, 0.02, 1.35], [-0.08, -0.06, 1.15]]){
+      t.push({ geo: new THREE.CylinderGeometry(0.05, 0.05, 0.3, 4, 1, true), farbe: 0x6b4426, pos: [x, h, z] });
+      t.push({ geo: new THREE.CylinderGeometry(0.012, 0.012, h, 3, 1, true), farbe: 0x7a9a4a, pos: [x, h / 2, z] });
+    }
+  } else if(art === 'blatt'){
+    t.push({ geo: new THREE.CircleGeometry(0.45, 7, 0.35, Math.PI * 2 - 0.7), farbe: 0x3f7a34, pos: [0, 0, 0], rot: [-Math.PI / 2, 0, 0] });
+  } else if(art === 'rose' || art === 'lotus'){
+    const lo = art === 'lotus';
+    t.push({ geo: new THREE.ConeGeometry(0.17, 0.12, 6, 1, true), farbe: lo ? 0xe58fb4 : 0xf4f1ea, pos: [0, 0.07, 0], rot: [Math.PI, 0, 0] });
+    t.push({ geo: new THREE.ConeGeometry(0.1, 0.13, 5, 1, true), farbe: lo ? 0xf2b6cf : 0xf9e3ec, pos: [0, 0.1, 0], rot: [Math.PI, 0.3, 0] });
+    t.push({ geo: new THREE.OctahedronGeometry(0.035, 0), farbe: 0xf2c53a, pos: [0, 0.1, 0] });
+  } else if(art === 'frosch'){
+    t.push({ geo: new THREE.SphereGeometry(0.07, 5, 3), farbe: 0x5a9a3a, pos: [0, 0.05, 0], scale: [1, 0.7, 1.3] });
+    for(const x of [-0.035, 0.035]) t.push({ geo: new THREE.OctahedronGeometry(0.022, 0), farbe: 0x2a3a1a, pos: [x, 0.1, -0.06] });
+    for(const x of [-0.06, 0.06]) t.push({ geo: new THREE.BoxGeometry(0.03, 0.025, 0.1), farbe: 0x4f8a32, pos: [x, 0.02, 0.04] });
+  } else if(art === 'seegras'){
+    for(let i = 0; i < 4; i++){ const a = i * 1.7, h = 0.7 + (i % 3) * 0.25;
+      t.push({ geo: new THREE.ConeGeometry(0.05, h, 3, 1, true), farbe: i % 2 ? 0x2f6a3a : 0x3f7f3a, pos: [Math.cos(a) * 0.1, h / 2, Math.sin(a) * 0.1], rot: [0.15 * Math.sin(a), 0, 0.15 * Math.cos(a)] }); }
+  } else if(art === 'stein'){
+    t.push({ geo: new THREE.IcosahedronGeometry(0.5, 0), farbe: 0x8a8578, pos: [0, 0.15, 0], scale: [1.2, 0.6, 1] });
+  } else if(art === 'fisch'){                                    // Nase nach -z
+    t.push({ geo: new THREE.OctahedronGeometry(0.05, 0), farbe: 0x9aa4a8, pos: [0, 0, 0], scale: [0.6, 1, 2.4] });
+    t.push({ geo: new THREE.ConeGeometry(0.04, 0.07, 3), farbe: 0x7a8488, pos: [0, 0, 0.13], rot: [-Math.PI / 2, 0, 0] });
+  } else if(art === 'libelle'){                                  // Nase nach -z
+    t.push({ geo: new THREE.BoxGeometry(0.025, 0.025, 0.14), farbe: 0x2a7ab8, pos: [0, 0, 0] });
+    for(const z of [-0.025, 0.015]) t.push({ geo: new THREE.PlaneGeometry(0.2, 0.035), farbe: 0xd8eef8, pos: [0, 0.015, z], rot: [-Math.PI / 2, 0, 0] });
+  }
+  return (seeFloraGeo[art] = bunt(t));
+}
+const seeDreiecke = (art) => seeGeo(art).attributes.position.count / 3;
+const _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _se = new THREE.Euler(), _sv = new THREE.Vector3(), _ss = new THREE.Vector3();
+const seeMatrix = (x, y, z, dreh, k, kippX) => _sm.compose(_sv.set(x, y, z), _sq.setFromEuler(_se.set(kippX || 0, dreh, 0, 'YXZ')), _ss.set(k, k, k));
+function seeInst(g, art, liste, schatten){
+  if(!liste.length) return null;
+  const im = new THREE.InstancedMesh(seeGeo(art), seeFloraMat, liste.length);
+  liste.forEach((p, i) => im.setMatrixAt(i, seeMatrix(p[0], p[1], p[2], p[3], p[4], p[5])));
+  im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.castShadow = !!schatten; im.userData.seeArt = art;
+  g.add(im); return im;
+}
+const seeLeben = [];                                      // { g, key, s, info, schwarm, libellen, forellen, t, ... } je gebautem See
+function seeFloraBauen(g, cx, cz, s){
+  let sk = Math.floor(cellRnd(cx, cz, 5910) * 2147483646) + 1;
+  const rnd = () => (sk = (sk * 16807) % 2147483647) / 2147483647;
+  const ort = (rr, a) => [s.x + Math.cos(a) * rr, s.z + Math.sin(a) * rr];
+  const grund = (rr) => seeGrundLokal(s.r - rr, s.r);
+  // Schilf/Papyrus in Gruppen am Ufer (vom Ufer bis gut 2 m ins Flachwasser), dazwischen frei
+  const schilf = [], gruppen = s.oase ? 5 : 7, je = s.oase ? 4 : 4;
+  for(let k = 0; k < gruppen; k++){
+    const a0 = (k + rnd() * 0.6) / gruppen * Math.PI * 2;
+    for(let i = 0; i < je; i++){
+      const a = a0 + (rnd() - 0.5) * 0.22, rr = s.r - 2.4 + rnd() * 3.2, [x, z] = ort(rr, a);
+      schilf.push([x, Math.max(grund(rr), ISLAND_Y - 0.02) - 0.03, z, rnd() * 6.3, 0.8 + rnd() * 0.5]);
+    }
+  }
+  seeInst(g, s.oase ? 'papyrus' : 'schilf', schilf, true);
+  // Steine am Ufer, halb im Wasser
+  const steine = [];
+  for(let i = 0; i < 8; i++){ const a = rnd() * Math.PI * 2, rr = s.r - 1.5 + rnd() * 3, [x, z] = ort(rr, a);
+    steine.push([x, Math.max(grund(rr), ISLAND_Y - 0.02) - 0.12, z, rnd() * 6.3, 0.5 + rnd() * 0.7]); }
+  seeInst(g, 'stein', steine, true);
+  // Seerosen: Blaetter auf dem Wasser in lockeren Gruppen (vom Flachwasser bis halb zur Mitte), jede dritte mit Bluete, Froesche
+  const blatt = [], bluete = [], frosch = [], nB = s.oase ? 16 : 28;
+  for(let i = 0; i < nB; i++){
+    const a = (Math.floor(i / 4) / Math.ceil(nB / 4) + rnd() * 0.08) * Math.PI * 2 + (rnd() - 0.5) * 0.3;
+    const rr = s.r - 3 - rnd() * Math.max(2, s.r * 0.45), [x, z] = ort(rr, a), k = 0.7 + rnd() * 0.6;
+    blatt.push([x, SEE_Y + 0.012, z, rnd() * 6.3, k]);
+    if(i % 3 === 0) bluete.push([x + 0.1 * k, SEE_Y + 0.02, z - 0.08 * k, rnd() * 6.3, 0.8 + rnd() * 0.4]);
+    else if(frosch.length < 3 && i % 5 === 2) frosch.push([x, SEE_Y + 0.02, z, rnd() * 6.3, 0.9 + rnd() * 0.3]);
+  }
+  seeInst(g, 'blatt', blatt, false); seeInst(g, s.oase ? 'lotus' : 'rose', bluete, false); seeInst(g, 'frosch', frosch, false);
+  // Seegras am Grund, nur wo es tiefer als 1,6 m ist; so klein, dass es 0,4 m unter der Oberflaeche endet
+  const gras = [];
+  for(let i = 0, n = 0; i < 200 && n < 18; i++){
+    const a = rnd() * Math.PI * 2, rr = rnd() * (s.r - SEE_WAT - 1), t = SEE_Y - grund(rr); if(t < 1.6) continue;
+    const [x, z] = ort(rr, a); gras.push([x, grund(rr) - 0.05, z, rnd() * 6.3, Math.min(1 + rnd() * 0.6, (t - 0.4) / 1.25)]); n++;
+  }
+  seeInst(g, 'seegras', gras, false);
+  // bewegte Tiere: Schwarm und Libellen (Matrizen je Bild), Forellen kommen, sobald die Vorlage der Engine geladen ist
+  const schwarm = seeInst(g, 'fisch', Array.from({ length: SEE_SCHWARM }, () => [s.x, SEE_Y - 1, s.z, 0, 1]), false);
+  const libellen = seeInst(g, 'libelle', Array.from({ length: SEE_LIBELLEN }, () => [s.x, SEE_Y + 1, s.z, 0, 1]), false);
+  const L = { g, s, cx, cz, info: islandInfo(cx, cz), key: cx + ',' + cz, schwarm, libellen, forellen: null, t: rnd() * 100,
+    fisch: Array.from({ length: SEE_SCHWARM }, () => ({ dx: (rnd() - 0.5) * 1.6, dy: (rnd() - 0.5) * 0.4, dz: (rnd() - 0.5) * 1.6, ph: rnd() * 6.3 })),
+    lib: Array.from({ length: SEE_LIBELLEN }, () => { const q = schilf[Math.floor(rnd() * schilf.length)]; return { x: q[0], z: q[2], ph: rnd() * 6.3, w: 0.6 + rnd() * 0.5, r: 1 + rnd() * 1.5 }; }),
+    schwarmA: rnd() * 6.3, schwarmR: Math.max(4, (s.r - SEE_KANTE) * (0.5 + rnd() * 0.3)), rnd };
+  seeLeben.push(L);
+}
+// Forellen wie im Geheimland (wueste.js tiereBauen): Kreise im tiefen Teil, 1..2 m tief, mindestens 0,5 m ueber dem Grund
+function seeForellen(L){
+  if(L.forellen || typeof strandGLB !== 'function' || typeof strandleben === 'undefined') return;
+  strandGLB('forelle', 'FORELLE_GLB');
+  const tpl = strandleben.tpl.forelle; if(!tpl) return;
+  L.forellen = [];
+  for(let i = 0; i < SEE_FORELLEN; i++){
+    const o = cloneSkinned(tpl), mx = new THREE.AnimationMixer(o), c = strandClip(tpl, 'Trout_Swim');
+    if(c){ mx.clipAction(c).play(); mx.setTime(L.rnd() * c.duration); }
+    L.g.add(o);
+    L.forellen.push({ o, mx, r: 3 + L.rnd() * Math.max(1, L.s.r - SEE_KANTE - 3), a: L.rnd() * 6.3, w: (0.15 + L.rnd() * 0.12) * (L.rnd() < 0.5 ? -1 : 1), h: 0.9 + L.rnd() * 1.1 });
+  }
+}
+function seeLebenSchritt(dt){
+  if(locale !== 'earth') return;
+  const cp = camera.position;
+  for(let i = seeLeben.length - 1; i >= 0; i--){
+    const L = seeLeben[i];
+    const cur = islandCells.get(L.key);
+    if(cur !== L.g){ if(cur || !L.g.parent) seeLeben.splice(i, 1); continue; }    // Insel abgebaut oder neu gebaut
+    const wx = L.info.wx + L.s.x, wz = L.info.wz + L.s.z;
+    if(Math.hypot(wx - cp.x, wz - cp.z) > SEE_ANIM) continue;
+    seeForellen(L);
+    L.t += dt; const s = L.s, t = L.t;
+    // Schwarm: zieht im tiefen Teil im Kreis, die Fische schlaengeln um seine Mitte
+    L.schwarmA += dt * 0.5 / L.schwarmR;
+    const sx = s.x + Math.cos(L.schwarmA) * L.schwarmR, sz = s.z + Math.sin(L.schwarmA) * L.schwarmR, kurs = Math.atan2(Math.sin(L.schwarmA), -Math.cos(L.schwarmA));
+    L.fisch.forEach((f, k) => {
+      const x = sx + f.dx + Math.sin(t * 1.3 + f.ph) * 0.25, z = sz + f.dz + Math.cos(t * 1.1 + f.ph) * 0.25;
+      L.schwarm.setMatrixAt(k, seeMatrix(x, SEE_Y - 0.8 + f.dy + Math.sin(t * 0.9 + f.ph) * 0.08, z, kurs + Math.sin(t * 3 + f.ph) * 0.25, 1));
+    });
+    L.schwarm.instanceMatrix.needsUpdate = true;
+    // Libellen: schwirren in kleinen Achten ueber dem Schilf, ab und zu stehen sie in der Luft
+    L.lib.forEach((b, k) => {
+      const u = t * b.w + b.ph, halt = Math.sin(u * 0.37) > 0.6 ? 0.15 : 1, a = u * halt;
+      const x = b.x + Math.sin(a) * b.r, z = b.z + Math.sin(a * 2) * b.r * 0.5;
+      L.libellen.setMatrixAt(k, seeMatrix(x, SEE_Y + 1.0 + Math.sin(u * 1.7) * 0.3, z, Math.atan2(-Math.cos(a) * b.r, -Math.cos(a * 2) * b.r), 1.6));
+    });
+    L.libellen.instanceMatrix.needsUpdate = true;
+    if(L.forellen) for(const f of L.forellen){
+      f.a += f.w * dt; const x = s.x + Math.cos(f.a) * f.r, z = s.z + Math.sin(f.a) * f.r, vx = -Math.sin(f.a) * Math.sign(f.w), vz = Math.cos(f.a) * Math.sign(f.w);
+      f.o.position.set(x, Math.max(seeGrundLokal(s.r - f.r, s.r) + 0.5, SEE_Y - f.h) + Math.sin(t * 0.7 + f.r) * 0.12, z);
+      f.o.rotation.y = Math.atan2(-vx, -vz); f.mx.update(dt);
+    }
+  }
+}
+// Meeresgitter und Meeresboden der Engine im See ausblenden: die 4 naechsten Seen um die Kamera als Kreise (x, z, r) im Shader
+const SEE_KREISE = { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] };
+function seeMaske(mat){
+  if(!mat || mat.userData.seeMaske) return;
+  mat.userData.seeMaske = true;
+  const vorher = mat.onBeforeCompile, schluessel = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function(sh){
+    if(vorher) vorher.apply(this, arguments);
+    sh.uniforms.seeKreise = SEE_KREISE;
+    sh.vertexShader = 'varying vec2 vSeeXZ;\n' + sh.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n  vSeeXZ = ( modelMatrix * vec4( transformed, 1.0 ) ).xz;');
+    sh.fragmentShader = 'uniform vec3 seeKreise[ 4 ];\nvarying vec2 vSeeXZ;\n' + sh.fragmentShader.replace(/void main\(\)\s*\{/,
+      'void main() {\n  for( int i = 0; i < 4; i ++ ){ if( seeKreise[ i ].z > 0.0 && distance( vSeeXZ, seeKreise[ i ].xy ) < seeKreise[ i ].z ) discard; }');
+  };
+  mat.customProgramCacheKey = function(){ return (schluessel ? schluessel.apply(this, arguments) : '') + '|seeMaske'; };
+  mat.needsUpdate = true;
+}
+if(typeof ground !== 'undefined' && ground.material) seeMaske(ground.material);
+if(typeof seabedMesh !== 'undefined' && seabedMesh.material) seeMaske(seabedMesh.material);
+function seeMaskeSchritt(){
+  const cp = camera.position, nah = [];
+  if(locale === 'earth') for(const [key, insel] of islandCells){
+    if(!insel) continue;
+    const [cx, cz] = key.split(',').map(Number), s = _seeCache.get(key); if(!s) continue;
+    const info = islandInfo(cx, cz); if(!info) continue;
+    const x = info.wx + s.x, z = info.wz + s.z; nah.push([Math.hypot(x - cp.x, z - cp.z), x, z, s.r]);
+  }
+  nah.sort((a, b) => a[0] - b[0]);
+  SEE_KREISE.value.forEach((v, i) => { const n = nah[i]; if(n) v.set(n[1], n[2], n[3]); else v.set(0, 0, 0); });
 }
 
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
@@ -1191,6 +1445,7 @@ const camTiere = updateCamera;
 updateCamera = function(){ const r = camTiere.apply(this, arguments); const dt = typeof dtCam !== 'undefined' ? dtCam || 0 : 0;
   try { tiereSchritt(dt); } catch(e){ console.warn('Tiere:', e); }
   try { leuchttuermeSchritt(dt); } catch(e){ console.warn('Leuchttuerme:', e); }
+  try { seeLebenSchritt(dt); seeMaskeSchritt(); } catch(e){ console.warn('See:', e); }
   try { vulkanSchritt(dt); } catch(e){ console.warn('Vulkan:', e); }
   try { riesenSchritt(dt); bebenSchritt(dt); } catch(e){ console.warn('Godzilla:', e); }
   return r; };
@@ -1429,7 +1684,8 @@ buildIsland = function(cx, cz){
 for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
 _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
-FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen };
+FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
+  seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE };
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen

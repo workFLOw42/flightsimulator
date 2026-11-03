@@ -229,6 +229,8 @@ statt Staub) – **Schwimmen im See kommt später** (die Schwimm-Mechanik hängt
 (Engine-Haken `ueberSee`), `SCOOP_FULL` 1,0 s, Anzeige 2 Tropfen. Bau: Loch in der Wiese, Uferring in der Bodenfarbe, Seebett als
 Mulde, Wasserfläche knapp unter der Wiese.
 
+**Nachtrag (03.11.2026):** jetzt bis 2,8 m tief mit flachem Watrand wie die Oase im Geheimland – in der Mitte **schwimmt und taucht** man (Schwimmen aus fgr.js, nur im See umgeleitet), am Rand steht man auf und watet hinaus. Flora und Fauna: Schilf mit Rohrkolben (Oasen: Papyrus), Steine, Seerosenblätter mit Blüten (Oasen: Lotus), Frösche, Seegras, ein Fischschwarm, Libellen und drei Forellen. Das Meer unter dem See wird im Shader ausgeblendet (erst im Browser prüfbar).
+
 - Bäume und Palmen aus dem Geheimland (`insel.js` Palme, `waldinsel.js` Tanne), dazu ein Laubbaum und ein Kirschbaum; je Stil
   andere Mischung, als `InstancedMesh`, mit Grenzen.
 
