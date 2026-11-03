@@ -625,10 +625,12 @@ function sprungKamera(){
   camera.position.copy(SP.cam); camera.up.set(0, 1, 0);
   camera.lookAt(p.x + fx * 5, p.y + (schirm ? 0.4 : -2.5), p.z + fz * 5);
 }
-// Einhaengen: B springt ab (bzw. oeffnet den Schirm), waehrend des Sprungs keine Flugphysik, eigene Kamera
+// Einhaengen: B springt ab (im Sprung nichts mehr: der Schirm oeffnet bei 75 m von selbst), waehrend des Sprungs keine Flugphysik, eigene Kamera
 const buttonBOrig = buttonB;
 buttonB = function(){
-  if(SP.aktiv){ schirmAuf(); return; }
+  // im Sprung tut B nichts (Live-Wunsch 03.11.2026: die Flugphase dauert bis SCHIRM_AUF = 75 m ueber dem Boden; ein zweites B oeffnete
+  // den Schirm vorher sofort, auch in ueber 1.000 m) – der Schirm geht nur noch von selbst auf
+  if(SP.aktiv) return;
   // B = Fallschirm in jedem Flugzeug (Live-Wunsch 02.11.2026: einheitlich); Wasser und Kisten liegen auf X (aktionX)
   if(!eva && !state.onGround && locale === 'earth' && !isWaterCraft()){ if(absprung()) return; }
   return buttonBOrig.apply(this, arguments);
