@@ -239,6 +239,13 @@ laufen von der See auf den Strand zu, man fährt frei darauf (nicht an eine Well
 Engine-Dünung wird dabei abgesenkt. Die Figur hat eine **Skate-Pose** (Clip `skate` im Figurenmodell `fgr_glb.js`, 1 s) für den Stand auf dem Brett; das
 Surfbrett-Modell gibt es (`surfboard_glb.js` aus SFG, `Surfboard.glb` in der Sammlung).
 
+**Umgesetzt (03.11.2026, `surfen.js`):** Surfstrände auf den Inseln 1 (Startinsel, 2 m Wellen zum Üben), 12 (3,5 m), 7 (2,5 m) und
+13 (5 m, nach 2 min Monsterwellen bis 30 m); jeweils vor offenem Meer, fern von Steg, Bahn und Gleis. Brett mit Y nehmen, ins Wasser
+laufen = paddeln, auf der Wellenfront A = aufstehen (Clip `skate`), Tricks ohne Zählung, unsauber gelandet = runtergefallen (Schwimmen
+aus fgr.js), Y am treibenden Brett = wieder drauf; am Strand bleibt das Brett liegen, 700 m weg steckt es wieder an seinem Platz.
+Wellenfeld wie im SFG-Finale (Ringe um den Strand), Engine-Dünung dabei 3,5 m tiefer. Offen: Halte- und Liegeposition auf dem Brett
+sind geschätzt, Wellen eher sanft (Finale-Physik unverändert).
+
 - **Surfstrände:** 3–4 Inseln mit einem Surfstrand (tropisch/asiatisch und europäisch), dort lehnt ein Brett am Strand (gelbes Y
   zum Nehmen). Mit dem Brett ins Wasser laufen = lospaddeln, auf einer Welle aufstehen = surfen.
 - Brandung nur vor diesen Stränden (das feine Wellenfeld ist teuer, es läuft nur dort, wo gesurft wird).
@@ -356,7 +363,7 @@ Ursprüngliche Notiz:
 | 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3d eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; kompletter Flughafen mit Tower, Terminal, Rakete am Vorfeld und Bahnlichtern; Laternen; Seen und Oasen zum Waten, Canadair tankt dort) | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla – **Tiere eingebaut 03.11.2026**, Insel 17 offen | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen – **eingebaut 03.11.2026** | M |
-| 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |
+| 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) – **eingebaut 03.11.2026** | M |
 | 5 | Gleisnetz zum Anschauen: Ring und Express, Bahnhöfe, Wechselbereiche, Brücken, Glastunnel mit Flora und Fauna, Grenzen – **eingebaut 03.11.2026** (`bahn.js`: Ring 34,5 km durch 5 1 2 6 3 4 7 8 12 16 15 11 14 13 10 9, Express 18,9 km 4 → 15 → 9; 16 Bahnhöfe mit 150-m-Bahnsteig; Brücke 62 m, Glastunnel −24 m, Øresund; auf den Inseln im Tunnel unter Bahn/Vorfeld/Fuji/fremden Inseln; Flora/Fauna am Glastunnel und Wechselbereiche noch offen) | L |
 | 6 | Shinkansen fahren: Ein-/Aussteigen, Steuerung, Weichen, Kamera, „Zug ist immer da“ – **eingebaut 03.11.2026** (`zug.js`: Y am Bahnsteig, rechter Stick/W,S Schub, A/Leertaste Bremse, bis 300 km/h, Wechselbereich nach den Stadtbahnhöfen mit linkem Stick/←→, zurück aufs Hauptgleis von selbst; Passagiere im Zug noch offen) | L |
 | 7 | Weltall-Übergang auf die Kachel, KI-Verkehr und Schiffe an Brücken, Radar/Sonar, Hilfe | M |

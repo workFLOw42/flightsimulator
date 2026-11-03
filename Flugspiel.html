@@ -139,6 +139,7 @@ window.LADEBILD = { weg: false, updateLaedt: false,
     <div class="hrow"><span>🏝️ Inselwelt</span><b>17 Inseln, die Welt wiederholt sich (wer geradeaus fliegt, kommt wieder an) · europäisch, asiatisch, Wüste, drei <b>Wolkenkratzer-Städte</b> · Dörfer, Leuchttürme, Seen und Oasen · das weiße Haus im Radar zeigt zur Startinsel</b></div>
     <div class="hrow"><span>🚄 Shinkansen</span><b>am <b>Bahnhof</b> jeder Insel: auf dem Bahnsteig <b>Y</b> = einsteigen · rechter Stick (W/S) = Schub, <b>A</b> (Leertaste) = Bremse, bis 300 km/h · nach einem Stadtbahnhof im <b>Wechselbereich</b> linker Stick (←→) = <b>Express</b> zur nächsten Stadt · am Bahnsteig anhalten und <b>Y</b> = aussteigen</b></div>
     <div class="hrow"><span>🏗️ Hafen</span><b>in den drei <b>Wolkenkratzer-Städten</b>: am Kranfuß <b>Y</b> = in den Kran · linker Stick (←→) Ausleger drehen, LT/RT (Q/E) Laufkatze, rechter Stick (W/S) Haken, <b>B</b> = anhängen/lösen, <b>P</b> Ladeplan · alle 4 Container im Schiff: an der Gangway <b>Y</b> = ins <b>Frachtschiff</b> · Gas rechter Stick, Ruder linker Stick, B Horn · dem Pfeil zur nächsten Stadt folgen, langsam am Liegeplatz <b>Y</b> = anlegen und ausladen</b></div>
+    <div class="hrow"><span>🏄 Surfen</span><b>an den Surfstränden der Inseln 1 (Startinsel, kleine Wellen), 7, 12 und 13 (große Wellen, später Monsterwellen) lehnt ein Brett: <b>Y</b> = nehmen, ins Wasser laufen = paddeln (linker Stick) · auf einer Welle <b>A</b> = aufstehen · linker Stick lenken, A/B springen, LT/RT drehen, rechter Stick Salto · runtergefallen: zum Brett schwimmen und <b>Y</b></b></div>
     <div class="hrow"><span>🌋 Fuji</span><b>bricht ab und zu aus · danach brennt es am Fuß des Bergs: mit der <b>Canadair</b> (tankt auch an den Seen) oder dem <b>Feuerwehrboot</b> löschen</b></div>
     <div class="hrow"><span>🦖 Insel 17</span><b>eine einsame Insel ohne Flughafen – dort lebt ein <b>Riesen-Godzilla</b>. Wer ihm zu nahe kommt, wird angebrüllt</b></div>
     <div class="hrow"><span>🧳 Passagiere</span><b>im A380 auf der Bahn anhalten: sie kommen aus dem <b>Terminal</b> und steigen ein · oben in der Mitte zeigt ein Balken Wasser (Canadair), Kisten (Transall) oder Passagiere (A380)</b></div>
@@ -207,6 +208,7 @@ window.LADEBILD = { weg: false, updateLaedt: false,
 <script src="godzilla_snd.js"></script>
 <script src="zug_glb.js"></script>
 <script src="hafen_glb.js"></script>
+<script src="surfboard_glb.js"></script>
 <script src="kamel_glb.js"></script>
 <script src="panda_glb.js"></script>
 <script src="godzilla_glb.js"></script>
@@ -16116,6 +16118,7 @@ requestAnimationFrame(loop);
 <script src="bahn.js"></script>
 <script src="zug.js"></script>
 <script src="hafen.js"></script>
+<script src="surfen.js"></script>
 <script>
 // Offline und Updates (wie in Das Geheimland / Trip to Japan): sw.js registrieren und jede Minute auf eine neue Version pruefen.
 // Laedt beim Start eine neue Version, steht im Ladebild "Neue Version wird geladen …" und es wartet, bis sie da ist (dann laedt

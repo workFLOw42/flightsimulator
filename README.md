@@ -1155,6 +1155,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Cargo Ship 06 without containers (Frachtschiff im Stadthafen, aus SFG), CC-BY-4.0 | **gogiart** (agt14032013) |
 | Container (Hafen, skaliert, eingefärbt), CC-BY-4.0 | **H.A.K_Niazi** |
 | Building crane low poly (Hafenkran, Haken/Laufkatze ersetzt), CC-BY-4.0 | **Mostafa Hamed** |
+| Prancha de Surf / surfboard (Surfbrett, ausgerichtet, skaliert, aus SFG), CC-BY-SA-4.0 | **Leandro Cruz** |
 | Bactrian Camel (Low Poly), CC-BY-NC-SA-4.0 (Kamele auf den Wüsteninseln, aus SFG) | **Nyilonelycompany** |
 | Panda, CC-BY-4.0 (asiatische Inseln, aus SFG) | **firoh** (Assets 4 Games) |
 | Godzilla, CC-BY-4.0 (Mini-Godzillas, verkleinert und aufgehellt, aus SFG) | **savounited** |
