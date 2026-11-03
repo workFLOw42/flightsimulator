@@ -36,83 +36,128 @@ function gesperrt(h, eigene){
   if(f && Math.hypot(h.lx - f.x, h.lz - f.z) < 30 + f.r1 * 50 + 12) return true;
   return false;
 }
-// Eine Linie (Liste von Inselnummern, geschlossen) zu Punkten mit Hoehe und Art
-function linieBauen(folge, arten, versatz){
+// Eine Linie (Liste von Inselnummern, geschlossen) zu Punkten: gerade Stuecke, dann Ecken gerundet (der 75-m-Zug faehrt durch Kurven),
+// dann je Punkt die Art (Boden, Tunnel, Bruecke, Glas, kuenstliche Insel) und der Hoehenverlauf
+function linieBauen(folge, arten){
   const P = [];
   for(let k = 0; k < folge.length; k++){
     const I = inselNr(folge[k]), V = inselNr(folge[(k - 1 + folge.length) % folge.length]), N = inselNr(folge[(k + 1) % folge.length]);
-    const ein = norm(V.x - I.x, V.z - I.z), aus = norm(N.x - I.x, N.z - I.z);
-    const q = (u) => ({ x: -u.z * versatz, z: u.x * versatz });                // seitlicher Versatz (Express neben dem Ring)
+    const ein = norm(V.x - I.x, V.z - I.z), aus = norm(N.x - I.x, N.z - I.z), nein = norm(I.x - N.x, I.z - N.z);
     const E = { x: I.x + ein.x * I.r * 1.06, z: I.z + ein.z * I.r * 1.06 }, X = { x: I.x + aus.x * I.r * 1.06, z: I.z + aus.z * I.r * 1.06 };
-    const qe = q(ein), qa = q(aus);
-    strecke(P, E.x - qe.x, E.z - qe.z, X.x + qa.x, X.z + qa.z, 'insel', [I.nr], I.nr);
-    const N2 = { x: N.x + norm(I.x - N.x, I.z - N.z).x * N.r * 1.06, z: N.z + norm(I.x - N.x, I.z - N.z).z * N.r * 1.06 }, qn = q(norm(I.x - N.x, I.z - N.z));
-    strecke(P, X.x + qa.x, X.z + qa.z, N2.x - qn.x, N2.z - qn.z, arten[k % arten.length], [I.nr, N.nr], 0);
+    const N2 = { x: N.x + nein.x * N.r * 1.06, z: N.z + nein.z * N.r * 1.06 };
+    strecke(P, E.x, E.z, X.x, X.z, 'insel', [I.nr]);
+    strecke(P, X.x, X.z, N2.x, N2.z, arten[k % arten.length], [I.nr, N.nr]);
   }
-  hoehen(P);
+  runden(P, true);
+  for(const p of P) einordnen(p);
+  hoehen(P, true, () => false);
   return P;
 }
 function norm(x, z){ const l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; }
-function strecke(P, ax, az, bx, bz, art, eigene, nr){
+function strecke(P, ax, az, bx, bz, art, eigene){
   const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / DS));
-  for(let i = 0; i < n; i++){
-    const t = i / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, h = inselBei(x, z);
-    let soll, typ;
-    if(h){ if(gesperrt(h, eigene)){ soll = Y_ERDE; typ = 'erde'; } else { soll = Y_BODEN; typ = 'boden'; } }
-    else if(art === 'bruecke'){ soll = BR_H; typ = 'bruecke'; }
-    else if(art === 'glas'){ soll = Y_GLAS; typ = 'glas'; }
-    else { soll = t < 0.47 ? BR_H : t > 0.53 ? Y_GLAS : Y_BODEN; typ = t < 0.47 ? 'bruecke' : t > 0.53 ? 'glas' : 'kunst'; }   // Oeresund
-    P.push({ x, z, soll, typ, nr: h && !gesperrt(h, eigene) ? h.I.nr : 0, ux: (bx - ax) / l, uz: (bz - az) / l, kunst: art === 'oeresund' && typ === 'kunst' });
-  }
+  for(let i = 0; i < n; i++){ const t = i / n; P.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, art, eigene, t }); }
 }
-// Hoehenverlauf: Ziele mit begrenzter Steigung verbinden (vor- und rueckwaerts), Oberflaeche und Bahnhof bleiben genau
-function hoehen(P){
-  const n = P.length, y = P.map(p => p.soll), d = STEIG * DS;
+// Ecken runden: gleitender Mittelwert der Lage (3 Durchlaeufe, +-6 Punkte), danach Richtung aus den Nachbarn
+function runden(P, zu){
+  const n = P.length;
+  for(let r = 0; r < 3; r++){
+    const X = P.map(p => p.x), Z = P.map(p => p.z);
+    for(let i = 0; i < n; i++){ if(!zu && (i < 6 || i >= n - 6)) continue; let sx = 0, sz = 0;
+      for(let k = -6; k <= 6; k++){ const j = zu ? (i + k + n) % n : i + k; sx += X[j]; sz += Z[j]; } P[i].x = sx / 13; P[i].z = sz / 13; }
+  }
+  richtungen(P, zu);
+}
+function richtungen(P, zu){
+  const n = P.length;
+  for(let i = 0; i < n; i++){ const a = P[zu ? (i - 1 + n) % n : Math.max(0, i - 1)], b = P[zu ? (i + 1) % n : Math.min(n - 1, i + 1)], u = norm(b.x - a.x, b.z - a.z); P[i].ux = u.x; P[i].uz = u.z; }
+}
+function einordnen(p){
+  const h = inselBei(p.x, p.z);
+  if(h){ if(gesperrt(h, p.eigene)){ p.soll = Y_ERDE; p.typ = 'erde'; p.nr = 0; } else { p.soll = Y_BODEN; p.typ = 'boden'; p.nr = h.I.nr; } return; }
+  p.nr = 0;
+  if(p.art === 'bruecke'){ p.soll = BR_H; p.typ = 'bruecke'; }
+  else if(p.art === 'glas'){ p.soll = Y_GLAS; p.typ = 'glas'; }
+  else if(p.art === 'oeresund'){ p.soll = p.t < 0.47 ? BR_H : p.t > 0.53 ? Y_GLAS : Y_BODEN; p.typ = p.t < 0.47 ? 'bruecke' : p.t > 0.53 ? 'glas' : 'kunst'; p.kunst = p.typ === 'kunst'; }
+  else { p.soll = BR_H; p.typ = 'bruecke'; }
+}
+// Hoehenverlauf: Ziele mit begrenzter Steigung verbinden (vor- und rueckwaerts); Bodenpunkte und feste Punkte bleiben
+function hoehen(P, zu, fest){
+  const n = P.length, y = P.map(p => p.y !== undefined && fest(p) ? p.y : p.soll), d = STEIG * DS, frei = (i) => P[i].typ !== 'boden' && !fest(P[i]);
   for(let r = 0; r < 2; r++){
-    for(let i = 1; i < 2 * n; i++){ const a = (i - 1) % n, b = i % n; if(P[b].typ === 'boden') continue; y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); }
-    for(let i = 2 * n - 2; i >= 0; i--){ const a = (i + 1) % n, b = i % n; if(P[b].typ === 'boden') continue; y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); }
+    if(zu){ for(let i = 1; i < 2 * n; i++){ const a = (i - 1) % n, b = i % n; if(frei(b)) y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); }
+            for(let i = 2 * n - 2; i >= 0; i--){ const a = (i + 1) % n, b = i % n; if(frei(b)) y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); } }
+    else { for(let i = 1; i < n; i++) if(frei(i)) y[i] = Math.min(Math.max(y[i], y[i - 1] - d), y[i - 1] + d);
+           for(let i = n - 2; i >= 0; i--) if(frei(i)) y[i] = Math.min(Math.max(y[i], y[i + 1] - d), y[i + 1] + d); }
   }
   for(let i = 0; i < n; i++) P[i].y = y[i];
 }
 // Bahnhoefe: je Insel das laengste Bodenstueck, Bahnsteig in seiner Mitte
 function bahnhoefe(P, linie){
-  const B = [];
-  let i = 0; const n = P.length;
-  const stuecke = [];
+  const B = [], n = P.length, stuecke = [];
+  let i = 0;
   while(i < n){ if(P[i].typ === 'boden' && P[i].nr){ const a = i, nr = P[i].nr; while(i < n && P[i].typ === 'boden' && P[i].nr === nr) i++; stuecke.push({ a, b: i - 1, nr }); } else i++; }
   const best = {};
   for(const s of stuecke) if(!best[s.nr] || s.b - s.a > best[s.nr].b - best[s.nr].a) best[s.nr] = s;
   for(const nr in best){
     const s = best[nr], m = Math.floor((s.a + s.b) / 2), p = P[m], lang = Math.min(BAHNSTEIG, (s.b - s.a) * DS - 10);
     if(lang < 50) continue;
-    B.push({ nr: +nr, i: m, x: p.x, z: p.z, ux: p.ux, uz: p.uz, lang, linie });
+    B.push({ nr: +nr, i: m, x: p.x, z: p.z, ux: p.ux, uz: p.uz, lang, linie, stadt: !!inselNr(+nr).e.stadt });
   }
   return B;
 }
-const LINIEN = {
-  ring: linieBauen(RING, RING_ART, 0),
-  express: linieBauen(EXPRESS, EXPRESS_ART, 9),
-};
-const BAHNHOF = bahnhoefe(LINIEN.ring, 'ring');
-FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, TK };
+const RING_P = linieBauen(RING, RING_ART);
+const BAHNHOF = bahnhoefe(RING_P, 'ring');
+// Express (Konzept: Weichen wie in SFG): nach dem Bahnhof einer Stadt laeuft das Express-Gleis WECHSEL Punkte (600 m) parallel neben dem
+// Ring (rechts, EX_VERSATZ m) – dort waehlt man das Gleis –, dann quer zur naechsten Stadt, dort wieder WECHSEL Punkte parallel bis kurz
+// vor deren Bahnhof, wo es von selbst aufs Hauptgleis zurueckfuehrt. Je Stadtpaar ein offenes Stueck: { P, vonRing, bisRing }.
+const WECHSEL = 120, EX_VERSATZ = 9, VOR_BF = 14;
+function expressBauen(){
+  const S = EXPRESS.map(nr => BAHNHOF.find(b => b.nr === nr)).filter(Boolean), n = RING_P.length, out = [];
+  if(S.length < 2) return out;
+  for(let k = 0; k < S.length; k++){
+    const A = S[k], B = S[(k + 1) % S.length], P = [];
+    const parallel = (von, anz) => { for(let j = 0; j < anz; j++){ const r = RING_P[(von + j) % n];
+      P.push({ x: r.x - r.uz * EX_VERSATZ, z: r.z + r.ux * EX_VERSATZ, y: r.y, typ: r.typ, nr: r.nr, art: r.art, eigene: r.eigene, t: r.t, fest: true, ring: (von + j) % n }); } };
+    const a0 = (A.i + VOR_BF) % n, b0 = (B.i - VOR_BF - WECHSEL + n) % n;
+    parallel(a0, WECHSEL);
+    const p1 = P[P.length - 1], q0 = RING_P[b0], q = { x: q0.x - q0.uz * EX_VERSATZ, z: q0.z + q0.ux * EX_VERSATZ };
+    const mitte = []; strecke(mitte, p1.x, p1.z, q.x, q.z, EXPRESS_ART[k % EXPRESS_ART.length], [A.nr, B.nr]);
+    mitte.shift(); for(const p of mitte){ einordnen(p); P.push(p); }
+    parallel(b0, WECHSEL);
+    // Uebergaenge zwischen Parallel- und Querstueck runden (nur das Querstueck bewegt sich), dann Richtungen und Hoehen
+    const X = P.map(p => p.x), Z = P.map(p => p.z);
+    for(let r = 0; r < 3; r++) for(let i = 6; i < P.length - 6; i++){ if(P[i].fest) continue; let sx = 0, sz = 0;
+      for(let j = -6; j <= 6; j++){ sx += X[i + j]; sz += Z[i + j]; } P[i].x = sx / 13; P[i].z = sz / 13; X[i] = P[i].x; Z[i] = P[i].z; }
+    richtungen(P, false);
+    for(const p of P) if(!p.fest) einordnen(p);
+    hoehen(P, false, (p) => !!p.fest);
+    out.push({ P, von: A.nr, nach: B.nr, vonRing: a0, bisRing: (b0 + WECHSEL - 1) % n });
+  }
+  return out;
+}
+const EXPRESS_TEILE = expressBauen();
+const LINIEN = { ring: RING_P };
+EXPRESS_TEILE.forEach((t, k) => { LINIEN['express' + k] = t.P; });
+FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN };
 // (FS.aufGleis steht weiter unten; danach rechnet inselwelt.js seine Inseln neu: FS.inselwelt.neuRechnen)
 
 // ---- Freihalten (fuer inselwelt.js) und Grenzen -----------------------------------------------------------------------------
 // Raster (Kachel 0, 50 m) mit allen Punkten an der Oberflaeche (Gleisbett + Bahnsteige) und allen Bruecken-/Pfeilerpunkten
-const RASTER = new Map(), RZ = 50;
-const rk = (x, z) => Math.floor(x / RZ) + ',' + Math.floor(z / RZ);
-function eintragen(p, art, r){ const k = rk(p.x, p.z); (RASTER.get(k) || RASTER.set(k, []).get(k)).push({ x: p.x, z: p.z, y: p.y, art, r }); }
+const RASTER = new Map(), RZ = 50, NG = Math.round(TK / RZ);
+const inKachel = (v) => ((v % TK) + TK) % TK, umlauf = (d) => d - Math.round(d / TK) * TK;
+const rk = (gx, gz) => (((gx % NG) + NG) % NG) + ',' + (((gz % NG) + NG) % NG);
+function eintragen(p, art, r){ const x = inKachel(p.x), z = inKachel(p.z), k = rk(Math.floor(x / RZ), Math.floor(z / RZ)); (RASTER.get(k) || RASTER.set(k, []).get(k)).push({ x, z, y: p.y, art, r }); }
 for(const L of Object.values(LINIEN)) L.forEach((p, i) => {
   if(p.typ === 'boden') eintragen(p, 'boden', 3);
   else if(p.y > ISLAND_Y + 3 && !inselBei(p.x, p.z)){ eintragen(p, 'bruecke', 5); if(i % 12 === 0 && p.typ === 'bruecke' && p.y > ISLAND_Y + 6) eintragen(p, 'pfeiler', 2.6); }
 });
 for(const b of BAHNHOF) for(let s = -b.lang / 2; s <= b.lang / 2; s += 5) for(const q of [-6, 6]) eintragen({ x: b.x + b.ux * s - b.uz * q, z: b.z + b.uz * s + b.ux * q, y: Y_BODEN }, 'steig', 4.5);
-const inKachel = (v) => ((v % TK) + TK) % TK;
 function nahe(x, z, f){
   const X = inKachel(x), Z = inKachel(z), gx = Math.floor(X / RZ), gz = Math.floor(Z / RZ);
   for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
-    const L = RASTER.get((gx + dx) + ',' + (gz + dz)); if(!L) continue;
-    for(const q of L) if(f(q, X, Z)) return true;
+    const L = RASTER.get(rk(gx + dx, gz + dz)); if(!L) continue;
+    for(const q of L) if(f(q, q.x + umlauf(X - q.x), q.z + umlauf(Z - q.z))) return true;
   }
   return false;
 }
@@ -166,7 +211,7 @@ function roehre(Q, r, nurTyp){
 }
 const SCHWELLE = new THREE.BoxGeometry(2.6, 0.18, 0.3), PFEILER = new THREE.CylinderGeometry(1.6, 2.0, 1, 10), PORTAL = new THREE.BoxGeometry(9, 8, 2);
 function stueckBauen(L, a, linie){
-  const Q = L.slice(a, a + STUECK + 1); if(Q.length < 2) return null;
+  const Q = L.slice(a, a + STUECK + 1); if(linie === 'ring' && a + STUECK >= L.length) Q.push(L[0]); if(Q.length < 2) return null;
   const g = new THREE.Group();
   const sicht = (p) => p.typ !== 'erde';
   const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
@@ -239,5 +284,5 @@ let takt = 0;
 const camVorher = updateCamera;
 updateCamera = function(){ const r = camVorher.apply(this, arguments); takt -= (typeof dtCam !== 'undefined' ? dtCam || 0 : 0);
   if(takt <= 0){ takt = 0.5; try { bahnSchritt(); } catch(e){ console.warn('Bahn:', e); } } return r; };
-FS.bahnInfo = () => ({ ring: LINIEN.ring.length * DS / 1000 + ' km', express: LINIEN.express.length * DS / 1000 + ' km', bahnhoefe: BAHNHOF.map(b => b.nr + ':' + Math.round(b.lang)), gebaut: gebaut.size });
+FS.bahnInfo = () => ({ ring: LINIEN.ring.length * DS / 1000 + ' km', express: EXPRESS_TEILE.map(t => t.von + '>' + t.nach + ' ' + (t.P.length * DS / 1000).toFixed(1) + ' km').join(', '), bahnhoefe: BAHNHOF.map(b => b.nr + ':' + Math.round(b.lang)), gebaut: gebaut.size });
 })();
