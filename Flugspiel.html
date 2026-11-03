@@ -202,6 +202,38 @@ window.LADEBILD = { weg: false, updateLaedt: false,
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b8e8);
 scene.fog = new THREE.Fog(0x87b8e8, 900, 3000);
+// ---- Gekruemmter Horizont (INSELWELT_KONZEPT.md, Phase 2 – 03.11.2026, "dezent") ----
+// Rein optisch: Der Vertex-Shader senkt jeden Punkt um d^2 / (2 R) ab, d = waagrechter Abstand zur Kamera. Mit R = 40 km sinkt etwas
+// am Rand der Tagessicht (2,5 km) um ~80 m, in 500 m Abstand um 3 m – nah sieht man nichts, am Horizont tauchen Inseln und Schiffe
+// auf wie auf einer Kugel. Physik, Kollision, Hoehen, Schatten bleiben flach.
+// Eingebaut an EINER Stelle: hinter dem Projektions-Chunk der eingebauten Materialien (nicht in den Tiefen-Materialien der
+// Schattenkarte – die bleibt flach und passt so zu den flachen Weltkoordinaten, mit denen die Schatten nachgeschlagen werden).
+// Ausgenommen: Materialien ohne Nebel (Himmel, Nachtmond, Sterne: skyNoFog) und alles weiter als KRUEMM_BIS (Mond 26 km, Kuppel
+// 40 km). Die Staerke ist ein Uniform (KRUEMMUNG): auf der Erde 1 / (2 R), sonst 0 (Weltall, Mond, Mars, Todesstern) – loop() stellt
+// sie jedes Bild. Das Uniform kommt ueber Material.onBuild in jedes Programm (vor dem ersten Kompilieren, deshalb hier oben).
+const KRUEMM_R = 40000, KRUEMM_K = 1 / (2 * KRUEMM_R), KRUEMM_BIS = 15000;
+const KRUEMMUNG = { value: KRUEMM_K };
+(function kruemmungEinbauen(){
+  THREE.ShaderChunk.kruemmung = [
+    '#ifdef USE_FOG',
+    '{',
+    '  vec3 kUp = ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz;',
+    '  float kH = dot( mvPosition.xyz, kUp );',
+    '  float kD2 = max( dot( mvPosition.xyz, mvPosition.xyz ) - kH * kH, 0.0 );',
+    '  if( kD2 < ' + (KRUEMM_BIS * KRUEMM_BIS).toFixed(1) + ' ){',
+    '    mvPosition.xyz -= kUp * ( kD2 * kruemmK );',
+    '    gl_Position = projectionMatrix * mvPosition;',
+    '  }',
+    '}',
+    '#endif'].join('\n');
+  for(const k of ['basic', 'lambert', 'phong', 'standard', 'physical', 'toon', 'matcap', 'points', 'shadow']){
+    const L = THREE.ShaderLib[k]; if(!L || !L.vertexShader.includes('#include <project_vertex>')) continue;
+    L.vertexShader = L.vertexShader.replace(/void main\(\)\s*\{/, 'uniform float kruemmK;\nvoid main() {')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#include <kruemmung>');
+  }
+  const onBuildVorher = THREE.Material.prototype.onBuild;
+  THREE.Material.prototype.onBuild = function(shader){ shader.uniforms.kruemmK = KRUEMMUNG; if(onBuildVorher) return onBuildVorher.apply(this, arguments); };
+})();
 
 // far muss bis zu den Himmelskoerpern reichen (Mond ~26 km, Sternenkuppel 40 km). Bei diesem
 // Tiefenbereich braucht es einen logarithmischen Tiefenpuffer, sonst flimmern nahe Flaechen.
@@ -15909,6 +15941,7 @@ function updateTrafficAll(dt){
 
 function loop(now){
   let dt=(now-last)/1000; last=now; if(dt>0.05)dt=0.05;
+  KRUEMMUNG.value = locale === 'earth' ? KRUEMM_K : 0;   // gekruemmter Horizont nur auf der Erde
   // Audio beim ersten Gamepad-Kontakt aktivieren (falls noch nicht per Taste geschehen)
   if(!audioArmed && gamepadIndex!==null){
     const gp = navigator.getGamepads()[gamepadIndex];

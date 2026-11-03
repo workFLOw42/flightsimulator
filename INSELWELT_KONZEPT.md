@@ -43,6 +43,11 @@ Ein Vertex-Shader senkt alles mit der Entfernung zur Kamera ab: `y -= d² / (2 �
 (stilisiert, die echte Erde hat 6.371 km) – am Rand der Sichtweite (2,5 km) sinkt etwas ~80 m ab, nah sieht man nichts davon. So tauchen Inseln und Schiffe am Horizont auf wie auf einer Kugel. Rein optisch: Physik, Kollision und Höhen
 bleiben flach. Eingebaut an **einer** Stelle (der Projektions-Chunk aller Materialien), Stärke als Konstante einstellbar.
 
+**Umgesetzt (03.11.2026, Phase 2):** `Flugspiel.html` direkt nach `scene.fog` – `KRUEMM_R = 40000` (Stärke), `KRUEMM_BIS = 15000`
+(weiter weg wird nichts gesenkt: Nachtmond 26 km, Sternenkuppel 40 km). Nur Materialien mit Nebel (Himmel/Mond/Sterne haben
+`fog: false` und bleiben, wo sie sind), nicht die Schattenkarte (bleibt flach, passt so zu den flachen Weltkoordinaten). Das Uniform
+`KRUEMMUNG` setzt `loop()` jedes Bild: Erde 1 / (2 R), Weltall/Mond/Mars/Todesstern 0.
+
 ### Weltall
 
 Die Erdkugel gibt es schon. Austritts- und Eintrittspunkt werden zwischen Kachel und Kugel umgerechnet (x/z der Kachel ↔ Länge/
@@ -257,8 +262,8 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 
 | # | Inhalt | Aufwand |
 |---|---|---|
-| 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten | M |
-| 2 | Gekrümmter Horizont | S |
+| 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
+| 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
 | 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
