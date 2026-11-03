@@ -207,6 +207,12 @@ Enden (soweit auf der Insel), unbeleuchtete Materialien – sie leuchten auch na
   aufnehmen** (entschieden 03.11.2026). Weil ein See kurz ist, wird das Tanken überall **doppelt so schnell**: `SCOOP_FULL` 2,0 s →
   **1,0 s** über dem Wasser für einen vollen Tank, angezeigt als **2 Tropfen statt 4**. Die abgeworfene Wassermenge bleibt gleich
   (ein voller Tank ist ein voller Tank).
+**Umgesetzt (03.11.2026, Phase 3d):** Seen auf 5 Inseln (2 europäisch, 7 asiatisch, Oasen auf den Wüsteninseln 6, 8 und 14 mit
+Palmen ringsum), Radius 22–30 m, gegenüber dem Dorf. Bis ~1 m tief: man **watet** hinein (der Fuß folgt dem Seegrund, Wasserringe
+statt Staub) – **Schwimmen im See kommt später** (die Schwimm-Mechanik hängt am Meer). Die Canadair tankt im Tiefflug über dem See
+(Engine-Haken `ueberSee`), `SCOOP_FULL` 1,0 s, Anzeige 2 Tropfen. Bau: Loch in der Wiese, Uferring in der Bodenfarbe, Seebett als
+Mulde, Wasserfläche knapp unter der Wiese.
+
 - Bäume und Palmen aus dem Geheimland (`insel.js` Palme, `waldinsel.js` Tanne), dazu ein Laubbaum und ein Kirschbaum; je Stil
   andere Mischung, als `InstancedMesh`, mit Grenzen.
 
@@ -314,7 +320,7 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 |---|---|---|
 | 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
-| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3c eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; Tower und Terminal am Vorfeld im Inselstil, Weg ins Dorf); 3d See | L |
+| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3d eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; kompletter Flughafen mit Tower, Terminal, Rakete am Vorfeld und Bahnlichtern; Laternen; Seen und Oasen zum Waten, Canadair tankt dort) | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |

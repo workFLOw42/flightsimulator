@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Teil 3d (03.11.2026): Seen und Oasen auf 5 Inseln (Abschnitt 5e) – waten, Canadair tankt dort.
 // Flughafen komplett (03.11.2026): Rakete als 7. Platz am Vorfeld vor dem A380 statt auf der Wiese, Bahnbefeuerung (Abschnitt 5d).
 // Laternen (03.11.2026): an Dorf- und Stadtstrassen (Abschnitt 5c, laterne_glb.js).
 // Teil 3c (03.11.2026): Flughafen mit Tower und Terminal im Inselstil (Abschnitt 5b), ein Weg zum Dorf.
@@ -25,19 +26,19 @@ const A = FS.archipel;
 // ============================================================================================================================
 const STECKBRIEF = {
   1: { stil: 'europa' },               // Startinsel
-  2: { stil: 'europa' },
+  2: { stil: 'europa', see: true },
   3: { stil: 'asien', fuji: true },
   4: { stil: 'asien' },                // Stadt (asiatisch, Kronen)
   5: { stil: 'europa', fuji: true },
-  6: { stil: 'wueste' },
-  7: { stil: 'asien' },
-  8: { stil: 'wueste' },
+  6: { stil: 'wueste', see: true },
+  7: { stil: 'asien', see: true },
+  8: { stil: 'wueste', see: true },
   9: { stil: 'europa' },               // Stadt (modern europaeisch)
   10: { stil: 'asien', fuji: true },
   11: { stil: 'wueste', fuji: true },
   12: { stil: 'europa', fuji: true },
   13: { stil: 'asien', fuji: true },
-  14: { stil: 'wueste' },
+  14: { stil: 'wueste', see: true },
   15: { stil: 'wueste' },              // Stadt (Wuestenstadt)
   16: { stil: 'europa', fuji: true },
 };
@@ -114,6 +115,7 @@ islandBuildings = function(cx, cz){
     }
   }
   if(e.stadt) stadtStrassen(cx, cz); else dorfAnlegen(cx, cz, e, list);
+  seeAnlegen(cx, cz, e, list);
   return list;
 };
 
@@ -232,7 +234,13 @@ function inselBaeume(cx, cz){
     out = [];
     const R = info.radius, pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz), list = islandBuildings(cx, cz) || [];
     const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
-    const ziel = Math.round(R * (e.stadt ? 0.06 : 0.22));
+    const ziel = Math.round(R * (e.stadt ? 0.06 : 0.22)), see = seeVon(cx, cz);
+    if(see && see.oase) for(let i = 0; i < 9; i++){                                     // Palmen rings um die Oase
+      const a = i / 9 * Math.PI * 2 + cellRnd(cx, cz, 5910 + i) * 0.4, rr = see.r + 6 + cellRnd(cx, cz, 5920 + i) * 5;
+      const x = see.x + Math.cos(a) * rr, z = see.z + Math.sin(a) * rr;
+      if(Math.abs(x) < 30 || Math.hypot(x, z) > R * 0.9 || aufStrasse(cx, cz, x, z, 3)) continue;
+      out.push({ x, z, art: 'palme', s: 0.9 + cellRnd(cx, cz, 5930 + i) * 0.4, dreh: a * 3 });
+    }
     for(let i = 0; i < ziel * 5 && out.length < ziel; i++){
       const a = cellRnd(cx, cz, 5000 + i * 3) * Math.PI * 2, rr = R * (0.15 + 0.75 * Math.sqrt(cellRnd(cx, cz, 5001 + i * 3)));
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
@@ -249,6 +257,7 @@ function inselBaeume(cx, cz){
       }
       if(!frei) continue;
       if(aufStrasse(cx, cz, x, z, 3)) continue;                                        // Strassen und Platz
+      if(see && Math.hypot(x - see.x, z - see.z) < see.r + 5) continue;                 // nicht in den See
       if(out.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
       const mix = BAUM_MIX[e.stil] || BAUM_MIX.europa, w = cellRnd(cx, cz, 5002 + i * 3);
       const art = e.stadt ? STADT_BAUM[e.stil] : (w < mix[0][1] ? mix[0][0] : mix[1][0]);
@@ -733,6 +742,84 @@ function bahnLichter(g, cx, cz){
   }
 }
 
+// ---- 5e. Seen und Oasen (Teil 3d, 03.11.2026) ---------------------------------------------------------------------------------
+// Auf 5 Inseln ein See (Steckbrief see: true), auf den Wuesteninseln als Oase mit Palmen ringsum. Radius 22..30 m, bis ~1 m tief:
+// man watet hinein (evaFootY folgt dem Grund, Wasserringe statt Staub), die Canadair tankt im Tiefflug (ueberSee der Engine).
+// Bau: ein Loch in der Wiese (Dreiecke mit einer Ecke im See fallen weg), darueber ein Uferring in der Bodenfarbe, der den zackigen
+// Lochrand deckt, darunter das Seebett (Mulde) und die Wasserflaeche knapp unter der Wiese.
+const SEE_TIEF = 1.1, SEE_WASSER = -0.12, SEE_UFER = 24;      // m Tiefe in der Mitte · Wasser unter ISLAND_Y · Breite des Uferrings
+const _seeCache = new Map();
+function seeVon(cx, cz){ islandBuildings(cx, cz); return _seeCache.get(cx + ',' + cz) || null; }
+function seeAnlegen(cx, cz, e, list){
+  const key = cx + ',' + cz; _seeCache.set(key, null);
+  if(!e.see || e.stadt) return;
+  const info = islandInfo(cx, cz), R = info.radius, pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz);
+  const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
+  const r = 22 + cellRnd(cx, cz, 5901) * 8, rand = r + SEE_UFER + 2, a0 = cellRnd(cx, cz, 5900) * Math.PI * 2;
+  for(const f of [0.5, 0.6, 0.42]) for(let k = 0; k < 24; k++){
+    const a = a0 + k * Math.PI / 12, x = Math.cos(a) * R * f, z = Math.sin(a) * R * f;
+    if(Math.abs(x) - rand < 30 || Math.hypot(x, z) + rand > R * 0.92) continue;
+    if(pk && inParkLocal(pk, x, z, rand)) continue;
+    if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 4) continue;
+    const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); if(Math.abs(dw) < 0.35) continue;
+    if(aufStrasse(cx, cz, x, z, rand)) continue;
+    if(list.some(b => b.type === 'hill' ? Math.hypot(b.x - x, b.z - z) < 30 + b.r1 * 50 + rand
+      : Math.abs(b.x - x) < (b.hwS || b.hw || 8) + rand && Math.abs(b.z - z) < (b.hwS || b.hw || 8) + rand)) continue;
+    _seeCache.set(key, { x, z, r, oase: e.stil === 'wueste' });
+    return;
+  }
+}
+// See an einer Weltstelle: { see, info, lx, lz, d } oder null
+function seeBei(x, z){
+  if(locale !== 'earth') return null;
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
+    const s = seeVon(pcx + dx, pcz + dz); if(!s) continue;
+    const lx = x - info.wx - s.x, lz = z - info.wz - s.z, d = Math.hypot(lx, lz);
+    if(d < s.r) return { see: s, info, d };
+  }
+  return null;
+}
+const seeGrundY = (h) => ISLAND_Y - 0.02 - SEE_TIEF * Math.max(0, 1 - (h.d / h.see.r) ** 2);
+FS.seeBei = seeBei;
+// Engine-Haken: Canadair tankt ueber dem See (updateScoop/updateScoopHint fragen ueberSee)
+ueberSee = function(x, z){ const h = seeBei(x, z); return !!(h && h.d < h.see.r - 2); };
+// Waten: der Fuss steht auf dem Seegrund
+const evaFootYVorher = evaFootY;
+evaFootY = function(x, z){ const h = seeBei(x, z); return h ? seeGrundY(h) : evaFootYVorher.apply(this, arguments); };
+// Wasserringe statt Staub, sobald der Fuss unter der Wasserflaeche ist
+if(typeof untergrundAt === 'function'){
+  const untergrundVorher = untergrundAt;
+  untergrundAt = function(x, z, y){ const h = seeBei(x, z); if(h && seeGrundY(h) < ISLAND_Y + SEE_WASSER - 0.05) return 'wasser'; return untergrundVorher.apply(this, arguments); };
+}
+const seeMat = { wasser: new THREE.MeshLambertMaterial({ color: 0x3d86a8, transparent: true, opacity: 0.8, depthWrite: false }),
+  bett: new THREE.MeshLambertMaterial({ color: 0x6d6448 }), oase: new THREE.MeshLambertMaterial({ color: 0x8a7a50 }),
+  rand: new THREE.MeshLambertMaterial({ color: 0xcdbb8a }) };
+function seeBauen(g, cx, cz, info){
+  const s = seeVon(cx, cz); if(!s) return;
+  // 1. Loch in die Wiese: Dreiecke mit einer Ecke naeher als r + 2 am See weglassen (Wiese liegt in x-y, Welt-z = -y)
+  const gras = g.children.find(o => o.isMesh && (o.material === grassMat || o.material === wuesteMat));
+  if(gras && gras.geometry.index){
+    const p = gras.geometry.attributes.position, idx = gras.geometry.index.array, neu = [], gr = (s.r + 2) ** 2;
+    const nah = (i) => { const dx = p.getX(i) - s.x, dz = -p.getY(i) - s.z; return dx * dx + dz * dz < gr; };
+    for(let i = 0; i < idx.length; i += 3) if(!nah(idx[i]) && !nah(idx[i + 1]) && !nah(idx[i + 2])) neu.push(idx[i], idx[i + 1], idx[i + 2]);
+    gras.geometry.setIndex(neu);
+  }
+  const flach = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.set(s.x, y, s.z); m.receiveShadow = true; g.add(m); return m; };
+  // 2. Uferring in der Bodenfarbe (Meter-UVs wie die Wiese), schmaler Sandrand am Wasser
+  const ufer = new THREE.RingGeometry(s.r, s.r + SEE_UFER, 48, 3), uv = ufer.attributes.uv, up = ufer.attributes.position;
+  for(let i = 0; i < uv.count; i++) uv.setXY(i, (up.getX(i) + s.x + info.wx) / GRASS_TILE_M, (up.getY(i) - s.z + info.wz) / GRASS_TILE_M);
+  flach(ufer, gras ? gras.material : grassMat, ISLAND_Y + 0.012);
+  flach(new THREE.RingGeometry(s.r - 1.5, s.r + 2.5, 48, 1), seeMat.rand, ISLAND_Y + 0.016);
+  // 3. Seebett (Mulde) und Wasser
+  const bett = new THREE.RingGeometry(0, s.r + 3, 40, 8), bp = bett.attributes.position;
+  for(let i = 0; i < bp.count; i++){ const d = Math.hypot(bp.getX(i), bp.getY(i)); bp.setZ(i, -0.02 - SEE_TIEF * Math.max(0, 1 - (d / s.r) ** 2)); }
+  bett.computeVertexNormals();
+  flach(bett, s.oase ? seeMat.oase : seeMat.bett, ISLAND_Y);
+  flach(new THREE.RingGeometry(0, s.r + 0.5, 40, 4), seeMat.wasser, ISLAND_Y + SEE_WASSER).renderOrder = 2;
+}
+
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
 const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
 const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
@@ -770,6 +857,7 @@ buildIsland = function(cx, cz){
   try { g = buildIslandVorher.apply(this, arguments); } finally { bauStil = null; dorfBau = null; }
   if(!g || !e) return g;
   if(e.stil === 'wueste') for(const o of g.children) if(o.isMesh && o.material === grassMat) o.material = wuesteMat;
+  seeBauen(g, cx, cz, islandInfo(cx, cz));
   strassenBauen(g, cx, cz);
   laternenBauen(g, cx, cz);
   bahnLichter(g, cx, cz);
@@ -779,7 +867,7 @@ buildIsland = function(cx, cz){
 
 // Alles, was schon mit den alten Huegeln gebaut oder gemerkt wurde, neu (wie weltNeu in Abschnitt 24)
 for(const c of [_bldgCache, _rockCache, _xwpCache]) c.clear();
-_baumCache.clear(); _dorfCache.clear(); _laternenCache.clear();
+_baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
-FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen };
+FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei };
 })();

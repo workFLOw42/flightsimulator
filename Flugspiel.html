@@ -5849,7 +5849,11 @@ function extinguishNear(x, z, r){
   return hit;
 }
 
-const SCOOP_FULL = 2.0;   // Sekunden über Wasser für vollen Tank (1 s = 50 %)
+// 03.11.2026 (Inselwelt, Seen sind kurz): doppelt so schnell – 1 s ueber dem Wasser fuer einen vollen Tank, angezeigt als 2 Tropfen
+// statt 4. Die abgeworfene Menge bleibt gleich (DROP_FULL: ein voller Tank ist ein voller Tank).
+const SCOOP_FULL = 1.0;   // Sekunden über Wasser für vollen Tank (0,5 s = 50 %)
+// Seen auf den Inseln (inselwelt.js ersetzt die Funktion): dort tankt die Canadair wie ueber dem Meer
+function ueberSee(x, z){ return false; }
 const DROP_FULL  = 4.0;   // Sekunden Abwurfdauer bei vollem Tank (halb = 2 s)
 function updateScoop(dt){
   if(!isCanadair()) return;
@@ -5857,7 +5861,7 @@ function updateScoop(dt){
   // Das Traegerdeck zaehlt bewusst NICHT als Wasser, obwohl die Canadair dort inzwischen landen
   // darf: sie steht 12 m ueber der Oberflaeche und kann nicht schoepfen. Zum Tanken muss sie
   // aufs Meer — das ist der Sinn eines Flugboots.
-  const overWater = !isOnLand(state.pos.x, state.pos.z) && !isOnCarrier(state.pos.x, state.pos.z);
+  const overWater = (!isOnLand(state.pos.x, state.pos.z) && !isOnCarrier(state.pos.x, state.pos.z)) || ueberSee(state.pos.x, state.pos.z);
   // Auffüllen: tief ÜBER Wasser fliegen ODER auf dem Wasser STEHEN (Start im Hafen -> sofort tanken).
   const tankingFlight = overWater && alt > 0.5 && alt < 20 && !state.onGround;
   const tankingFloat  = overWater && state.onGround;   // schwimmt am Wasser (z.B. Hafen-Start)
@@ -6138,7 +6142,7 @@ let scoopEl = null;
 const _scoopV = new THREE.Vector3();
 function updateScoopHint(dt){
   const alt = state.pos.y - ISLAND_Y;
-  const overWater = !isOnLand(state.pos.x, state.pos.z) && !isOnCarrier(state.pos.x, state.pos.z);
+  const overWater = (!isOnLand(state.pos.x, state.pos.z) && !isOnCarrier(state.pos.x, state.pos.z)) || ueberSee(state.pos.x, state.pos.z);
   const tanking = isCanadair() && !waterDrop && state.water < 1 && overWater
                   && ((!state.onGround && alt > 0.5 && alt < 20) || state.onGround);  // fliegend ODER schwimmend
   // Dieselbe Bedingung, unter der wirklich geladen wird (siehe crateLoad weiter oben): Landebahn
@@ -6154,7 +6158,7 @@ function updateScoopHint(dt){
   let sym = null;
   // Math.max(1, …) faengt hier zwar Negatives ab, aber repeatSym klemmt auch nach oben und
   // vertraegt NaN — eine Stelle, eine Regel.
-  if(tanking)            sym = repeatSym('💧', Math.max(1, state.water*4), 4);   // 1..4 Tropfen
+  if(tanking)            sym = repeatSym('💧', Math.max(1, state.water*2), 2);   // 1..2 Tropfen (seit 03.11.2026: 2 statt 4)
   else if(loadingCrates) sym = repeatSym('📦', Math.max(1, crateLoad), CRATE_MAX); // 1..4 Kisten
   if(sym){
     scoopEl.textContent = sym;
@@ -14707,7 +14711,7 @@ function updateHUD(){
       s = (boatSpray_ ? '💦' : '🚤');
       if(fire) s += ' 🔥';
     } else if(isCanadair()){
-      s = (waterDrop ? '💦' : (repeatSym('💧', state.water*4, 4) || '·'));   // 0..4 Tropfen
+      s = (waterDrop ? '💦' : (repeatSym('💧', state.water*2, 2) || '·'));   // 0..2 Tropfen (seit 03.11.2026)
       if(fire) s += ' 🔥';
     } else if(isTransall()){
       s = (repeatSym('📦', crateLoad, CRATE_MAX) || '·');   // geladene Kisten
