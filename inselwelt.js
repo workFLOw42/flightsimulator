@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Phase 4 (03.11.2026): der Fuji in der Naehe bricht aus, danach brennt es an seinem Fuss – loeschen mit Canadair/Feuerwehrboot (Abschnitt 7).
 // Leuchttuerme (03.11.2026): auf jeder Insel einer am Wiesenrand (Abschnitt 5g, leuchtturm_glb.js), Lichtkegel nachts (FS.nacht).
 // Staedte mit Flughafen (03.11.2026): Vorfeld, Terminal, Tower und Rakete auch dort; die Tuerme im Weg fallen weg (Abschnitt 5f).
 // Terminal-Tuer: gläserne Schiebetuer, die fuer die Passagiere aufgeht (ladung.js).
@@ -1174,7 +1175,114 @@ const camTiere = updateCamera;
 updateCamera = function(){ const r = camTiere.apply(this, arguments); const dt = typeof dtCam !== 'undefined' ? dtCam || 0 : 0;
   try { tiereSchritt(dt); } catch(e){ console.warn('Tiere:', e); }
   try { leuchttuermeSchritt(dt); } catch(e){ console.warn('Leuchttuerme:', e); }
+  try { vulkanSchritt(dt); } catch(e){ console.warn('Vulkan:', e); }
   return r; };
+
+// ============================================================================================================================
+// 7. Fuji-Ausbruch und Braende (Phase 4, 03.11.2026)
+// ============================================================================================================================
+// Wie beim Transall-Rundflug im SFG-Finale (etappe6b.js ausbruch), auf die Inselberge verkleinert: Feuerschein im Krater, eine dunkle
+// Rauchsaeule, gluehende Lavabrocken in hohen Boegen, Lavastroeme den Hang hinab. Nur der Fuji in der Naehe (bis VULKAN_SICHT)
+// bricht aus, immer nur einer: VULKAN_RUHE s Ruhe, dann VULKAN_DAUER s Ausbruch. Danach brennt es am Fuss des Bergs (2-3 Brandherde
+// auf der Wiese) – Feuer der Engine (aiFires): Canadair und Feuerwehrboot loeschen sie, beide sehen sie auf dem Radar. Solange einer
+// der Braende dieses Bergs noch brennt, bricht er nicht wieder aus. Alles mit Nebel (dann gilt auch der gekruemmte Horizont).
+const VULKAN_SICHT = 2500, VULKAN_RUHE = [20, 30], VULKAN_DAUER = [18, 25], VULKAN_BRAENDE = [2, 3];
+const vulkane = new Map();                                // Zelle -> { t, phase: 'ruhe' | 'aus', a (Ausbruch), braende: [] }
+const VMAT = { rauch: [0x2a2522, 0x3a3430, 0x4a423c].map(c => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.9 })),
+  lava: new THREE.MeshBasicMaterial({ color: 0xff4a10 }), glut: new THREE.MeshBasicMaterial({ color: 0xffb030 }),
+  schein: new THREE.MeshBasicMaterial({ color: 0xff7a20, transparent: true, opacity: 0.65, depthWrite: false }) };
+const zufall = (a) => a[0] + Math.random() * (a[1] - a[0]);
+function fujiVon(cx, cz){ const b = (islandBuildings(cx, cz) || []).find(q => q.fuji); if(!b) return null;
+  const info = islandInfo(cx, cz); return { x: info.wx + b.x, z: info.wz + b.z, r: 30 + b.r1 * 50, h: 20 + b.r2 * 40, info, b }; }
+// Hoehe auf dem Hang (der Fuji ist leicht hohl: etwas unter dem Kegel)
+const hangY = (F, d) => ISLAND_Y + F.h * Math.pow(Math.max(0, 1 - d / F.r), 1.25);
+function ausbruchStart(F){
+  const g = new THREE.Group(), k = new THREE.Vector3(F.x, ISLAND_Y + F.h - 2, F.z), s = F.r / 75;   // Massstab: groesster Fuji = 1
+  const schein = new THREE.Mesh(new THREE.SphereGeometry(14 * s, 14, 8), VMAT.schein); schein.position.copy(k); g.add(schein);
+  const teile = [];
+  for(let i = 0; i < 70; i++){
+    const rauch = i < 28;
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry((rauch ? 9 + Math.random() * 9 : 1.6 + Math.random() * 1.8) * s, 1), rauch ? VMAT.rauch[i % 3] : (i % 3 ? VMAT.lava : VMAT.glut));
+    m.position.copy(k); m.visible = false; g.add(m);
+    teile.push({ m, v: new THREE.Vector3(), rauch, t: -i * (rauch ? 0.12 : 0.05) });
+  }
+  // Lavastroeme: Roehren vom Kraterrand den Hang hinab, wachsen mit der Zeit (drawRange)
+  const stroeme = [], SEG = 32, RAD = 5, a0 = Math.random() * Math.PI * 2;
+  for(let q = 0; q < 4; q++){
+    const a = a0 + q * Math.PI / 2 + (Math.random() - 0.5) * 0.6, pts = [];
+    for(let i = 0; i <= 10; i++){ const d = F.r * (0.04 + 0.86 * i / 10), w = a + Math.sin(i * 0.9 + q) * 0.08;
+      pts.push(new THREE.Vector3(F.x + Math.sin(w) * d, hangY(F, d) + 0.8, F.z + Math.cos(w) * d)); }
+    const kurve = new THREE.CatmullRomCurve3(pts), geo = new THREE.TubeGeometry(kurve, SEG, (1.6 + Math.random()) * s, RAD, false);
+    geo.setDrawRange(0, 0);
+    const m = new THREE.Mesh(geo, q % 2 ? VMAT.lava : VMAT.glut); m.frustumCulled = false; g.add(m);
+    stroeme.push({ geo, lang: kurve.getLength(), verz: 0.5 + Math.random() * 2 });
+  }
+  scene.add(g);
+  if(typeof playSonicBoom === 'function' && soundOn && Math.hypot(camera.position.x - F.x, camera.position.z - F.z) < 900) playSonicBoom();
+  return { g, k, s, teile, stroeme, SEG, RAD, schein, t: 0, aus: null };
+}
+function teilNeu(a, p){
+  const an = Math.random() * Math.PI * 2, r = Math.random(), s = a.s;
+  p.m.position.copy(a.k); p.m.scale.setScalar(1); p.m.visible = true;
+  if(p.rauch) p.v.set(Math.cos(an) * 3 * r * s, (32 + Math.random() * 14) * s, Math.sin(an) * 3 * r * s);
+  else p.v.set(Math.cos(an) * (6 + 14 * r) * s, (16 + Math.random() * 18) * s, Math.sin(an) * (6 + 14 * r) * s);
+}
+function ausbruchSchritt(a, dt){
+  a.t += dt;
+  const ab = a.aus !== null ? Math.max(0, 1 - (a.t - a.aus) / 6) : 1;          // Auslaufen in 6 s
+  a.schein.scale.setScalar((1 + 0.15 * Math.sin(a.t * 6)) * Math.max(0.05, ab));
+  for(const st of a.stroeme){ const f = Math.max(0, Math.min(1, (a.t - st.verz) * 6 / st.lang)); st.geo.setDrawRange(0, Math.floor(f * a.SEG) * a.RAD * 6); }
+  for(const p of a.teile){
+    p.t += dt; if(p.t < 0) continue;
+    if(!p.m.visible && a.aus === null){ teilNeu(a, p); continue; }
+    if(!p.m.visible) continue;
+    p.m.position.addScaledVector(p.v, dt);
+    if(p.rauch){ p.v.y *= 1 - 0.3 * dt; p.m.scale.multiplyScalar(1 + 0.25 * dt);
+      if(p.t > 3.2){ p.t = 0; if(a.aus === null) teilNeu(a, p); else p.m.visible = false; } }
+    else { p.v.y -= 9.81 * dt; if(p.m.position.y < ISLAND_Y){ if(a.aus === null) teilNeu(a, p); else p.m.visible = false; } }
+  }
+  return a.aus === null || ab > 0;
+}
+function ausbruchWeg(a){ scene.remove(a.g); a.g.traverse(o => { if(o.geometry) o.geometry.dispose(); }); }
+// Braende am Fuss des Bergs: auf der Wiese, nicht im See, nicht auf Bahn/Vorfeld
+function braendeLegen(V, F){
+  const n = Math.round(zufall(VULKAN_BRAENDE)), info = F.info;
+  for(let i = 0; i < n * 6 && V.braende.length < n; i++){
+    const a = Math.random() * Math.PI * 2, d = F.r + 6 + Math.random() * 35, x = F.x + Math.cos(a) * d, z = F.z + Math.sin(a) * d;
+    const lx = x - info.wx, lz = z - info.wz;
+    if(Math.hypot(lx, lz) > info.radius * 0.9 || Math.abs(lx) < 30) continue;
+    if(V.braende.some(b => Math.hypot(b.x - x, b.z - z) < 30)) continue;
+    const s = seeVon(F.cx, F.cz); if(s && Math.hypot(lx - s.x, lz - s.z) < s.r + 4) continue;
+    const f = makeFire(x, z), e = { grp: f.group, x, z, r: 40, owner: null, vulkan: true };
+    aiFires.push(e); V.braende.push(e);
+  }
+}
+function vulkanSchritt(dt){
+  if(locale !== 'earth') return;
+  // naechster Fuji in Sichtweite
+  const cp = camera.position;
+  let best = null, bd = VULKAN_SICHT;
+  for(const [key] of islandCells){
+    const [cx, cz] = key.split(',').map(Number), e = A.inselAn(cx, cz); if(!e || !e.fuji) continue;
+    const F = fujiVon(cx, cz); if(!F) continue;
+    const d = Math.hypot(F.x - cp.x, F.z - cp.z); if(d < bd){ bd = d; best = { key, F: Object.assign(F, { cx, cz }) }; }
+  }
+  for(const [key, V] of vulkane){
+    V.braende = V.braende.filter(b => aiFires.includes(b));                         // geloescht (oder Insel weg)
+    if(V.phase === 'aus'){ V.t -= dt; if(V.t <= 0){ V.phase = 'ruhe'; V.t = zufall(VULKAN_RUHE); if(V.a) V.a.aus = V.a.t; braendeLegen(V, V.F); } }
+    if(V.a){ if(!ausbruchSchritt(V.a, dt)){ ausbruchWeg(V.a); V.a = null; } }
+    if(!islandCells.get(key)){ if(V.a){ ausbruchWeg(V.a); V.a = null; } for(const b of V.braende){ scene.remove(b.grp); const i = aiFires.indexOf(b); if(i >= 0) aiFires.splice(i, 1); } vulkane.delete(key); }
+  }
+  if(!best) return;
+  const V = vulkane.get(best.key) || (vulkane.set(best.key, { t: zufall(VULKAN_RUHE), phase: 'ruhe', a: null, braende: [], F: best.F }), vulkane.get(best.key));
+  const anderer = [...vulkane.entries()].some(([k, W]) => k !== best.key && W.phase === 'aus');
+  if(V.phase === 'ruhe'){
+    V.t -= dt;
+    if(V.t <= 0 && !V.braende.length && !anderer && !V.a){ V.phase = 'aus'; V.t = zufall(VULKAN_DAUER); V.a = ausbruchStart(V.F); }
+    else if(V.t <= 0) V.t = 3;
+  }
+}
+FS.vulkane = vulkane;
 
 // ============================================================================================================================
 // Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume

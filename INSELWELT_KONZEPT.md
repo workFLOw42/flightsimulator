@@ -205,6 +205,10 @@ Enden (soweit auf der Insel), unbeleuchtete Materialien – sie leuchten auch na
   Grundfläche und Höhe gleich bleiben, passen die Grenzen.
 - Ausbruch wie beim Transall-Rundflug im SFG-Finale: 20–30 s Ruhe, 18–25 s Ausbruch (Lava, Rauch, Asche). Nur der Fuji in der Nähe
   bricht aus (Leistung).
+- **Umgesetzt (03.11.2026, Phase 4, `inselwelt.js` Abschnitt 7):** der Fuji in Sichtweite (bis 2,5 km, immer nur einer) ruht 20–30 s und
+  bricht dann 18–25 s aus: Feuerschein im Krater, Rauchsäule, glühende Lavabrocken, vier Lavaströme den Hang hinab (auf die Berggröße
+  verkleinert). Danach 2–3 Brände am Fuß des Bergs (Feuer der Engine: Canadair und Feuerwehrboot löschen, beide sehen sie auf dem Radar);
+  solange es dort brennt, bricht er nicht wieder aus. Konsole: `FS_NEU.vulkane`.
 - **Nach dem Ausbruch brennt es** am Berg und auf der Wiese darunter – ein Brand für Canadair und Feuerwehrboot (wie die Feuer heute,
   auf dem Radar der Löschfahrzeuge). Der Fuji ist an keinen Stil gebunden.
 
@@ -336,7 +340,7 @@ Ursprüngliche Notiz:
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
 | 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a–3d eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme; kompletter Flughafen mit Tower, Terminal, Rakete am Vorfeld und Bahnlichtern; Laternen; Seen und Oasen zum Waten, Canadair tankt dort) | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla – **Tiere eingebaut 03.11.2026**, Insel 17 offen | M |
-| 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
+| 4 | Fuji-Ausbruch, danach Brände zum Löschen – **eingebaut 03.11.2026** | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |
 | 5 | Gleisnetz zum Anschauen: Ring und Express, Bahnhöfe, Wechselbereiche, Brücken, Glastunnel mit Flora und Fauna, Grenzen | L |
 | 6 | Shinkansen fahren: Ein-/Aussteigen, Steuerung, Weichen, Kamera, „Zug ist immer da“ | L |
