@@ -1,6 +1,8 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Staedte mit Flughafen (03.11.2026): Vorfeld, Terminal, Tower und Rakete auch dort; die Tuerme im Weg fallen weg (Abschnitt 5f).
+// Terminal-Tuer: gläserne Schiebetuer, die fuer die Passagiere aufgeht (ladung.js).
 // Phase 3b Tiere (03.11.2026): thematisch je Insel, am Strand Schildkroeten, auf den Seen Entchen (Abschnitt 6).
 // Teil 3d (03.11.2026): Seen und Oasen auf 5 Inseln (Abschnitt 5e) – waten, Canadair tankt dort.
 // Flughafen komplett (03.11.2026): Rakete als 7. Platz am Vorfeld vor dem A380 statt auf der Wiese, Bahnbefeuerung (Abschnitt 5d).
@@ -115,7 +117,7 @@ islandBuildings = function(cx, cz){
       list.push(f);
     }
   }
-  if(e.stadt) stadtStrassen(cx, cz); else dorfAnlegen(cx, cz, e, list);
+  if(e.stadt){ stadtFlughafen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   return list;
 };
@@ -415,14 +417,31 @@ function dorfAnlegen(cx, cz, e, list){
   }
 }
 // Stadt: Betonstrassen im Raster zwischen den Tuermen (Engine: STEP 46, Schneise |x| < 26 um die Bahn)
-function stadtStrassen(cx, cz){
-  const info = islandInfo(cx, cz), R = info.radius, STEP = 46, N = Math.floor(R / STEP) + 1, strassen = [];
+function stadtStrassen(cx, cz, list){
+  const info = islandInfo(cx, cz), R = info.radius, STEP = 46, N = Math.floor(R / STEP) + 1, roh = [];
   for(let k = -N; k < N; k++){
     const g = (k + 0.5) * STEP, hl = Math.sqrt(Math.max(0, (R * 0.93) ** 2 - g * g));
     if(hl < 25) continue;
-    strassen.push({ ax: g, az: -hl, bx: g, bz: hl, b: STADT_STRASSE_B, y: 0.03 });                        // laengs (wie die Bahn)
-    if(hl > 30){ strassen.push({ ax: -hl, az: g, bx: -26, bz: g, b: STADT_STRASSE_B, y: 0.034 });          // quer, links und rechts der Bahn
-                 strassen.push({ ax: 26, az: g, bx: hl, bz: g, b: STADT_STRASSE_B, y: 0.034 }); }
+    roh.push({ ax: g, az: -hl, bx: g, bz: hl, b: STADT_STRASSE_B, y: 0.03 });                             // laengs (wie die Bahn)
+    if(hl > 30){ roh.push({ ax: -hl, az: g, bx: -26, bz: g, b: STADT_STRASSE_B, y: 0.034 });               // quer, links und rechts der Bahn
+                 roh.push({ ax: 26, az: g, bx: hl, bz: g, b: STADT_STRASSE_B, y: 0.034 }); }
+  }
+  // Flaechen, die frei bleiben (Vorfeld, Flughafenbauten, Rampe) – achsparallele Strassen dort ausschneiden
+  const frei = [], pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz);
+  if(pk) frei.push([pk.xa - 4, pk.xb + 4, pk.za - 4, pk.zb + 4]);
+  if(rl) frei.push([rl.x - PAD_R - 4, rl.x + PAD_R + 4, rl.z - PAD_R - 4, rl.z + PAD_R + 4]);
+  for(const b of list || []) if(b.dorf) frei.push([b.x - b.hw - 2, b.x + b.hw + 2, b.z - b.hw - 2, b.z + b.hw + 2]);
+  const strassen = [];
+  for(const st of roh){
+    const laengs = st.ax === st.bx, fest = laengs ? st.ax : st.az;
+    let stuecke = [[Math.min(laengs ? st.az : st.ax, laengs ? st.bz : st.bx), Math.max(laengs ? st.az : st.ax, laengs ? st.bz : st.bx)]];
+    for(const [x0, x1, z0, z1] of frei){
+      const [f0, f1, l0, l1] = laengs ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
+      if(fest + st.b / 2 < f0 || fest - st.b / 2 > f1) continue;
+      const neu = []; for(const [a, b] of stuecke){ if(b <= l0 || a >= l1){ neu.push([a, b]); continue; } if(a < l0) neu.push([a, l0]); if(b > l1) neu.push([l1, b]); }
+      stuecke = neu;
+    }
+    for(const [a, b] of stuecke) if(b - a > 12) strassen.push(laengs ? { ax: fest, az: a, bx: fest, bz: b, b: st.b, y: st.y } : { ax: a, az: fest, bx: b, bz: fest, b: st.b, y: st.y });
   }
   _dorfCache.set(cx + ',' + cz, { strassen, platz: null, beton: true });
 }
@@ -545,8 +564,17 @@ makeHouse = function(x, z, rnd, rnd2){
   const g = new THREE.Group(), m = new THREE.Mesh(geo, dorfMat);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   g.position.set(x, ISLAND_Y, z); g.rotation.y = D.dreh;
+  if(D.art === 'terminal'){
+    const fl = [-1, 1].map(sx => { const f = new THREE.Mesh(TUER_GEO, tuerMat); f.position.set(sx * 0.75, 1.42, 6.14); g.add(f); return f; });
+    terminalTueren.push({ g, fl, auf: 0 });
+  }
   return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh };
 };
+// Schiebetuer des Terminals: zwei Glasfluegel (1,5 x 2,8 m); ladung.js oeffnet sie, wenn ein Passagier kommt (auf: 0..1)
+const TUER_GEO = new THREE.BoxGeometry(1.5, 2.8, 0.08); GETEILT.add(TUER_GEO);
+const tuerMat = new THREE.MeshLambertMaterial({ color: 0x9fd0ea, transparent: true, opacity: 0.7 });
+const terminalTueren = [];
+FS.terminalTueren = terminalTueren;
 // ---- 5b. Flughafen: Tower und Terminal (Teil 3c) ---------------------------------------------------------------------------
 // Das Terminal steht quer am einen Ende des Vorfelds (Tuer zum Vorfeld, 24 x 12 m), der Tower daneben (Kanzel in ~20 m Hoehe).
 // Ein Weg fuehrt aussen am Vorfeld entlang vom Terminal zur Zufahrt des Dorfs.
@@ -573,6 +601,33 @@ function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
   setze('flugturm', aussen + side * 12, tz, tDreh);
   return out;
 }
+// ---- 5f. Flughafen in der Stadt (Wunsch 03.11.2026: "die Wolkenkratzer-Inseln brauchen auch Platz fuer einen kompletten Flughafen") --
+// Vorfeld (parkLocal gibt es jetzt auch fuer die Staedte), Rampe vor dem A380, Terminal und Tower: genau die Tuerme, die dort stehen,
+// fallen weg (Turm-Halbbreite bis 12 m plus Rand); Strassen werden an diesen Flaechen abgeschnitten (stadtStrassen).
+function stadtFlughafen(cx, cz, e, list){
+  const pk = parkLocal(cx, cz); if(!pk) return;
+  const rl = rocketLocal(cx, cz), S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
+  const weg = (x0, x1, z0, z1) => { for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type !== 'tower') continue;
+    if(b.x + 13 > x0 && b.x - 13 < x1 && b.z + 13 > z0 && b.z - 13 < z1) list.splice(i, 1); } };
+  weg(pk.xa - 6, pk.xb + 6, pk.za - 6, pk.zb + 6);                                              // Vorfeld samt Rand
+  if(rl) weg(rl.x - PAD_R - 8, rl.x + PAD_R + 8, rl.z - PAD_R - 8, rl.z + PAD_R + 8);          // Rampe
+  // Terminal und Tower: ihre Plaetze (wie flughafenAnlegen) vorher frei raeumen
+  const ende = rl ? -Math.sign(rl.z) : 1, tz = ende > 0 ? pk.zb + 12 : pk.za - 12, aussen = pk.side > 0 ? pk.xb : pk.xa;
+  weg(pk.side * 38 - 16, pk.side * 38 + 16, tz - 16, tz + 16);
+  weg(aussen + pk.side * 12 - 7, aussen + pk.side * 12 + 7, tz - 7, tz + 7);
+  flughafenAnlegen(cx, cz, e, list, pk, rl, stegW);
+}
+const parkLocalVorher = parkLocal;
+parkLocal = function(cx, cz){
+  const e = locale === 'earth' && A.inselAn(cx, cz);
+  if(!e || !e.stadt) return parkLocalVorher.apply(this, arguments);
+  const key = cx + ',' + cz; if(_parkCache.has(key)) return _parkCache.get(key);
+  const info = islandInfo(cx, cz), side = cellRnd(cx, cz, PARK_SALT) < 0.5 ? -1 : 1, xi = 12 + PARK_GAP, xo = xi + PARK_WID;
+  let len = PARK_LEN; while(len > 60 && Math.hypot(xo, len / 2) > info.radius * 0.9) len -= 10;
+  const xa = side > 0 ? xi : -xo, xb = side > 0 ? xo : -xi, r = { xa, xb, za: -len / 2, zb: len / 2, side, len, wid: PARK_WID, cx: (xa + xb) / 2 };
+  _parkCache.set(key, r); return r;
+};
+
 function terminalGeo(stil){
   const t = [];
   if(stil === 'asien'){
@@ -593,7 +648,9 @@ function terminalGeo(stil){
     t.push({ geo: kiste(25, 0.5, 13), farbe: 0x9aa0a6, pos: [0, 7.25, 0] });
     t.push({ geo: kiste(6, 0.3, 3), farbe: 0x9aa0a6, pos: [0, 3.6, 7.4] });                                 // Vordach
   }
-  t.push({ geo: kiste(2.6, 2.8, 0.2), farbe: 0x3a4048, pos: [0, 1.4, 6.12] });                               // Eingang
+  t.push({ geo: kiste(3.6, 0.35, 0.3), farbe: 0x3a4048, pos: [0, 3.0, 6.12] });                                // Tuerrahmen oben
+  for(const sx of [-1, 1]) t.push({ geo: kiste(0.3, 3.0, 0.3), farbe: 0x3a4048, pos: [sx * 1.65, 1.5, 6.12] });  // Pfosten
+  t.push({ geo: kiste(3.0, 2.85, 0.05), farbe: 0x1d2a33, pos: [0, 1.42, 6.0] });                              // dahinter dunkel (Innenraum)
   return bunt(t, true);
 }
 function flugturmGeo(stil){
@@ -1030,7 +1087,7 @@ buildIsland = function(cx, cz){
 };
 
 // Alles, was schon mit den alten Huegeln gebaut oder gemerkt wurde, neu (wie weltNeu in Abschnitt 24)
-for(const c of [_bldgCache, _rockCache, _xwpCache]) c.clear();
+for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
 _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
 FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen };

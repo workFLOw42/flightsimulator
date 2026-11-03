@@ -69,7 +69,7 @@ updateScoopHint = function(){ if(typeof scoopEl !== 'undefined' && scoopEl && sc
 const PAX_V = 4.2, PAX_ABSTAND = 0.9, TUER_NAH = 1.5, TERMINAL_NAH = 1.2;      // m/s (sie rennen) · s zwischen zwei · m
 const geher = [];                                         // { g, einsteiger, ziel: 'flug' | 'terminal', T }
 let halt = null;                                          // { key, phase: 'aus' | 'ein' | 'fertig', t }
-// Terminal-Tuer der Insel unter (x, z) in Weltkoordinaten (Tuer lokal +z, 6 m vor der Mitte)
+// Terminal-Tuer der Insel unter (x, z) in Weltkoordinaten (Tuer lokal +z, in der Schiebetuer: 6,3 m vor der Mitte)
 function terminalBei(x, z){
   if(locale !== 'earth') return null;
   const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
@@ -79,7 +79,7 @@ function terminalBei(x, z){
     const t = (islandBuildings(cx, cz) || []).find(b => b.dorf && b.dorf.art === 'terminal');
     if(!t) return null;
     const d = t.dorf.dreh;
-    return { x: info.wx + t.x + Math.sin(d) * 7, z: info.wz + t.z + Math.cos(d) * 7, key: cx + ',' + cz };
+    return { x: info.wx + t.x + Math.sin(d) * 6.3, z: info.wz + t.z + Math.cos(d) * 6.3, key: cx + ',' + cz };
   }
   return null;
 }
@@ -130,8 +130,22 @@ updatePax = function(dt){
   lastPaxLoad = paxLoad; paxLoadT = paxLoad * (PAX_LOAD_TIME / PAX_MAX); paxServiced = !!(halt && halt.phase === 'fertig');
 };
 
+// Schiebetueren der Terminals (inselwelt.js): auf, solange ein Passagier naeher als 5 m ist, sonst langsam zu
+const _tw = new THREE.Vector3();
+function tuerenSchritt(dt){
+  const T = FS.terminalTueren; if(!T) return;
+  for(let i = T.length - 1; i >= 0; i--){
+    const t = T[i]; let o = t.g; while(o.parent) o = o.parent;
+    if(o !== scene){ T.splice(i, 1); continue; }                                          // Insel abgebaut
+    t.fl[0].getWorldPosition(_tw);
+    const nah = geher.some(w => Math.hypot(w.g.position.x - _tw.x, w.g.position.z - _tw.z) < 5);
+    t.auf += ((nah ? 1 : 0) - t.auf) * Math.min(1, dt * (nah ? 5 : 2));
+    t.fl[0].position.x = -0.75 - t.auf * 1.2; t.fl[1].position.x = 0.75 + t.auf * 1.2;
+  }
+}
 // Jedes Bild
 const camVorher = updateCamera;
-updateCamera = function(){ const r = camVorher.apply(this, arguments); try { updateBalken(); } catch(e){ console.warn('Ladebalken:', e); } return r; };
+updateCamera = function(){ const r = camVorher.apply(this, arguments);
+  try { updateBalken(); tuerenSchritt(typeof dtCam !== 'undefined' ? dtCam || 0 : 0); } catch(e){ console.warn('Ladebalken:', e); } return r; };
 FS.ladung = { geher, get halt(){ return halt; } };
 })();
