@@ -1157,6 +1157,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Container (Hafen, skaliert, eingefärbt), CC-BY-4.0 | **H.A.K_Niazi** |
 | Building crane low poly (Hafenkran, Haken/Laufkatze ersetzt), CC-BY-4.0 | **Mostafa Hamed** |
 | Prancha de Surf / surfboard (Surfbrett, ausgerichtet, skaliert, aus SFG), CC-BY-SA-4.0 | **Leandro Cruz** |
+| Sailboat (Segelboot am Steg, aus Das Geheimland), CC-BY-4.0 | **JinnMx** |
 | Bactrian Camel (Low Poly), CC-BY-NC-SA-4.0 (Kamele auf den Wüsteninseln, aus SFG) | **Nyilonelycompany** |
 | Panda, CC-BY-4.0 (asiatische Inseln, aus SFG) | **firoh** (Assets 4 Games) |
 | Godzilla, CC-BY-4.0 (Mini-Godzillas, verkleinert und aufgehellt, aus SFG) | **savounited** |

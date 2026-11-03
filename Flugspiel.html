@@ -133,7 +133,8 @@ window.LADEBILD = { weg: false, updateLaedt: false,
     <div class="hrow"><span>&#128756;&#65039; zur&uuml;ck vom Jetpack</span><b>einfach den <b>Todesstern anfliegen</b> &mdash; du dockst an und stehst wieder im Hangar neben deinem X-Wing (<b>Y</b> = einsteigen). Das <b>Radar</b> zeigt dir alle Ziele in ihren Farben, wie im Flieger. Auf <b>Mond</b> oder <b>Mars</b> zu setzt du dort auf und l&auml;ufst weiter. In die <b>Sonne</b> und in die <b>Erde</b> kommst du nicht &mdash; dort zieht dich eine Grenze seitlich vorbei</b></div>
     <div class="hrow"><span>🚙 Rover fahren</span><b>auf <b>Mond</b> und <b>Mars</b> steht 30 m rechts neben dem gelandeten X-Wing ein Fahrzeug: der <b>Lunar Rover</b> bzw. der <b>Mars-Rover</b>. <b>Y</b> = einsteigen, <b>Y</b> = wieder aussteigen. Gefahren wird wie beim Boot: linker Stick lenkt, rechter Stick ↕ gibt Gas, A fährt rückwärts — bis <b>100 km/h</b>. Der X-Wing bleibt stehen, wo er ist, und das <b>weiße Blip</b> führt zurück</b></div>
     <div class="hrow"><span>📡 Radar zu Fuß</span><b>auf Mond und Mars zeigt es beides: <b>weiß</b> = X-Wing, <b>orange</b> = Mars-Rover, <b>blau</b> = Lunar Rover. Sitzt du im Rover, bleibt nur der weiße X-Wing übrig</b></div>
-    <div class="hrow"><span>🛟 ins Wasser</span><b>zu Fuß ins Meer laufen oder vom Flugzeugträger springen: du landest im <b>Schlauchboot</b>. Gefahren wird <b>genau wie beim Feuerwehrboot</b>: linker Stick lenkt, rechter Stick ↕ gibt Schub, A bremst und fährt rückwärts · fährst du an Land, steigst du von allein aus · gehüpft wird im Boot nicht — es ist ein Fahrzeug</b></div>
+    <div class="hrow"><span>⛵ Segelboot</span><b>an jedem <b>Steg</b> liegt ein Segelboot: auf dem Steg daneben <b>Y</b> = einsteigen · rechter Stick ↕ = Schub, <b>A</b> = rückwärts, linker Stick lenkt · nahe am Steg <b>Y</b> = anlegen · auf dem Meer <b>Y</b> = ins Wasser springen, schwimmend neben dem Boot <b>Y</b> = wieder hinein</b></div>
+    <div class="hrow"><span>🛟 ins Wasser</span><b>zu Fuß ins Meer laufen oder vom Steg springen = <b>schwimmen</b> · nach einer <b>Fallschirmlandung auf dem Meer</b> sitzt du im <b>Schlauchboot</b> – sobald du an Land bist, ist es weg</b></div>
     <div class="hrow"><span>🪂 Wasserlandung</span><b>jeder Fallschirmspringer, der aufs Meer herunterkommt, wird auf einem Schlauchboot gerettet — der Schirm ist dann weg. Gilt auch für die KI-Piloten</b></div>
     <div class="hrow"><span>🏖️ Strand</span><b>zu Fuß kann man auch über den Sand laufen, bis ins Wasser hinein</b></div>
     <div class="hrow"><span>🏝️ Inselwelt</span><b>17 Inseln, die Welt wiederholt sich (wer geradeaus fliegt, kommt wieder an) · europäisch, asiatisch, Wüste, drei <b>Wolkenkratzer-Städte</b> · Dörfer, Leuchttürme, Seen und Oasen · das weiße Haus im Radar zeigt zur Startinsel</b></div>
@@ -16122,6 +16123,8 @@ requestAnimationFrame(loop);
 <script src="hafen.js"></script>
 <script src="surfen.js"></script>
 <script src="nacht.js"></script>
+<script src="segelboot_glb.js"></script>
+<script src="segelboot.js"></script>
 <script>
 // Offline und Updates (wie in Das Geheimland / Trip to Japan): sw.js registrieren und jede Minute auf eine neue Version pruefen.
 // Laedt beim Start eine neue Version, steht im Ladebild "Neue Version wird geladen …" und es wartet, bis sie da ist (dann laedt

@@ -8,8 +8,9 @@
 //   X: Headspin (Start, drehen, Ende)
 //   Y: einsteigen (wo ein gelbes Y steht), sonst Backflip
 //   Schlauchboot: Y, wenn es steht = aussteigen und schwimmen (am Steg: auf den Steg); schwimmend Y neben ihm = wieder hinein;
-//                 Land beruehrt = ausgestiegen (Engine). Am Steg liegt hinter dem Feuerwehrboot ein Schlauchboot. Ins U-Boot nur mit Y
-//                 (Schlauchboot steht am Rumpf) – nicht mehr beim Dagegenfahren.
+//                 Land beruehrt = ausgestiegen (Engine). Ins U-Boot nur mit Y (Schlauchboot steht am Rumpf) – nicht mehr beim Dagegenfahren.
+//                 Seit 03.11.2026 gibt es das Schlauchboot NUR noch nach der Fallschirmlandung auf dem Meer: am Steg liegt stattdessen das
+//                 Segelboot aus dem Geheimland (segelboot.js). Ist man an Land (zu Fuss, auch nach dem Schwimmen), ist das Schlauchboot weg.
 //   Absprung: B in jedem Flugzeug (in der Luft; im Weltall bleibt B beim X-Wing der Laser) – auch aus dem abstuerzenden Flugzeug
 //   KI-Flieger: harte Grenze; wer dagegen fliegt, stuerzt ab (keine Steuerung mehr), der KI-Flieger auch. Danach zu Fuss aufs Vorfeld.
 //   X in Canadair und Transall: Wasser bzw. Kisten abwerfen (Controller X, Tastatur X); sonst hat X im Fahrzeug keine Aufgabe
@@ -250,7 +251,7 @@ function updateFigur(dt){
     fig.obj.position.y *= Math.max(0, 1 - 4 * dt); if(Math.abs(fig.obj.position.y) < 0.005) fig.obj.position.y = 0; }
   if(SP.aktiv || !eva) return;
   if(eva.boat || sw.aktiv || fig.aktion || fig.kniet || !eva.onGround) fig.steht = 0;   // nur echtes Stehen zaehlt fuer den Tanz
-  if(eva.boat){ figurAnim(fig.acts.kneel ? 'kneel' : 'idle', 0.4, 1); return; }   // im Schlauchboot kniet er (Wunsch 03.11.2026)
+  if(eva.boat){ figurAnim(fig.acts.kneel ? 'kneel' : 'idle', 0.4, 1); return; }   // im Schlauchboot kniet er (Wunsch 03.11.2026), im Segelboot ebenso (segelboot.js: an Joshis Platz im Heck)
   if(sw.aktiv){ if(sw.eintauchen && sw.eintauchen.luft) figurAnim('fall', 0.2, 1); else figurAnim('swim', 0.3, 0.6 + fig.ausschlag * 0.6); return; }
   if(fig.aktion){ aktionSchritt(dt); if(fig.aktion) return; }
   if(fig.kniet) return;
@@ -311,6 +312,7 @@ function schwimmStart(x, z){
   eva.vy = 0; eva.onGround = true;
   evaJumpFrom = null;
 }
+FS.schwimmStart = schwimmStart;                                    // segelboot.js: vom Segelboot ins Wasser (faellt hinein, Platsch)
 const enterDinghyVorher = evaEnterDinghy;
 evaEnterDinghy = function(x, z){
   if(FS.schirmLandung || !eva || eva.boat || sw.aktiv || locale !== 'earth') return enterDinghyVorher.apply(this, arguments);
@@ -379,40 +381,19 @@ function schwimmUpdate(dt, inp){
 }
 
 // ============================================================================================================================
-// Schlauchboot: aussteigen (Y, nur wenn es steht), wieder einsteigen, das Schlauchboot am Steg
+// Schlauchboot: aussteigen (Y, nur wenn es steht), wieder einsteigen
 // ============================================================================================================================
+// Am Steg liegt seit 03.11.2026 kein Schlauchboot mehr, sondern das Segelboot aus dem Geheimland (segelboot.js, am selben Platz:
+// links vom Steg, vor dem Feuerwehrboot). Das Schlauchboot kommt nur noch bei der Fallschirmlandung auf dem Meer (gelandet ->
+// evaEnterDinghy). Faehrt man damit an Land, nimmt es die Engine weg (evaLeaveDinghy); ist man daraus geschwommen und an Land
+// gegangen, verschwindet es ebenfalls (updateBoote).
 const geparkt = { b: null };                                // das Schlauchboot, aus dem man schwimmen gegangen ist
-const DGY = { d: 12, q: -(FS.STEG.B / 2 + 1.9) };            // Liegeplatz am Steg: LINKS, vor dem Feuerwehrboot (Wunsch 03.11.2026)
-const DGY_HALB = 2.1;                                       // halbe Laenge des Schlauchboots (4,2 m): Einstiegszone auf dem Steg
-FS.dinghyAus = null;                                        // Zelle, deren Steg-Schlauchboot gerade unterwegs ist
-function bootPlatz(R){ const p = FS.stegLokal(R, DGY.d, DGY.q); return { x: R.info.wx + p.x, z: R.info.wz + p.z }; }
-const buildIslandVorher = buildIsland;
-buildIsland = function(cx, cz){
-  const g = buildIslandVorher.apply(this, arguments);
-  const R = g && FS.stegRahmen(cx, cz);
-  if(R){ const b = makeDinghy(), p = FS.stegLokal(R, DGY.d, DGY.q); b.position.set(p.x, -DINGHY_DRAFT, p.z); b.rotation.y = R.rot; b.userData.zelle = cx + ',' + cz; g.add(b); g.userData.stegDinghy = b; }
-  return g;
-};
-function stegDinghyNah(){
-  if(!frei() || fig.aktion) return null;
-  const p = eva.group.position, s = FS.stegBei(p.x, p.z);
-  // Einstiegszone: der Steg in voller Breite, so lang wie das Schlauchboot daneben (+ 0,5 m je Ende)
-  if(!s || !FS.aufSteg(s, 0) || !FS.stegGilt(s) || Math.abs(s.d - DGY.d) > DGY_HALB + 0.5) return null;
-  const key = s.R.cx + ',' + s.R.cz; if(FS.dinghyAus === key) return null;
-  return s.R;
-}
 function insBoot(b){
   eva.boat = b; eva.boatVel = new THREE.Vector3(0, 0, 0); eva.boatThr = 0; state.throttle = 0;
   sw.aktiv = false; fig.kniet = false; fig.aktion = null;
   eva.yaw = b.rotation.y; eva.group.rotation.y = eva.yaw;
   eva.group.position.set(b.position.x, b.position.y + (b.userData.floorY || 0), b.position.z);
   eva.vy = 0; eva.onGround = true; evaJumpFrom = null;
-}
-function stegDinghyEinsteigen(R){
-  const P = bootPlatz(R), b = makeDinghy();
-  b.position.set(P.x, seaYAt(P.x, P.z) - DINGHY_DRAFT, P.z); b.rotation.y = R.rot; b.userData.fsSteg = R.cx + ',' + R.cz;
-  scene.add(b); FS.dinghyAus = b.userData.fsSteg;
-  insBoot(b); flashFade(0.4);
 }
 function bootSteht(){ const v = eva.boatVel; return !v || Math.hypot(v.x, v.z) < 0.6; }
 // am Steg? (Bootsmitte bis 3,5 m neben den Planken)
@@ -431,7 +412,6 @@ function bootAussteigen(){
     scene.remove(b); eva.boat = null; eva.boatVel = null; eva.boatThr = 0; state.throttle = 0;
     const w = FS.stegLokal(s.R, s.d, Math.sign(s.q || 1) * (FS.STEG.B / 2 - 0.7)), x = s.R.info.wx + w.x, z = s.R.info.wz + w.z;
     eva.group.position.set(x, FS.stegY(s.d), z); eva.vy = 0; eva.onGround = true;
-    if(b.userData.fsSteg) FS.dinghyAus = null;
     flashFade(0.4); return;
   }
   // ins Wasser: das Boot bleibt liegen, er schwimmt rechts daneben
@@ -444,38 +424,30 @@ function bootAussteigen(){
 function geparktNah(){ if(!geparkt.b || !eva || !sw.aktiv) return false; const b = geparkt.b.position, p = eva.group.position; return Math.hypot(b.x - p.x, b.z - p.z) < BOOT_GREIF; }
 function wiederEinsteigen(){ const b = geparkt.b; geparkt.b = null; insBoot(b); }
 function updateBoote(dt){
-  // das geparkte Schlauchboot schaukelt auf der Welle; weit weg (oder an Land gegangen und weg) verschwindet es
+  // das geparkte Schlauchboot schaukelt auf der Welle; weit weg verschwindet es – und sobald man an Land ist (Wunsch 03.11.2026:
+  // "Sobald man an Land ist, ist das Schlauchboot weg"): zu Fuss, nicht schwimmend, nicht in einem Boot, nicht im Sprung
   const b = geparkt.b;
   if(b){ b.position.y = seaYAt(b.position.x, b.position.z, dt) - DINGHY_DRAFT;
-    const p = eva ? eva.group.position : state.pos;
-    if(!b.parent || Math.hypot(b.position.x - p.x, b.position.z - p.z) > 250){ if(b.parent) scene.remove(b); if(b.userData.fsSteg) FS.dinghyAus = null; geparkt.b = null; } }
-  // Steg-Schlauchboot unterwegs, aber nirgends mehr (die Engine hat es an Land entfernt): wieder an seinen Platz
-  if(FS.dinghyAus){ const da = (eva && eva.boat && eva.boat.userData.fsSteg) || (geparkt.b && geparkt.b.userData.fsSteg); if(!da) FS.dinghyAus = null; }
-  for(const [, isl] of islandCells){
-    const d = isl && isl.userData.stegDinghy; if(!d) continue;
-    d.visible = FS.dinghyAus !== d.userData.zelle;
-    if(d.visible) d.position.y = seaYAt(isl.position.x + d.position.x, isl.position.z + d.position.z, dt) - DINGHY_DRAFT;
-  }
+    const p = eva ? eva.group.position : state.pos, anLand = !!(eva && !eva.boat && !sw.aktiv && !SP.aktiv);
+    if(!b.parent || anLand || !eva || Math.hypot(b.position.x - p.x, b.position.z - p.z) > 250){ if(b.parent) scene.remove(b); geparkt.b = null; } }
 }
-// Y: Schlauchboot, Schwimmen, Steg-Schlauchboot, sonst wie die Engine (einsteigen) – und wo nichts ist: Backflip
+// Y: Schlauchboot, Schwimmen, sonst wie die Engine (einsteigen) – und wo nichts ist: Backflip (das Segelboot: segelboot.js davor)
 const evaBoardYOrig = evaBoardY;
 evaBoardY = function(){
   if(!eva || SP.aktiv) return;
   if(eva.boat){ bootAussteigen(); return; }
   if(sw.aktiv){ if(geparktNah()) wiederEinsteigen(); return; }
   if(eva.rover) return evaBoardYOrig.apply(this, arguments);
-  const R = stegDinghyNah(); if(R){ stegDinghyEinsteigen(R); return; }
   if(roverNear() || parkPlaneNear() || evaCanBoard() || harborBoatNear() || harborSubNear()){ fig.kniet = false; fig.aktion = null; return evaBoardYOrig.apply(this, arguments); }
   backflip();
 };
-// gelbes Y (flugspiel_neu.js updateY): ueber dem Schlauchboot zum Wieder-Einsteigen, im stehenden Boot zum Aussteigen, am Steg-Boot
+// gelbes Y (flugspiel_neu.js updateY): ueber dem Schlauchboot zum Wieder-Einsteigen, im stehenden Boot zum Aussteigen (Segelboot: segelboot.js)
 const _yz = new THREE.Vector3();
 FS.yZusatz = function(){
   if(SP.aktiv) return false;
   if(!eva) return null;
   if(eva.boat) return bootSteht() ? _yz.set(eva.group.position.x, eva.group.position.y + 2.4, eva.group.position.z) : false;
   if(sw.aktiv) return geparktNah() ? _yz.set(geparkt.b.position.x, geparkt.b.position.y + 2.2, geparkt.b.position.z) : false;
-  const R = stegDinghyNah(); if(R){ const P = bootPlatz(R); return _yz.set(P.x, 2.4, P.z); }
   return null;
 };
 
