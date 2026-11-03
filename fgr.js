@@ -796,8 +796,8 @@ function tanzKamera(dt){
 // nicht im Wasser (Schwimmen, Watzone), nicht im Sprung oder Fall, nicht bei Aktionen (Rolle, Headspin, Tanz), nicht im Boot oder Rover.
 // Zwei Schritte je Durchlauf der Lauf-Animation (Takt der Fuesse), jeder ein zufaelliger der 7 Schnipsel (ambient.js FMS_AMB.schritte),
 // leicht verstimmt und verschieden laut, damit es nicht maschinell klingt. Auf dem Mond still (kein Schall im Vakuum).
-// Zum Vergleich: Moewen 0,21, Meer 0,17 (Dauerton); ein Schritt ist kurz, er liegt mit 0,035 .. 0,06 deutlich darunter.
-const SCHRITT_VOL = { walk: 0.035, run_slow: 0.05, run: 0.06 };
+// Zum Vergleich: Moewen 0,21, Meer 0,17 (Dauerton). Ein Schritt ist kurz und gedaempft, er braucht daher fast so viel Lautstaerke.
+const SCHRITT_VOL = { walk: 0.11, run_slow: 0.14, run: 0.17 };   // 03.11.2026: 0,035 .. 0,06 ging unter den Moewen unter
 let schrittBufs = null, schrittLaedt = false, schrittPhase = -1, schrittLetzter = -1;
 function schrittTon(){
   if(!soundOn || !audioCtx || !window.FMS_AMB || !window.FMS_AMB.schritte) return;
@@ -815,7 +815,7 @@ function schrittTon(){
     const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
     src.buffer = schrittBufs[i]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
     g.gain.value = vol * (0.85 + Math.random() * 0.3);
-    src.connect(g).connect(audioCtx.destination); src.start();
+    src.connect(g).connect(audioCtx.destination); src.start(); FS.schritte = (FS.schritte || 0) + 1;   // Zaehler zum Nachsehen in der Konsole
   }
   schrittPhase = ph;
 }
