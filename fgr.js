@@ -797,7 +797,7 @@ function tanzKamera(dt){
 // Zwei Schritte je Durchlauf der Lauf-Animation (Takt der Fuesse), jeder ein zufaelliger der 7 Schnipsel (ambient.js FMS_AMB.schritte),
 // leicht verstimmt und verschieden laut, damit es nicht maschinell klingt. Auf dem Mond still (kein Schall im Vakuum).
 // Zum Vergleich: Moewen 0,21, Meer 0,17 (Dauerton). Ein Schritt ist kurz und gedaempft, er braucht daher fast so viel Lautstaerke.
-const SCHRITT_VOL = { walk: 0.11, run_slow: 0.14, run: 0.17 };   // 03.11.2026: 0,035 .. 0,06 ging unter den Moewen unter
+const SCHRITT_VOL = { walk: 0.165, run_slow: 0.21, run: 0.255 };   // 03.11.2026: 0,035 .. 0,06 ging unter den Moewen unter, dann 0,11 .. 0,17 noch 50 % zu leise
 let schrittBufs = null, schrittLaedt = false, schrittPhase = -1, schrittLetzter = -1;
 function schrittTon(){
   if(!soundOn || !audioCtx || !window.FMS_AMB || !window.FMS_AMB.schritte) return;
