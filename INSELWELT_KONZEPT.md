@@ -105,7 +105,10 @@ also leicht genug für viele Tiere gleichzeitig. Vorschlag zur Verteilung:
   Fahrzeug und brüllt es an; fliegt man sehr tief vorbei, schlägt er mit dem Schwanz/den Armen danach (trifft nie, nur Show).
 - Technik: Beide Godzilla-Modelle (SFG und Sammlung) haben nur **eine** Animation (1,6 s, 156 Knochen) – Kopfdrehung, Brüll-Pose und
   Stampfen werden über die Knochen selbst bewegt (wie die Kopfdrehung der Tiere zum Spieler).
-- **Ton:** Ein Brüll-Geräusch fehlt noch – kommt vom Nutzer (in `Musik` ablegen); dazu ein tiefes Stampfen.
+- **Ton:** zwei Brüller vom Nutzer (03.11.2026), abwechselnd bzw. zufällig gewählt:
+  `Musik/freesound_community-godzilla-roars-59572.mp3` (2,7 MB, beim Einbetten kürzen bzw. in einzelne Rufe schneiden) und
+  `Musik/skullhuskxen-kamata-grito-1-142981.mp3` (135 KB, kurzer Schrei). Dazu ein tiefes Stampfen (sucht der Nutzer noch; Notlösung:
+  aus dem Brüllen tief gefiltert).
 
 Hinweise: Jedes Modell wird wie bisher als `*_glb.js` eingebettet (Base64, +33 %); das Gesamtbudget im Blick behalten (heute ~80 MB).
 Lizenzen der Modelle stehen in den Dateinamen bzw. bei Sketchfab und kommen wie bisher in die Danksagungen.
@@ -236,6 +239,19 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
   Enterprise, Serenity, Razor Crest) – auch die sind Fan-Modelle unter CC-Lizenzen und für private, nicht kommerzielle Nutzung
   verbreitet.
 
+## 8b. Leuchtturm auf der Startinsel (für später)
+
+- Der Code steht schon in `flugspiel_neu.js` Abschnitt 25 (Platz am Inselrand gegenüber dem Steg, harte Grenze, drehender
+  Lichtkegel), ist aber mit `LEUCHTTURM_AN = false` aus. Zum Testen der Weltumrundung reicht vorerst das weiße Haus auf dem Radar.
+- Modell (vom Nutzer, 03.11.2026): `3d Modelle/Spiele/lighthouse_by_dylanheyes.glb` – „Lighthouse“ von **dylanheyes** (Sketchfab),
+  **CC-BY-4.0** → in den Danksagungen der README nennen. Statt des selbst gebauten rot-weißen Turms verwenden.
+- Vermessen (mit Knoten-Matrizen): 12,3 Einheiten hoch (Fuß bei y = −1,66), 4,1 breit → für ~34 m etwa **× 2,8** skalieren und
+  um 1,66 anheben. 8 Teile (Turm rot/weiß, Tür, Fenster, Galerie, Laterne). Eine Animation **„LampAction“ (2,7 s)** dreht die
+  Lampe – im Spiel per Mixer abspielen, der eigene Lichtkegel dreht sich im gleichen Takt mit.
+- Gewicht: **10,2 MB, 158.000 Dreiecke**, davon ~4,5 MB Texturen (7 Bilder, bis 1,4 MB). Vor dem Einbetten Texturen auf 512 px
+  verkleinern und das Netz vereinfachen (Ziel < 1,5 MB, < 20.000 Dreiecke) – er steht nur einmal je Kachel, ist aber von weit
+  her sichtbar.
+
 ## 9. Phasen (jede für sich spielbar)
 
 | # | Inhalt | Aufwand |
@@ -267,4 +283,4 @@ Wassermenge) · Godzilla **stapft, stampft, brüllt und reagiert** auf Fahrzeuge
 
 Noch offen:
 
-1. Brüll-Geräusch (und Stampfen) für Godzilla – sucht der Nutzer.
+1. Stampf-Geräusch für Godzilla (die beiden Brüller sind da, siehe Abschnitt Godzilla).
