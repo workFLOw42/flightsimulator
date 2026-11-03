@@ -28,6 +28,7 @@
 //  22. Schatten der Figur auf dem Boden, auf dem sie steht (Mond, Mars, Steg), nach dem Gelaende geneigt
 //  23. Seeloewe und Robbe ziehen mit an den Strand nahe dem Spieler
 //  24. Archipel-Kachel: 16 Inseln auf 10 x 10 Zellen, die Welt wiederholt sich (INSELWELT_KONZEPT.md, Phase 1)
+//  25. Heimat: Leuchtturm auf der Startinsel, Haus-Symbol auf dem Radar
 (function(){
 'use strict';
 const FS = window.FS_NEU = { ohneFlieger: true, gestartet: false, sperre: null, bild: 0, y: null, steg: new Map() };
@@ -1562,6 +1563,90 @@ cellRnd = function(cx, cz, salt){
 })();
 
 // ============================================================================================================================
+// 25. Heimat: Leuchtturm auf der Startinsel und Haus-Symbol auf dem Radar (03.11.2026: "woher weiss ich, welche die Startinsel ist –
+//     sonst kann ich nicht testen, ob ich rundfliegen kann")
+// ============================================================================================================================
+// Jede Kopie der Startinsel (Kachelzelle 0,0) bekommt einen rot-weissen Leuchtturm (LT_H m, drehender Lichtkegel) am Inselrand,
+// gegenueber dem Steg, nicht auf Bahn, Vorfeld oder an einem Haus. Er ist eine harte Grenze (hitsBuilding). Auf dem Radar zeigt ein
+// kleines weisses Haus immer zur naechsten Kopie der Startinsel (ab 2.500 m am Rand der Scheibe = Richtung).
+// Leuchtturm vorerst AUS (Wunsch 03.11.2026: 'die Leuchtturm-Idee nehme ich fuer spaeter mit') – nur das Haus auf dem Radar ist an
+const LEUCHTTURM_AN = false;
+const LT_H = 34, LT_R_UNTEN = 3.4, LT_R_OBEN = 2.3;
+const leuchttuerme = new Map();                                  // Zelle -> { g, kegel, x, z } (Weltlage)
+const LT_MAT = { rot: new THREE.MeshLambertMaterial({ color: 0xc8302a }), weiss: new THREE.MeshLambertMaterial({ color: 0xf2f0ea }),
+  dunkel: new THREE.MeshLambertMaterial({ color: 0x2a2d33 }), glas: new THREE.MeshBasicMaterial({ color: 0xfff1b0 }),
+  kegel: new THREE.MeshBasicMaterial({ color: 0xfff6c8, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }) };
+function leuchtturmBauen(){
+  const g = new THREE.Group(), N = 5, seg = LT_H / N;
+  for(let i = 0; i < N; i++){                                     // Ringe abwechselnd rot und weiss, nach oben schmaler
+    const r0 = LT_R_UNTEN + (LT_R_OBEN - LT_R_UNTEN) * (i / N), r1 = LT_R_UNTEN + (LT_R_OBEN - LT_R_UNTEN) * ((i + 1) / N);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, seg, 20), i % 2 ? LT_MAT.weiss : LT_MAT.rot);
+    m.position.y = seg * (i + 0.5); g.add(m);
+  }
+  const umgang = new THREE.Mesh(new THREE.CylinderGeometry(LT_R_OBEN + 0.9, LT_R_OBEN + 0.9, 0.4, 20), LT_MAT.dunkel); umgang.position.y = LT_H + 0.2; g.add(umgang);
+  const laterne = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 2.8, 12), LT_MAT.glas); laterne.position.y = LT_H + 1.8; g.add(laterne);
+  const dach = new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.2, 12), LT_MAT.rot); dach.position.y = LT_H + 4.3; g.add(dach);
+  // Lichtkegel: zwei lange, flache Kegel, die sich um die Laterne drehen
+  const kegel = new THREE.Group(); kegel.position.y = LT_H + 1.8;
+  for(const s of [1, -1]){ const k = new THREE.Mesh(new THREE.ConeGeometry(9, 160, 16, 1, true), LT_MAT.kegel); k.rotation.z = s * Math.PI / 2; k.position.x = s * 80; kegel.add(k); }
+  g.add(kegel);
+  g.traverse(o => { if(o.isMesh && o.material !== LT_MAT.kegel) o.castShadow = true; });
+  return { g, kegel };
+}
+// Platz: am Inselrand (radius * 0.9), gegenueber dem Steg, frei von Bahn, Vorfeld und Haeusern
+function leuchtturmPlatz(cx, cz, info){
+  const R = stegRahmen(cx, cz), basis = R ? Math.atan2(R.rz, R.rx) + Math.PI : 0, pk = parkLocal(cx, cz), haus = islandBuildings(cx, cz) || [];
+  const rwHalb = Math.min(260, info.radius * 1.4) / 2;
+  for(let k = 0; k < 24; k++){
+    const a = basis + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.26, r = info.radius * 0.9, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if(Math.abs(x) < 40 && Math.abs(z) < rwHalb + 60) continue;                      // Bahn samt Anflug
+    if(pk && inParkLocal(pk, x, z, 20)) continue;                                      // Vorfeld
+    if(R){ const d = Math.atan2(Math.sin(a - (basis - Math.PI)), Math.cos(a - (basis - Math.PI))); if(Math.abs(d) < 0.5) continue; }   // Steg
+    if(haus.some(b => Math.hypot(b.x - x, b.z - z) < 25)) continue;                  // Haus, Huegel, Turm
+    return { x, z };
+  }
+  return null;
+}
+const buildIslandHeimat = buildIsland;
+buildIsland = function(cx, cz){
+  const g = buildIslandHeimat.apply(this, arguments);
+  const e = FS.archipel.inselAn(cx, cz), info = LEUCHTTURM_AN && g && e && e.start ? islandInfo(cx, cz) : null;
+  if(info){ const p = leuchtturmPlatz(cx, cz, info);
+    if(p){ const L = leuchtturmBauen(); L.g.position.set(p.x, ISLAND_Y, p.z); g.add(L.g); leuchttuerme.set(cx + ',' + cz, { g: L.g, kegel: L.kegel, x: info.wx + p.x, z: info.wz + p.z, insel: g }); } }
+  return g;
+};
+// harte Grenze: Turm (bis LT_H + 5 m), etwas Rand
+const hitsBuildingHeimat = hitsBuilding;
+hitsBuilding = function(x, y, z){
+  if(hitsBuildingHeimat.apply(this, arguments)) return true;
+  if(locale !== 'earth') return false;
+  for(const [, L] of leuchttuerme) if(y < ISLAND_Y + LT_H + 5 && Math.hypot(x - L.x, z - L.z) < LT_R_UNTEN + 0.6) return true;
+  return false;
+};
+function updateLeuchttuerme(dt){
+  for(const [key, L] of leuchttuerme){
+    if(islandCells.get(key) !== L.insel){ leuchttuerme.delete(key); continue; }
+    L.kegel.rotation.y += dt * 0.9;
+  }
+}
+// Radar: weisses Haus zur naechsten Kopie der Startinsel (Kachelzelle 0,0 liegt ohne Versatz im Ursprung jeder Kachel)
+const updateRadarHeimat = updateRadar;
+updateRadar = function(){
+  const r = updateRadarHeimat.apply(this, arguments);
+  if(locale !== 'earth' || eva || (isSub() && uwCamBlend > 0.5)) return r;
+  const T = KACHEL * CELL, hx = Math.round(state.pos.x / T) * T, hz = Math.round(state.pos.z / T) * T;
+  const W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 6 - 8, g = radarCtx;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
+  const dx = hx - state.pos.x, dz = hz - state.pos.z, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
+  const x = cx + Math.sin(rel) * rr, y = cy - Math.cos(rel) * rr, s = 5;
+  g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(x - s, y); g.lineTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x + s * 0.7, y); g.lineTo(x + s * 0.7, y + s * 0.9);
+  g.lineTo(x - s * 0.7, y + s * 0.9); g.lineTo(x - s * 0.7, y); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+  return r;
+};
+
+// ============================================================================================================================
 // Jedes Bild (nach der Kamera): Start, Platzhalter, Bahnsperre, Warp, Y
 // ============================================================================================================================
 const updateCameraOrig = updateCamera;
@@ -1575,6 +1660,7 @@ updateCamera = function(){
   updateY(dtCam || 0);
   updateMoewen(dtCam || 0);
   updateBootSpuren(dtCam || 0);
+  updateLeuchttuerme(dtCam || 0);
   hudKlassen();
   ladebildSchritt();
   return r;
