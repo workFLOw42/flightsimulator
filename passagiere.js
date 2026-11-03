@@ -87,13 +87,21 @@ updateCamera = function(){
   for(const P of laufend){
     if(!P.g.parent){ laufend.delete(P); continue; }
     if(!P.g.visible || dt <= 0) continue;
+    // Tempo geglaettet und mit Abstand zwischen den Schwellen (Wunsch 03.11.2026: "ruckeln beim Einstieg"): der Laufweg ist 14 m in
+    // PAX_T = 5 s = 2,8 m/s, knapp unter der alten Renn-Grenze 3,2. Aus der Strecke je Bild geschaetzt schwankte das Tempo (Bild- und
+    // Physiktakt), die Figur sprang zwischen Gehen und Rennen, und jeder Wechsel startete den Clip neu. Jetzt: Tempo ueber ~0,3 s
+    // gemittelt, rennen erst ab 3,8 und zurueck unter 3,0 m/s, stehen erst unter 0,1 und los ab 0,3 m/s; die Blickrichtung dreht weich.
     P.g.getWorldPosition(_w);
-    const dx = _w.x - P.x, dz = _w.z - P.z, v = isNaN(dx) ? 0 : Math.hypot(dx, dz) / dt;
+    const dx = _w.x - P.x, dz = _w.z - P.z, roh = isNaN(dx) ? 0 : Math.hypot(dx, dz) / dt;
     P.x = _w.x; P.z = _w.z;
-    if(v > 0.05) P.g.rotation.y = Math.atan2(dx, dz);
-    const A = P.A;
-    if(v > 3.2 && A.rennen) anim(P, A.rennen, Math.min(1.4, v / 4.5));
-    else if(v > 0.05) anim(P, A.gehen, Math.max(0.7, Math.min(2, v / 1.4)));
+    P.v = P.v === undefined ? roh : P.v + (roh - P.v) * Math.min(1, dt * 3.5);
+    if(roh > 0.05 && !isNaN(dx)){ const soll = Math.atan2(dx, dz), alt = P.blick === undefined ? soll : P.blick;
+      P.blick = alt + Math.atan2(Math.sin(soll - alt), Math.cos(soll - alt)) * Math.min(1, dt * 8); P.g.rotation.y = P.blick; }
+    const A = P.A, v = P.v;
+    if(P.rennt ? v < 3.0 : v > 3.8) P.rennt = !P.rennt;
+    if(P.geht ? v < 0.1 : v > 0.3) P.geht = !P.geht;
+    if(P.rennt && A.rennen) anim(P, A.rennen, Math.min(1.4, v / 4.5));
+    else if(P.geht) anim(P, A.gehen, Math.max(0.7, Math.min(2, v / 1.4)));
     else if(A.stehen) anim(P, A.stehen, 1); else anim(P, A.gehen, 0.001);
     P.mixer.update(dt);
   }

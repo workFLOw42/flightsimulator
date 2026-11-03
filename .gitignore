@@ -1,2 +1,4 @@
 # GLB-Rohdateien (Backup/Quellen, werden zur Laufzeit NICHT geladen — sind als *_glb.js eingebettet)
 _quellen/
+# Claude-Code-Einstellungen (lokal, nicht ins Repo)
+.claude/

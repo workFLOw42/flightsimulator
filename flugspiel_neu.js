@@ -16,6 +16,17 @@
 //  10. Strandleben an (Forellen, Seeloewen, Rochen; Ringe und Gischt kommen aus updateSpuren der Engine)
 //  11. Moewen: kreisende ueber jeder Insel, sitzende am Strand, die auffliegen (moewe_glb.js aus Spiel_SFG)
 //  12. Pflanzen und Steine unter Wasser auf dem gezeichneten Grund (aus dem Geheimland)
+//  13. Anzeigen wie in den Spielen: Gyro links oben, Radar rechts, Schub- und Hoehenbalken, nichts oben links, keine Symbole
+//  14. Helles Ladebild statt blauem HUD und schwarzem Vorhang
+//  15. Propeller der Transall (C-400) drehen
+//  16. Radar im Feuerwehrboot: alle erreichbaren Feuer in Rot
+//  17. Sonar-Karte im U-Boot nach dem Ping (aus Trip to Japan)
+//  18. Boote: Gischt an den Seiten und Heckwelle (wie das Segelboot im Geheimland)
+//  19. Schlauchboot: kein Loch im Wasser hinter dem Heck
+//  20. Beim Uebergang ins Weltall gerade ausrichten
+//  21. Radar je Flugzeug: Feuer nur bei Canadair und Feuerwehrboot, Transall Abwurfziel, Airbus Zielflughafen
+//  22. Schatten der Figur auf dem Boden, auf dem sie steht (Mond, Mars, Steg), nach dem Gelaende geneigt
+//  23. Seeloewe und Robbe ziehen mit an den Strand nahe dem Spieler
 (function(){
 'use strict';
 const FS = window.FS_NEU = { ohneFlieger: true, gestartet: false, sperre: null, bild: 0, y: null, steg: new Map() };
@@ -27,7 +38,6 @@ const FS = window.FS_NEU = { ohneFlieger: true, gestartet: false, sperre: null, 
 // unsichtbar und nicht zu besteigen – der X-Wing steht dafuer mit allen anderen auf dem Vorfeld.
 wantHangarStart = false;                                       // Engine: kein Wechsel in den Todesstern-Hangar
 cycleModel = function(){};                                     // Taste M / Steuerkreuz: kein Durchschalten der Modelle mehr
-startCurtain(30);                                              // schwarz, bis der Astronaut geladen ist (fsStart hebt ihn auf)
 const istPlatzhalter = () => FS.ohneFlieger && MODEL_NAMES[currentModel] === 'XWing';
 
 function startZelle(){
@@ -49,7 +59,7 @@ function fsStart(){
   evaOrbit = 0; evaPitch = 0;
   jetSnapCam();
   refreshIslands();                                            // der X-Wing steht jetzt auch auf dem Vorfeld
-  showBig(''); flashFade(1.2);
+  showBig(''); FS.startBild = FS.bild;                         // das Ladebild blendet danach aus (ladebildSchritt)
 }
 
 // ============================================================================================================================
@@ -70,6 +80,7 @@ makeParkedPlane = function(name){
   if(name === MODEL_NAMES[currentModel] && !istPlatzhalter()) return null;
   return makeParkedPlaneOrig.apply(this, arguments);
 };
+// Aufstellung (eine Reihe, Nasen zur Bahn, feste Reihenfolge) steht seit 03.11.2026 in der Engine (parkSlots / PARK_REIHE).
 // Der einzelne X-Wing auf der Wiese entfaellt: er steht mit auf dem Vorfeld
 xwingLocal = function(){ return null; };
 function eigenFehlt(nm){ return nm === MODEL_NAMES[currentModel] && !istPlatzhalter(); }
@@ -164,16 +175,24 @@ const STEG = {
   dSand: -10,      // Beginn: flache Planken auf dem Sand
   dRampe0: -4,     // Rampe vom Sand hinauf ...
   dRampe1: 5,      // ... bis auf Steghoehe
-  dEnde: 112,      // Ende draussen
+  dEnde: 100,      // Ende draussen: 6 m hinter dem Turm des U-Boots (Turm in der Rumpfmitte +-8 m, also d = 78..94; Hoehenprofil
+                   // C:/tmp/fz/subturm2.js). Das Heck ragt weiter hinaus wie an einem echten Liegeplatz (Wunsch 03.11.2026)
   H: 2.0,          // Plankenhoehe ueber dem Meeresspiegel (die Duenung der Engine ist hoeher als in den Spielen)
   RAND: 0.35,      // so weit vom Rand bleibt man (Koerper)
 };
-const BOOT_D = 14, BOOT_Q = STEG.B / 2 + BOAT_HALF_W + 1.2;            // Feuerwehrboot rechts, vorn
-const SUB_HALB = 31;                                                   // halbe Laenge des U-Boots (Modell 60 m)
-const SUB_D = 75, SUB_Q = -(STEG.B / 2 + SUB_HALF_W + 1.5);            // U-Boot links, weiter draussen
-const BOOT_ZONE = 8.5;                                                 // Y fuers Boot: so nah an der Bootsmitte
-const SUB_ZONE = 3;                                                    // Y fuers U-Boot: so nah am Rumpf
-// Stand: Bootszone endet bei d = 22,5, Schlauchboot (fgr.js) 24,5..31,5, U-Boot-Zone beginnt bei d = 41 (SUB_D - SUB_HALB - SUB_ZONE) – nie beide Y zugleich.
+// Rechts liegen vorn das Schlauchboot (fgr.js, DGY.d = 12) und dahinter das Feuerwehrboot, links weiter draussen das U-Boot
+// (Wunsch 03.11.2026: Schlauchboot und Feuerwehrboot getauscht, mit mehr Abstand; vorher Feuerwehrboot 14, Schlauchboot 28).
+const BOOT_D = 34, BOOT_Q = STEG.B / 2 + BOAT_HALF_W + 1.2;            // Feuerwehrboot rechts, hinter dem Schlauchboot
+const SUB_HALB = 42;                                                   // halbe Laenge des U-Boots (83,4 m, Engine seit 22.10.2026; vorher hier 31)
+const SUB_D = 86, SUB_Q = -(STEG.B / 2 + SUB_HALF_W + 1.5);            // U-Boot links, weiter draussen (Rumpf d = 44..128)
+const BOOT_ZONE = 8.5;                                                 // (nicht mehr fuers Einsteigen, siehe amLiegeplatz)
+const BOOT_HALB_L = 8;                                                 // halbe Laenge des Feuerwehrboots (16 m)
+const SUB_ZONE = 0.5;                                                  // Einstiegszonen: so viel laenger als das Boot (je Ende)
+// Zonen auf dem Steg (volle Breite, Wunsch 03.11.2026): Schlauchboot links d = 9,4..14,6 (fgr.js) · Feuerwehrboot rechts 25,5..42,5 ·
+// U-Boot links 43,5 bis zum Stegende (100) – sie ueberlappen nicht.
+// Stand: Schlauchboot-Zone (fgr.js) d = 8,5..15,5; Feuerwehrboot 16 m lang, Rumpf d = 26..42, Y-Zone auf dem Steg d = 27..41 (Bootsmitte
+// 4,9 m neben der Stegmitte); U-Boot-Zone ab d = 41 (SUB_D - SUB_HALB - SUB_ZONE) – nie zwei Y zugleich. Zwischen Schlauchboot und Bug
+// des Feuerwehrboots rund 12 m Wasser.
 function stegRahmen(cx, cz){
   const key = cx + ',' + cz;
   if(FS.steg.has(key)) return FS.steg.get(key);
@@ -235,7 +254,9 @@ function baueSteg(R){
   };
   // Planken quer, leicht unregelmaessig
   const nPl = Math.ceil((STEG.dEnde - STEG.dSand) / 0.34);
-  const pa = new THREE.InstancedMesh(STEG_GEO.planke, STEG_MAT.planke, Math.ceil(nPl / 2)), pb = new THREE.InstancedMesh(STEG_GEO.planke, STEG_MAT.planke2, Math.ceil(nPl / 2));
+  // Platz fuer ALLE Planken in beiden (Screenshot 03.11.2026: am Ende nur jede dritte): verteilt wird 2:1 (i % 3), vorher hatte jedes
+  // nur nPl / 2 Plaetze – dem ersten gingen ab der Stegmitte die Plaetze aus, es blieben nur die Planken des zweiten
+  const pa = new THREE.InstancedMesh(STEG_GEO.planke, STEG_MAT.planke, nPl), pb = new THREE.InstancedMesh(STEG_GEO.planke, STEG_MAT.planke2, nPl);
   let ia = 0, ib = 0;
   const rampe = Math.atan2(STEG.H - ISLAND_Y, STEG.dRampe1 - STEG.dRampe0);
   for(let i = 0; i < nPl; i++){
@@ -263,7 +284,7 @@ function baueSteg(R){
   }
   bal.push([STEG.dEnde - 0.05, 0, STEG.H + 0.08, STEG.B, 0.16, 0.1]);
   for(const d of [BOOT_D - 5, BOOT_D + 5]) bal.push([d, STEG.B / 2 - 0.3, STEG.H + 0.25, 0.24, 0.5, 0.24]);
-  for(const d of [SUB_D - 22, SUB_D, SUB_D + 22]) bal.push([d, -(STEG.B / 2 - 0.3), STEG.H + 0.25, 0.24, 0.5, 0.24]);
+  for(const d of [SUB_D - 28, SUB_D - 12, SUB_D + 10]) bal.push([d, -(STEG.B / 2 - 0.3), STEG.H + 0.25, 0.24, 0.5, 0.24]);   // alle vor dem Stegende
   const bi = new THREE.InstancedMesh(STEG_GEO.balken, STEG_MAT.dunkel, bal.length);
   bal.forEach(([d, q, y, sx, sy, sz], i) => setze(bi, i, d, q, y, sx, sy, sz));
   g.add(bi);
@@ -279,8 +300,9 @@ function amLiegeplatz(art){
   if(art === 'Boat' ? isWaterCraft() : isSub()) return null;
   const p = eva.group.position, s = stegBei(p.x, p.z);
   if(!s || !aufSteg(s, 0) || !stegGilt(s)) return null;
-  if(art === 'Boat'){ const w = stegLokal(s.R, BOOT_D, BOOT_Q); if(Math.hypot(p.x - s.R.info.wx - w.x, p.z - s.R.info.wz - w.z) < BOOT_ZONE) return { cx: s.R.cx, cz: s.R.cz }; return null; }
-  if(Math.abs(s.d - SUB_D) < SUB_HALB + SUB_ZONE) return { cx: s.R.cx, cz: s.R.cz };
+  // Einstiegszone = der Steg in voller Breite, so lang wie das Boot daneben (Wunsch 03.11.2026; vorher nur nahe der Bootsmitte)
+  const mitte = art === 'Boat' ? BOOT_D : SUB_D, halb = art === 'Boat' ? BOOT_HALB_L : SUB_HALB;
+  if(Math.abs(s.d - mitte) <= halb + SUB_ZONE) return { cx: s.R.cx, cz: s.R.cz };
   return null;
 }
 harborBoatNear = function(){ return amLiegeplatz('Boat'); };
@@ -341,12 +363,16 @@ function anlegePlatz(){
   const art = isBoat() ? 'Boat' : isSub() ? 'Sub' : null; if(!art) return null;
   if(art === 'Sub' && !state.onGround) return null;
   if(Math.hypot(state.vel.x, state.vel.z) > 3) return null;
+  // Anlegen geht ueberall laengs der Planken, auf beiden Seiten und an jedem Steg (Wunsch 03.11.2026; vorher nur am eigenen Liegeplatz):
+  // die Bootsmitte hoechstens ANLEGE_LUFT m neben der Bordwand-Linie. Man steht dann auf dem Steg auf Hoehe des Boots, auf seiner Seite;
+  // das Fahrzeug liegt danach wieder an seinem Liegeplatz (refreshIslands in anlegen).
   const s = stegBei(state.pos.x, state.pos.z); if(!s) return null;
-  const d = art === 'Boat' ? BOOT_D : SUB_D, q = art === 'Boat' ? BOOT_Q : SUB_Q;
-  const w = stegLokal(s.R, d, q);
-  if(Math.hypot(state.pos.x - s.R.info.wx - w.x, state.pos.z - s.R.info.wz - w.z) > (art === 'Boat' ? 14 : 30)) return null;
-  return { art, R: s.R, d, q };
+  const halb = art === 'Boat' ? BOAT_HALF_W : SUB_HALF_W;
+  if(Math.abs(s.q) > STEG.B / 2 + halb + ANLEGE_LUFT[art]) return null;
+  if(s.d < STEG.dRampe1 + 1 || s.d > STEG.dEnde + 2) return null;    // nicht an der Rampe (dort ist es zu flach) und nicht vor dem Ende
+  return { art, R: s.R, d: klemme(s.d, STEG.dRampe1 + 1, STEG.dEnde - 1), q: s.q >= 0 ? 1 : -1 };
 }
+const ANLEGE_LUFT = { Boat: 4, Sub: 8 };
 function anlegen(A){
   const f = harborBoatFrom; harborBoatFrom = null;
   const model = f ? f.model : 'XWing', idx = Math.max(0, MODEL_NAMES.indexOf(model));
@@ -366,6 +392,23 @@ function anlegen(A){
   refreshIslands(); jetSnapCam(); flashFade(0.6);
   showBig('\u{1F9D1}\u{200D}\u{1F680}'); bigTimer = 1.2;
 }
+// Einsteigen ins Feuerwehrboot / U-Boot am Steg: die Engine setzt einen hinein, macht das Fahrzeug aber nicht sichtbar. Kam man vom
+// Platzhalter (noch kein Flugzeug genommen), war planeGroup versteckt – das Boot blieb unsichtbar und mit ihm der Schubbalken (die
+// Engine zeigt ihn nur bei sichtbarem Fahrzeug).
+for(const n of ['evaBoardHarborBoat', 'evaBoardHarborSub']){
+  const orig = window[n];
+  window[n] = function(){ const r = orig.apply(this, arguments); if(!eva && isWaterCraft()) planeGroup.visible = true; return r; };
+}
+// U-Boot (Wunsch 03.11.2026): ein- und aussteigen nur am Steg. Auf offener See setzte Y einen ins Schlauchboot neben dem Rumpf –
+// zurueck ins U-Boot kam man frueher, indem man mit ihm an den Rumpf fuhr; das gibt es nicht mehr, man saesse dort fest.
+evaExitToDinghy = function(){};
+// B im U-Boot: das Sonar pingt immer. Die Engine pingte nur getaucht und zeigte aufgetaucht ein Pfeil-Symbol ("erst abtauchen"),
+// das jetzt wegfaellt (Abschnitt 13) – B taete dort scheinbar nichts. Die Sonar-Karte auf dem Radar (updatePeriscope) bleibt getaucht.
+const buttonBSub = buttonB;
+buttonB = function(){
+  if(!eva && isSub() && locale === 'earth' && uwCamBlend <= 0.6){ sonarPing(); return; }
+  return buttonBSub.apply(this, arguments);
+};
 const buttonYOrig = buttonY;
 buttonY = function(){
   const A = anlegePlatz();
@@ -392,10 +435,11 @@ function yZiel(){
   if(eva.boat || eva.jet || eva.rover) return null;
   const pn = parkPlaneNear(); if(pn) return _yp.set(pn.x, ISLAND_Y + 7, pn.z);
   if(evaCanBoard()) return _yp.set(eva.planeAt.x, eva.planeAt.y + 7, eva.planeAt.z);
-  const hb = harborBoatNear(); if(hb){ const i = islandInfo(hb.cx, hb.cz), b = harborBoatLocal(hb.cx, hb.cz); return _yp.set(i.wx + b.x, 7, i.wz + b.z); }
-  const hs = harborSubNear();
-  if(hs){ const p = eva.group.position, s = stegBei(p.x, p.z), w = stegLokal(s.R, klemme(s.d, SUB_D - SUB_HALB + 4, SUB_D + SUB_HALB - 4), SUB_Q * 0.75);
-    return _yp.set(s.R.info.wx + w.x, 13, s.R.info.wz + w.z); }
+  // Feuerwehrboot und U-Boot: das Y neben der Figur, zur Seite des Boots, auf Kopfhoehe (Screenshot 03.11.2026: ueber dem U-Boot hing es
+  // 13 m hoch und 11 m seitlich – ausserhalb des Bildes; ueber dem Feuerwehrboot 7 m hoch)
+  const hb = harborBoatNear(), hs = hb ? null : harborSubNear();
+  if(hb || hs){ const p = eva.group.position, s = stegBei(p.x, p.z), w = stegLokal(s.R, s.d, (hb ? 1 : -1) * (STEG.B / 2 + 0.6));
+    return _yp.set(s.R.info.wx + w.x, p.y + 2.4, s.R.info.wz + w.z); }
   return null;
 }
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -487,6 +531,79 @@ function steckt(x, fy, z, L){
   return tief;
 }
 FS.steckt = (x, z) => steckt(x, evaFootY(x, z), z, grenzObjekte());
+// ---- Grenzen im Wasser (Wunsch 03.11.2026: "haben die Boote und der Steg auch die korrekten harten Objektgrenzen?") ---------------
+// Bisher galten die Teile nur zu Fuss. Jetzt auch fuer den Schwimmer (fgr.js fragt FS.schwimmSperre) und fuer Schlauchboot, Feuerwehr-
+// boot und U-Boot gegen die Boote am Steg (Feuerwehrboot, U-Boot, Schlauchboot) – jeweils dieselben Teile in echter Groesse (teileVon).
+// Wer schon drinsteckt, darf sich herausbewegen (nie verhaken). Der Steg selbst ist fuer Boote schon zu (isOpenWater), der Schwimmer
+// schwimmt unter den Planken durch, aber nicht durch die Pfaehle (alle 3 m an beiden Kanten, Radius 0,17 m).
+function wasserGrenzen(){
+  const L = [];
+  for(const [, isl] of islandCells){
+    if(!isl) continue;
+    if(isl.userData.harborBoat) L.push(isl.userData.harborBoat);
+    if(isl.userData.harborSub) L.push(isl.userData.harborSub);
+    if(isl.userData.stegDinghy && isl.userData.stegDinghy.visible) L.push(isl.userData.stegDinghy);
+  }
+  return L;
+}
+function stegPfahl(x, z, r){
+  const s = stegBei(x, z); if(!s || s.d < STEG.dRampe1 - 1.5 || s.d > STEG.dEnde + 0.5) return false;
+  const k = Math.max(0, Math.round((s.d - (STEG.dRampe1 - 1)) / 3)), dp = Math.min(STEG.dEnde - 0.15, STEG.dRampe1 - 1 + k * 3);
+  for(const sg of [-1, 1]) if(Math.hypot(s.d - dp, s.q - sg * (STEG.B / 2 - 0.05)) < 0.17 + r) return true;
+  return false;
+}
+// Steckt ein Fahrzeug (Punkte laengs und quer, mehrere Hoehen) in einem der Teile? Gibt die groesste Eindringtiefe.
+function rumpfTief(x, z, yaw, halbL, halbB, hoehen, L){
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = -fz, rz = fx;
+  let t = 0;
+  const n = Math.max(2, Math.ceil(halbL / 2));
+  for(let i = -n; i <= n; i++){ const s = halbL * i / n;
+    for(const q of (Math.abs(i) === n ? [0] : [-halbB, 0, halbB])){
+      const px = x + fx * s + rx * q, pz = z + fz * s + rz * q;
+      for(const fy of hoehen) t = Math.max(t, steckt(px, fy, pz, L)); } }
+  return t;
+}
+FS.schwimmSperre = function(p, nx, nz){
+  if(locale !== 'earth') return false;
+  if(stegPfahl(nx, nz, FIG_R) && !stegPfahl(p.x, p.z, FIG_R)) return true;
+  const L = wasserGrenzen(); if(!L.length) return false;
+  const neu = steckt(nx, p.y - 0.4, nz, L); if(neu <= 0) return false;
+  return neu >= steckt(p.x, p.y - 0.4, p.z, L);
+};
+// Schlauchboot (eva.boat): nach dem Fahrschritt der Engine zurueck, wenn es in ein Boot am Steg fahren wuerde
+const updateDinghyGrenze = updateDinghy;
+updateDinghy = function(dt){
+  const b = eva && eva.boat; if(!b || locale !== 'earth') return updateDinghyGrenze.apply(this, arguments);
+  const x0 = b.position.x, z0 = b.position.z;
+  const r = updateDinghyGrenze.apply(this, arguments);
+  if(!eva || eva.boat !== b) return r;                                // ausgestiegen
+  const L = wasserGrenzen().filter(o => o !== b); if(!L.length) return r;
+  const y = seaYAt(b.position.x, b.position.z) - 0.6, hoehen = [y];
+  const neu = rumpfTief(b.position.x, b.position.z, eva.yaw, 2.1, 1.2, hoehen, L);
+  if(neu > 0 && neu >= rumpfTief(x0, z0, eva.yaw, 2.1, 1.2, hoehen, L)){
+    b.position.x = x0; b.position.z = z0; if(eva.boatVel){ eva.boatVel.x = 0; eva.boatVel.z = 0; }
+    eva.group.position.x = x0; eva.group.position.z = z0;
+  }
+  return r;
+};
+// Feuerwehrboot und U-Boot (man sitzt drin): ebenso gegen die Boote am Steg. Das U-Boot getaucht nur, wo der Rumpf wirklich ist
+// (drei Hoehen vom Kiel bis zur Wasserlinie: unter dem Feuerwehrboot faehrt es getaucht hindurch, am U-Boot-Rumpf nicht).
+const stepPhysicsGrenze = stepPhysics;
+stepPhysics = function(dt){
+  if(eva || locale !== 'earth' || !isWaterCraft()) return stepPhysicsGrenze.apply(this, arguments);
+  const x0 = state.pos.x, z0 = state.pos.z;
+  const r = stepPhysicsGrenze.apply(this, arguments);
+  if(eva || !isWaterCraft()) return r;
+  const L = wasserGrenzen(); if(!L.length) return r;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), yaw = Math.atan2(-f.x, -f.z), sub = isSub(), y = state.pos.y;
+  const halbL = sub ? 41 : 8, halbB = sub ? 5 : 2.2, hoehen = sub ? [y - 9.5, y - 5, y - 1] : [y - 1];
+  const neu = rumpfTief(state.pos.x, state.pos.z, yaw, halbL, halbB, hoehen, L);
+  if(neu > 0 && neu >= rumpfTief(x0, z0, yaw, halbL, halbB, hoehen, L)){
+    state.pos.x = x0; state.pos.z = z0; state.vel.x = 0; state.vel.z = 0;
+    planeGroup.position.x = x0; planeGroup.position.z = z0;
+  }
+  return r;
+};
 const updateEvaOrig = updateEva;
 updateEva = function(){
   FS.schritt = eva && !eva.boat && !eva.jet ? { L: grenzObjekte(), jetzt: null } : null;
@@ -614,28 +731,75 @@ function tierNeu(v, w, rnd){
   return { k, mixer };
 }
 const zufall = (seed) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
-const MOEWE_FLUG_B = 1.6, SITZ_L = 0.7, SCHEU_R = 3.5, MOEWE_BOGEN_H = 9, MOEWE_SICHT = 500, MOEWE_ANIM = 180, MOEWEN_MAX = 60, SITZ_MAX = 90;
+const MOEWE_FLUG_B = 1.6, SITZ_L = 0.7, SCHEU_R = 3.5, MOEWE_BOGEN_H = 9, MOEWE_SICHT = 500, MOEWE_ANIM = 180, MOEWEN_MAX = 200, SITZ_MAX = 400;   // nur noch Sicherheitsgrenzen (gebaut wird nach Naehe, moewenOffenSchritt)
 const kreiser = new Set(), sitzer = new Set();
 FS.moewen = { kreiser, sitzer };
-function inselMoewenAn(g, cx, cz){
+// Erst setzen, wenn die Insel wirklich in islandCells steht (Wunsch 03.11.2026: "ich sehe keine Moewen"): vorher brach das Setzen ab,
+// sobald unter dem Schluessel noch eine ANDERE Insel stand – das ist bei refreshIslands immer so (die alte steht noch drin, waehrend die
+// neue gebaut wird), und refreshIslands laeuft schon beim Start (fsStart) und bei jedem Ein- und Umsteigen. Die alten Moewen raeumte
+// updateMoewen danach ab, neue kamen nie. Jetzt wartet die Insel in moewenOffen, bis sie eingetragen ist (oder verworfen wurde).
+// Nach Naehe statt nach Reihenfolge (Wunsch 03.11.2026: "am Strand nie welche", "nach dem Weltall keine mehr"): vorher bekamen die
+// zuerst gebauten Inseln die Moewen, bis MOEWEN_MAX / SITZ_MAX voll waren – alle 49 gebauten Inseln zaehlten mit, auch die fernen. Die
+// Grenze war nach wenigen Inseln erreicht, und wo man gerade war, blieb nichts uebrig (nach der Rueckkehr aus dem All, beim Weiter-
+// fliegen; sitzende bis 25 je Insel -> nach ~4 Inseln voll). Jetzt bekommt eine Insel ihre Moewen, sobald man ihrem Rand naeher als
+// MOEWE_AN m kommt (hoechstens eine Insel je Bild), und gibt sie ab MOEWE_AUS m wieder ab. Gleicher Zufall je Zelle: dieselben Plaetze.
+const moewenInseln = new Map();                                    // Zelle -> { g, cx, cz, an }
+// Nur die Insel, auf der man ist, und die naechsten Nachbarn (Wunsch 03.11.2026): Inseln liegen 850 m auseinander (Radius ab 170 m),
+// ihre Raender also rund 300..500 m – mit 250 m hat man die eigene sicher, die naechste meist; abgegeben ab 450 m.
+const MOEWE_AN = 250, MOEWE_AUS = 450;
+function inselMoewenAn(g, cx, cz){ moewenInseln.set(cx + ',' + cz, { g, cx, cz, an: false }); }
+// Fehlersuche (03.11.2026, in der Browser-Konsole: FS_NEU.moewenInfo()): Vorlagen geladen? Wie viele Moewen gibt es, wie viele sind
+// sichtbar, wo ist die naechste, und hat die Insel, auf der man steht, ihre Moewen bekommen?
+FS.moewenInfo = function(){
+  const cp = camera.position, nah = (S) => { let best = null;
+    for(const o of S){ const p = o.k.getWorldPosition(new THREE.Vector3()), d = Math.hypot(p.x - cp.x, p.z - cp.z);
+      if(!best || d < best.d) best = { d: Math.round(d), y: +p.y.toFixed(1), sichtbar: o.k.visible, imSzene: !!o.k.parent && !!o.insel.parent, skala: +o.k.getWorldScale(new THREE.Vector3()).x.toFixed(3) }; }
+    return best; };
+  const P = eva ? eva.group.position : state.pos, cx = Math.round(P.x / CELL), cz = Math.round(P.z / CELL), hier = moewenInseln.get(cx + ',' + cz);
+  return { ort: locale, vorlagen: Object.fromEntries(Object.entries(vorlagen).map(([n, v]) => [n, v.tpl ? 'geladen' : 'laedt/fehlt (' + v.warten.length + ' warten)'])),
+    fliegend: kreiser.size, sitzend: sitzer.size, inselnMitMoewen: [...moewenInseln.values()].filter(e => e.an).length, inselnBekannt: moewenInseln.size,
+    dieseInsel: hier ? { an: hier.an, eingetragen: islandCells.get(cx + ',' + cz) === hier.g } : (islandInfo(cx, cz) ? 'nicht in moewenInseln' : 'keine Insel hier'),
+    naechsteFliegende: nah(kreiser), naechsteSitzende: nah(sitzer) };
+};
+function moewenAbbauen(g){
+  for(const o of kreiser) if(o.insel === g){ if(o.k.parent) o.k.parent.remove(o.k); kreiser.delete(o); }
+  for(const o of sitzer) if(o.insel === g){ if(o.k.parent) o.k.parent.remove(o.k); if(o.flieg && o.flieg.k.parent) o.flieg.k.parent.remove(o.flieg.k); sitzer.delete(o); }
+}
+function moewenOffenSchritt(){
+  if(locale !== 'earth') return;
+  const cp = camera.position; let gebaut = 0;
+  for(const [key, e] of moewenInseln){
+    if(islandCells.get(key) !== e.g){ moewenInseln.delete(key); continue; }   // verworfen (die Tiere raeumt updateMoewen ab)
+    const info = islandInfo(e.cx, e.cz), d = Math.hypot(e.g.position.x - cp.x, e.g.position.z - cp.z) - (info ? info.radius : 0);
+    if(!e.an && d < MOEWE_AN && gebaut < 1){ e.an = true; gebaut++; inselMoewenBauen(e.g, e.cx, e.cz); }
+    else if(e.an && d > MOEWE_AUS){ e.an = false; moewenAbbauen(e.g); }
+  }
+}
+function inselMoewenBauen(g, cx, cz){
   const info = islandInfo(cx, cz); if(!info || !window.MOEWE_FLUG_GLB) return;
   const key = cx + ',' + cz, rnd = zufall(1009 + Math.abs((cx * 73856093) ^ (cz * 19349663)) % 100000);
   vorlage('flug', window.MOEWE_FLUG_GLB, MOEWE_FLUG_B, 'x', (v) => {
-    if(islandCells.has(key) && islandCells.get(key) !== g) return;   // Insel inzwischen verworfen (synchron: noch nicht eingetragen)
-    const n = 3 + Math.floor(rnd() * 3), dreh = rnd() < 0.5 ? 1 : -1;
+    if(islandCells.get(key) !== g) return;                          // Insel inzwischen verworfen
+    // mehr und ueber der ganzen Insel verteilt (Wunsch 03.11.2026: vorher 3..5, alle nahe der Inselmitte): 7..10, die Kreise liegen
+    // ueber Wiese und Strand bis an den Rand, ein Schwarm kreist immer ueber dem Steg
+    const n = 7 + Math.floor(rnd() * 4), dreh = rnd() < 0.5 ? 1 : -1, RS = stegRahmen(cx, cz);
     for(let i = 0; i < n && kreiser.size < MOEWEN_MAX; i++){
-      const o = tierNeu(v, g, rnd), a0 = rnd() * Math.PI * 2, rr = info.radius * (0.6 + rnd() * 0.6);
-      o.kreis = { x: Math.cos(a0) * rr * 0.3, z: Math.sin(a0) * rr * 0.3, r: 25 + rnd() * 45, y: 14 + rnd() * 20, w: dreh * (7 + rnd() * 3) / 50, a: rnd() * Math.PI * 2, hub: 1 + rnd() * 2, t: rnd() * 10 };
+      const o = tierNeu(v, g, rnd), a0 = rnd() * Math.PI * 2, rr = info.radius * (0.2 + rnd() * 0.85);
+      const stegKreis = RS && i < 3, sx = stegKreis ? stegLokal(RS, 20 + i * 15, 0) : null;
+      o.kreis = { x: stegKreis ? sx.x : Math.cos(a0) * rr, z: stegKreis ? sx.z : Math.sin(a0) * rr, r: 18 + rnd() * 40, y: 10 + rnd() * 20, w: dreh * (7 + rnd() * 3) / 40, a: rnd() * Math.PI * 2, hub: 1 + rnd() * 2, t: rnd() * 10 };
       o.insel = g; o.zelle = key; kreiser.add(o);
     }
   });
   if(!window.MOEWE_SITZ_GLB) return;
   vorlage('sitz', window.MOEWE_SITZ_GLB, SITZ_L, 'z', (v) => {
-    if(islandCells.has(key) && islandCells.get(key) !== g) return;   // Insel inzwischen verworfen (synchron: noch nicht eingetragen)
+    if(islandCells.get(key) !== g) return;                          // Insel inzwischen verworfen
     const R = stegRahmen(cx, cz), stegWinkel = R ? Math.atan2(R.rz, R.rx) : 99;
-    const gruppen = 2 + Math.floor(rnd() * 3);
+    // mehr Gruppen rund um den Strand (Wunsch 03.11.2026: vorher 2..4 an zufaelligen Stellen – auf 1..2 km Strand sah man kaum eine):
+    // 7..10, gleichmaessig verteilt (mit etwas Zufall), die erste immer links neben dem Steg
+    const gruppen = 7 + Math.floor(rnd() * 4);
     for(let gi = 0; gi < gruppen; gi++){
-      let a = rnd() * Math.PI * 2;
+      let a = gi === 0 && R ? stegWinkel + 0.2 : stegWinkel + (gi / gruppen) * Math.PI * 2 + (rnd() - 0.5) * 0.4;
+      if(!R) a = (gi / gruppen) * Math.PI * 2 + rnd() * 0.5;
       if(Math.abs(Math.atan2(Math.sin(a - stegWinkel), Math.cos(a - stegWinkel))) < 0.12) a += 0.3;   // nicht auf dem Steg
       const blick = a + Math.PI + (rnd() - 0.5);                  // meist aufs Land hin (Kopf +Z)
       const n = 3 + Math.floor(rnd() * 3);
@@ -682,6 +846,12 @@ function moeweFliegt(o, dt){
   if(o.flieg.mixer) o.flieg.mixer.update(dt * (o.weg === 'anflug' && o.v < 3 ? 0.7 : 1.3));
 }
 function updateMoewen(dt){
+  // ERST die Moewen verworfener Inseln austragen, DANN die neuen setzen (Wunsch 03.11.2026: "immer noch keine Moewen"): MOEWEN_MAX /
+  // SITZ_MAX zaehlten sonst die alten noch mit – nach refreshIslands (schon beim Start) war die Grenze voll, die neuen wurden
+  // uebersprungen, gleich danach fielen die alten weg: null Moewen.
+  for(const o of kreiser) if(islandCells.get(o.zelle) !== o.insel) kreiser.delete(o);
+  for(const o of sitzer) if(islandCells.get(o.zelle) !== o.insel) sitzer.delete(o);
+  moewenOffenSchritt();
   for(const o of kreiser){
     if(islandCells.get(o.zelle) !== o.insel){ kreiser.delete(o); continue; }
     const kr = o.kreis; kr.a += kr.w * dt; kr.t += dt;
@@ -701,6 +871,13 @@ function updateMoewen(dt){
     else { sicht(o, dt); if(o.flieg) o.flieg.k.visible = false; }
   }
 }
+// Die Vorlagen-Geometrie teilen alle Moewen: beim Verwerfen einer Insel nicht freigeben (disposeTree schont nur, was sharedGeos kennt)
+const sharedGeosMoewen = sharedGeos;
+sharedGeos = function(){
+  const s = sharedGeosMoewen.apply(this, arguments);
+  for(const n in vorlagen){ const v = vorlagen[n]; if(v.tpl) v.tpl.traverse(o => { if(o.geometry) s.add(o.geometry); }); }
+  return s;
+};
 const buildIslandMoewen = buildIsland;
 buildIsland = function(cx, cz){ const g = buildIslandMoewen.apply(this, arguments); if(g) inselMoewenAn(g, cx, cz); return g; };
 
@@ -736,6 +913,592 @@ for(const name of Object.keys(UW_BODEN)){
     return g; };
 }
 // ============================================================================================================================
+// 13. Anzeigen wie in den Spielen (Trip to Japan / Das Geheimland, Wunsch 03.11.2026)
+// ============================================================================================================================
+// Oben links steht nichts mehr (#hud ist per CSS in Flugspiel.html aus). Gyroskop links oben, Radar rechts oben, darunter rechts der
+// breite Schubbalken (Fahrt im obersten leuchtenden Segment, blendet SCHUB_SICHT s nach der letzten Schub-Eingabe aus), links
+// gespiegelt der Hoehenbalken (im U-Boot die Tiefe). Zu Fuss kein Radar und kein Gyro, im Weltall kein Gyro, im Feuerwehrboot kein
+// Radar. Die kleinen Symbole (Ort, Ein-/Aussteigen, Planet beim Anflug) entfallen: unterdrueckt wird alles in #big und ueber dem
+// Flieger, was keinen Buchstaben und keine Ziffer hat (reine Emoji) – Texte und Zahlen bleiben.
+const nurSymbol = (t) => !!t && !/[\p{L}\p{N}]/u.test(t);
+const showBigOrig = showBig;
+showBig = function(t){ return showBigOrig.call(this, nurSymbol(t) ? '' : t); };
+const showSpaceHintOrig = showSpaceHint;
+showSpaceHint = function(t){ if(nurSymbol(t)) return; return showSpaceHintOrig.apply(this, arguments); };
+
+const SCHUB_H = 293, SCHUB_ABST = 20, SCHUB_SICHT = 5, SCHUB_AUS = 1.5, TIEFE_MAX = 100;
+function schubWieJFG(){
+  if(!schubEl || schubEl.style.display === 'none') return;
+  const ra = document.getElementById('radar'); if(!ra) return;
+  // immer unter dem Radar-Platz, auch wenn das Fahrzeug kein Radar zeigt
+  const r = ra.getBoundingClientRect(), top = (12 + 130 + SCHUB_ABST) + 'px', w = Math.round((r.width || 130) - 6) + 'px';
+  if(schubEl.style.top !== top) schubEl.style.top = top;
+  if(schubEl.style.width !== w){ schubEl.style.width = w; schubEl.style.height = SCHUB_H + 'px'; schubEl.style.right = '12px';
+    schubEl.style.borderRadius = '9px'; schubEl.style.gap = '3px'; }
+}
+let schubZeit = 0, schubOp = '', schubUhr = 0, schubWarAus = true;
+function schubBetaetigt(){ schubZeit = 0; }
+function schubAusblenden(){
+  if(!schubEl) return;
+  const jetzt = performance.now() / 1000, dt = schubUhr ? Math.min(0.1, jetzt - schubUhr) : 0; schubUhr = jetzt;
+  if(schubEl.style.display === 'none'){ schubWarAus = true; return; }
+  if(schubWarAus){ schubWarAus = false; schubZeit = 0; } else schubZeit += dt;
+  const op = Math.max(0, Math.min(1, 1 - (schubZeit - SCHUB_SICHT) / SCHUB_AUS)).toFixed(2);
+  if(op !== schubOp){ schubOp = op; schubEl.style.opacity = op; }
+}
+const BALKEN_SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);'
+  + 'display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
+function segText(seg, i, txt){
+  seg.forEach((s, j) => { if(!s.dataset.schrift){ s.dataset.schrift = '1'; s.style.cssText += BALKEN_SCHRIFT; } const w = j === i ? txt : ''; if(s.textContent !== w) s.textContent = w; });
+}
+function fahrtText(){
+  if(locale === 'space') return 'Warp ' + warpAnzeige(state.vel.length());
+  // Schlauchboot: Fahrt entlang seines Kurses (eva.yaw, wie updateDinghy der Engine)
+  if(eva && eva.boat){ const v = eva.boatVel; return v ? Math.round((-Math.sin(eva.yaw) * v.x - Math.cos(eva.yaw) * v.z) * 3.6) : 0; }
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat);
+  return Math.round(state.vel.dot(f) * 3.6);                      // vorwaerts +, rueckwaerts -
+}
+function schubTexte(){
+  if(!schubEl || schubEl.style.display === 'none') return;
+  const g = state.throttle, bremse = g < -0.01, an = Math.round(Math.max(0, Math.min(1, g)) * 10), v = fahrtText();
+  let i = -1, txt = '';
+  if(bremse){ i = 0; txt = typeof v === 'number' ? v + ' km/h' : v; }
+  else if(an >= 1 && v !== 0){ i = an - 1; txt = typeof v === 'number' ? v + ' km/h' : v; }
+  segText(schubSeg, i, txt);
+}
+let hoeheEl = null, hoeheSeg = [], hoeheAlt = '';
+function hoeheMax(){
+  if(locale === 'earth') return isXWing() ? SPACE_Y : ((spec && spec.maxAlt) || SPACE_Y);
+  return (GROUNDS[locale] && GROUNDS[locale].leave) || 1000;
+}
+function hoeheJetzt(){
+  const x = state.pos.x, z = state.pos.z, eb = schattenBoden(x, z);
+  const ref = eb !== null ? eb : (GROUNDS[locale] || locale === 'death') ? surfaceY(x, z) : 0.3;
+  return Math.max(0, Math.round(state.pos.y - ref));
+}
+// Beim Fallschirmsprung (fgr.js, FS.sprung) zeigt der Hoehenbalken die Hoehe, 100 % = die Absprunghoehe (Wunsch 03.11.2026). Der
+// Schubbalken ist dann aus (kein Fahrzeug): der Hoehenbalken steht trotzdem an seinem Platz, so als waere er da.
+let sprungH0 = null;
+function sprungHoehe(){
+  if(sprungH0 === null) sprungH0 = Math.max(1, hoeheJetzt());
+  const ra = document.getElementById('radar'), r = ra ? ra.getBoundingClientRect() : null, h = hoeheEl.style;
+  const w = Math.round(((r && r.width) || 130) - 6) + 'px', lage = 'sprung|' + w;
+  if(hoeheEl.dataset.lage !== lage){ hoeheEl.dataset.lage = lage;
+    h.left = '12px'; h.top = (12 + 130 + SCHUB_ABST) + 'px'; h.width = w; h.height = SCHUB_H + 'px'; h.gap = '3px'; h.borderRadius = '9px'; }
+  if(h.opacity !== '1') h.opacity = '1';
+  const m = hoeheJetzt(), an = Math.max(1, Math.min(SCHUB_N, Math.round(m / sprungH0 * SCHUB_N))), k = 'sprung|' + an + '|' + m;   // bis zur Landung mind. 1
+  h.display = 'flex';
+  if(k === hoeheAlt) return; hoeheAlt = k;
+  schubSegmente(hoeheSeg, an / SCHUB_N, 3);
+  segText(hoeheSeg, an >= 1 ? an - 1 : -1, an >= 1 ? m + ' m' : '');
+}
+function hoehenBalken(){
+  const uboot = !eva && isSub();
+  // nicht im Schlauchboot (dort fragt die Engine das Flugmodell, isWaterCraft ist falsch)
+  const zeigen = schubEl && schubEl.style.display !== 'none' && locale !== 'space' && !(eva && eva.boat) && (!isWaterCraft() || uboot);
+  if(!hoeheEl){
+    hoeheEl = document.createElement('div');
+    hoeheEl.style.cssText = 'position:absolute;left:12px;top:292px;width:24px;height:240px;padding:3px;border-radius:7px;'
+      + 'background:rgba(0,0,0,.45);display:none;flex-direction:column-reverse;gap:2px;pointer-events:none;z-index:15;';
+    for(let i = 0; i < SCHUB_N; i++){ const s = document.createElement('div'); s.style.cssText = 'flex:1;border-radius:3px;opacity:.15;'; hoeheEl.appendChild(s); hoeheSeg.push(s); }
+    document.body.appendChild(hoeheEl);
+  }
+  if(FS.sprung && FS.sprung.aktiv){ sprungHoehe(); return; }
+  sprungH0 = null;
+  if(!zeigen){ if(hoeheAlt !== 'aus'){ hoeheEl.style.display = 'none'; hoeheAlt = 'aus'; } return; }
+  // gespiegelt zum Schubbalken: gleiche Hoehe, Breite, Rundung, Abstaende und Deckkraft (blendet mit ihm aus)
+  const r = schubEl.getBoundingClientRect(), cs = schubEl.style;
+  const lage = Math.round(innerWidth - r.right) + '|' + Math.round(r.top) + '|' + cs.width + '|' + cs.height + '|' + cs.gap + '|' + cs.borderRadius;
+  if(hoeheEl.dataset.lage !== lage){ hoeheEl.dataset.lage = lage; const h = hoeheEl.style;
+    h.left = Math.round(innerWidth - r.right) + 'px'; h.top = Math.round(r.top) + 'px'; h.width = cs.width; h.height = cs.height; h.gap = cs.gap; h.borderRadius = cs.borderRadius; }
+  if(hoeheEl.style.opacity !== cs.opacity) hoeheEl.style.opacity = cs.opacity;
+  const m = uboot ? Math.max(0, Math.round(seaSurfaceY(0, 0, 0) - state.pos.y)) : hoeheJetzt();
+  // in der Luft (bzw. getaucht) leuchtet immer mindestens das unterste Segment – bis man gelandet ist (Wunsch 03.11.2026)
+  const luft = uboot ? m > 0 : (!state.onGround || m > 0);
+  const an = Math.max(luft ? 1 : 0, Math.min(SCHUB_N, Math.round(m / (uboot ? TIEFE_MAX : hoeheMax()) * SCHUB_N)));
+  const gap = parseFloat(cs.gap) || 2, k = an + '|' + m + '|' + gap;
+  hoeheEl.style.display = 'flex';
+  if(k === hoeheAlt) return; hoeheAlt = k;
+  schubSegmente(hoeheSeg, an / SCHUB_N, gap);
+  segText(hoeheSeg, an >= 1 ? an - 1 : -1, an >= 1 ? (uboot ? '-' : '') + m + ' m' : '');
+}
+// Schub-Eingaben holen den ausgeblendeten Balken zurueck: W/S und rechter Stick (thrHold), Leertaste, C, X, Shift, A, Boost
+const thrHoldOrig = thrHold;
+thrHold = function(dir){ if(dir) schubBetaetigt(); return thrHoldOrig.apply(this, arguments); };
+const readInputHudOrig = readInput;
+readInput = function(){
+  const r = readInputHudOrig.apply(this, arguments);
+  if(keys['Space'] || keys['KeyC'] || keys['KeyX'] || keys['ShiftLeft'] || keys['ShiftRight'] || aPrev || boosting) schubBetaetigt();
+  return r;
+};
+// Im Schlauchboot (Wunsch 03.11.2026) auch der Schubbalken: die Engine zeigt ihn nur im Fahrzeug (!eva). Das Boot faehrt mit
+// state.throttle (updateDinghy), Luecken wie im Boot. schubAlt bekommt einen eigenen Schluessel – danach zeichnet die Engine neu.
+// Aendert sich der Schub (auch ueber den Stick), ist der ausgeblendete Balken sofort wieder da.
+let schubWert = null;
+const schubBalkenOrig = schubBalken;
+schubBalken = function(){
+  let r;
+  if(eva && eva.boat){
+    if(!schubEl) schubBalkenOrig.apply(this, arguments);           // baut den Balken (und blendet ihn aus)
+    const g = state.throttle, gap = parseFloat(schubEl.style.gap) || 2;
+    const k = 'boot|' + (g < -0.01 ? 'b' : Math.round(Math.max(0, Math.min(1, g)) * 10)) + '|' + gap;
+    if(schubAlt !== k){ schubAlt = k; schubEl.style.display = 'flex'; schubSegmente(schubSeg, g, gap, 'boot'); }
+  } else r = schubBalkenOrig.apply(this, arguments);
+  const w = state.throttle; if(schubWert !== null && Math.abs(w - schubWert) > 0.001) schubBetaetigt(); schubWert = w;
+  schubWieJFG(); schubAusblenden(); schubTexte(); hoehenBalken();
+  return r;
+};
+// Gyroskop auch im U-Boot (es neigt sich in der Kurve, steigt und sinkt) – die Engine zeichnet es fuer Wasserfahrzeuge nicht
+const updateGyroOrig = updateGyro;
+updateGyro = function(){
+  if(!(!eva && isSub())) return updateGyroOrig.apply(this, arguments);
+  const iw = isWaterCraft; isWaterCraft = () => false;
+  try { return updateGyroOrig.apply(this, arguments); } finally { isWaterCraft = iw; }
+};
+// Klassen fuer die Sichtbarkeit (CSS in Flugspiel.html), jedes Bild
+function hudKlassen(){
+  const b = document.body, setze = (k, an) => { if(b.classList.contains(k) !== an) b.classList.toggle(k, an); };
+  setze('zufuss', !!(eva && !eva.boat && !eva.rover));
+  setze('imall', locale === 'space');
+  setze('ohneRadar', false);                     // Feuerwehrboot mit Radar (Wunsch 03.11.2026; in Trip to Japan hat es keins)
+  // kein Gyroskop im Schlauchboot und beim Fallschirmsprung (es zeigte dort die Lage des abgestellten Flugzeugs)
+  setze('ohneGyro', !!(eva && eva.boat) || !!(FS.sprung && FS.sprung.aktiv));
+}
+
+// ============================================================================================================================
+// 14. Ladebild (#ladebild in Flugspiel.html): weg, sobald die Figur steht und ein paar Bilder gezeichnet sind
+// ============================================================================================================================
+// Der schwarze Startvorhang der Engine (startCurtain) entfaellt – das helle Ladebild deckt bis dahin alles ab. Laedt gerade eine
+// neue Version (LADEBILD.updateLaedt, Service Worker unten in Flugspiel.html), bleibt es stehen, bis die Seite neu laedt.
+fadeHold = 0; fadeT = 0; if(fadeEl){ fadeEl.style.opacity = '0'; fadeEl.textContent = ''; }
+const LADE_BILDER = 30, LADE_MAX = 1500;
+function ladebildSchritt(){
+  const L = window.LADEBILD; if(!L || L.weg) return;
+  if((FS.gestartet && FS.bild - (FS.startBild || 0) >= LADE_BILDER) || FS.bild > LADE_MAX) L.ausblenden();
+}
+
+// ============================================================================================================================
+// 15. Propeller der Transall (C-400 / A400M) drehen (Wunsch 03.11.2026)
+// ============================================================================================================================
+// Im Modell sind es vier Naben (Propeller1..4, Kinder von Engine1..4) und 32 Blaetter (BladeCW/BladeCCW), die NICHT an den Naben haengen,
+// sondern direkt am Modell. Nachgemessen (C:/tmp/fz/propcheck2.js, alle Knoten-Matrizen aufmultipliziert): je Nabe 8 Blaetter, der
+// Blatt-Ursprung liegt genau auf der Wellenachse (radial 0, axial 35 Einheiten), das Blatt steht senkrecht zu ihr, die Welle ist das
+// lokale y der Nabe (Nabe 1,06 x 1,49 x 1,06, rund in x und z). Darum: jedes Blatt an die naechste Nabe haengen (attach behaelt die
+// Lage) und die Nabe um ihr y drehen. Innen und aussen drehen gegenlaeufig (CW/CCW aus den Blattnamen). Tempo wie bei der Mustang
+// (PROP_LEER .. PROP_VOLL nach dem Schub), steht er leer da, im Trudeln oder als Wrack, laeuft er aus.
+const C400_SCHRITT = 0.3;
+const c400 = { hubs: [], speed: 0 }, _c4q = new THREE.Quaternion(), _c4y = new THREE.Vector3(0, 1, 0), _c4a = new THREE.Vector3(), _c4b = new THREE.Vector3();
+function c400Propeller(wurzel){
+  c400.hubs = []; c400.speed = 0;
+  const hubs = [], blaetter = [];
+  wurzel.traverse(o => { if(/^Propeller\d$/.test(o.name)) hubs.push(o); else if(/^BladeC{1,2}W(\.?\d+)?$/.test(o.name)) blaetter.push(o); });   // GLTFLoader entfernt den Punkt: BladeCW.001 -> BladeCW001
+  if(!hubs.length) return;
+  wurzel.updateMatrixWorld(true);
+  const dreh = hubs.map(() => 0);
+  for(const b of blaetter){
+    b.getWorldPosition(_c4a);
+    let best = 0, bd = Infinity;
+    hubs.forEach((h, i) => { const d = h.getWorldPosition(_c4b).distanceTo(_c4a); if(d < bd){ bd = d; best = i; } });
+    hubs[best].attach(b); dreh[best] += /CCW/.test(b.name) ? -1 : 1;
+  }
+  hubs.forEach((h, i) => c400.hubs.push({ node: h, basis: h.quaternion.clone(), w: 0, dir: dreh[i] < 0 ? -1 : 1 }));
+}
+const buildModelC400 = buildModel;
+buildModel = function(name){
+  const r = buildModelC400.apply(this, arguments);
+  c400.hubs = [];
+  if(name === 'Transall') c400Propeller(modelHolder);
+  return r;
+};
+const updatePropSpinOrig = updatePropSpin;
+updatePropSpin = function(dt){
+  const r = updatePropSpinOrig.apply(this, arguments);
+  if(c400.hubs.length && c400.hubs[0].node.parent){
+    const soll = (eva || FS.absturz || state.crashed) ? 0 : PROP_LEER + Math.max(0, state.throttle) * (PROP_VOLL - PROP_LEER);
+    c400.speed += (soll - c400.speed) * Math.min(1, dt * (soll > c400.speed ? 1.6 : 0.6));
+    // Pro Bild hoechstens C400_SCHRITT rad (Wunsch 03.11.2026: "starre und sich drehende Propeller"): 8 Blaetter stehen 0,79 rad auseinander,
+    // bei Vollgas (52 rad/s, 60 Bilder/s) waeren es 0,87 rad je Bild – knapp ein Blatt weiter, das Auge sieht stehende oder rueckwaerts
+    // laufende Blaetter (Stroboskop), und weil innen und aussen gegenlaeufig drehen, jedes Paar anders. Unter der halben Blattteilung
+    // (0,39 rad) laeuft die Drehung immer sichtbar vorwaerts. Im Modell gibt es keine starren Blaetter (geprueft: C:/tmp/fz/propstarr.js).
+    const schritt = Math.min(c400.speed * dt, C400_SCHRITT);
+    for(const h of c400.hubs){ h.w = (h.w + h.dir * schritt) % (Math.PI * 2); h.node.quaternion.copy(h.basis).multiply(_c4q.setFromAxisAngle(_c4y, h.w)); }
+  }
+  return r;
+};
+
+// ============================================================================================================================
+// 16. Radar im Feuerwehrboot: alle Feuer, die das Boot loeschen kann, in Rot (Wunsch 03.11.2026)
+// ============================================================================================================================
+// Die Engine zeigt nur die naechste brennende Stelle (activeTarget), egal ob man sie erreicht. Im Boot hier stattdessen alle: den
+// eigenen Brand (entsteht fuers Boot nahe am Ufer, spawnFire), die Braende der KI-Canadairs und die brennenden Wracks (Flotte,
+// Vorbeiflug). Erreichbar nach der Loeschregel der Engine (sprayBoat/extinguishNear): der Strahl zielt BOAT_SPRAY_R vor den Bug und
+// loescht im Umkreis BOAT_SPRAY_R (+ Feuerradius) – es reicht also ein Punkt im offenen Wasser hoechstens 2 * BOAT_SPRAY_R + r vom
+// Feuer entfernt. Das wird je Feuer einmal abgetastet (16 Richtungen, 10-m-Schritte) und gemerkt. Massstab wie die Engine (2.500 m).
+const FEUER_ROT = '#ff3b30', _feuerOk = new WeakMap();
+function bootErreicht(schluessel, x, z, r){
+  if(_feuerOk.has(schluessel)) return _feuerOk.get(schluessel);
+  let ok = isOpenWater(x, z);
+  for(let s = 0; !ok && s < 16; s++){
+    const a = s / 16 * Math.PI * 2;
+    for(let d = 10; d <= 2 * BOAT_SPRAY_R + r; d += 10) if(isOpenWater(x + Math.cos(a) * d, z + Math.sin(a) * d)){ ok = true; break; }
+  }
+  _feuerOk.set(schluessel, ok);
+  return ok;
+}
+function bootFeuer(){
+  const L = [];
+  if(fire && bootErreicht(fire, fire.x, fire.z, fire.r)) L.push(fire);
+  for(const f of aiFires) if(bootErreicht(f, f.x, f.z, f.r)) L.push(f);
+  const wracks = fleet.filter(e => e.crashFire); if(flyby && flyby.crashFire) wracks.push(flyby);
+  for(const w of wracks){ const p = w.group.position; if(bootErreicht(w.crashFire, p.x, p.z, 0)) L.push({ x: p.x, z: p.z }); }
+  return L;
+}
+function bootFeuerZeichnen(){
+  const L = bootFeuer(); if(!L.length) return;
+  const g = radarCtx, W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 6 - 8;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
+  for(const p of L){
+    const dx = p.x - state.pos.x, dz = p.z - state.pos.z, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
+    g.fillStyle = FEUER_ROT; g.beginPath(); g.arc(cx + Math.sin(rel) * rr, cy - Math.cos(rel) * rr, 5, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 1; g.stroke();
+  }
+}
+const updateRadarOrig = updateRadar;
+updateRadar = function(){
+  if(eva || !isBoat() || locale !== 'earth') return updateRadarOrig.apply(this, arguments);
+  const at = activeTarget; activeTarget = () => null;          // Scheibe und eigenes Symbol von der Engine, ohne ihren einen Punkt
+  try { updateRadarOrig.apply(this, arguments); } finally { activeTarget = at; }
+  bootFeuerZeichnen();
+};
+
+// ============================================================================================================================
+// 17. Sonar-Karte im U-Boot (aus Trip to Japan etappe5b.js, Wunsch 03.11.2026)
+// ============================================================================================================================
+// Getaucht ersetzt sie das Periskopbild der Engine: gedreht in Fahrtrichtung (oben = vorne), bezogen auf den Bug (die Spitze des
+// U-Boot-Symbols). Getastet wird in SONAR_N x SONAR_N Punkten (rund 58 m); das Bild bleibt an der Welt fest und wandert beim Fahren mit:
+//   Land gruen, Strand sandfarben (wie das Periskop) · Grund hoeher als der Kiel = orange (dort stoesst man an) · weniger als
+//   SONAR_FLACH m unter dem Kiel = hellblau (eng) · tiefer = Grundfarbe · Steg als braune Linie · Wracks rot (Grossfunde groesser).
+// Ein Instrument, immer sichtbar (Wunsch 03.11.2026, Auswahl "Immer sichtbar, Ping frischt auf", Reichweite wie das Periskop): getaucht
+// zeigt die Scheibe die Sonarkarte statt des Periskopbilds der Engine (das deckt sie ganz ab). Sie wird alle SONAR_AUTO s von selbst neu
+// abgetastet (gedaempft, SONAR_HELL_GRUND), der Ping (B) tastet sofort neu ab und laesst sie kurz hell aufleuchten (in SONAR_HALT s
+// zurueck auf den Grundwert). Das U-Boot-Symbol bleibt immer gleich gross (massstaeblich waere es bei 1.400 m nur 3 px).
+const SONAR_KARTE_R = 1400, SONAR_N = 49, SONAR_FLACH = 15, SONAR_AUTO = 1.5, SONAR_HALT = 2.5, SONAR_HELL_GRUND = 0.62;
+const SUB_KIEL = 9.5;                     // m vom Ursprung (Wasserlinie aufgetaucht) bis zum Kiel: halber Rumpf (19 m, Engine)
+const SONAR_FARBE = [null, '#2f6f86', '#ff8a3c', '#d8cf9a', '#5aa845'];
+const sonar = { t0: -1, tAuto: -1, x: 0, z: 0, feld: null, wracks: [], stege: [] };
+const jetztS = () => performance.now() / 1000;
+function sonarAbtasten(ping){
+  const N = SONAR_N, S = SONAR_KARTE_R, F = new Int8Array(N * N), x0 = state.pos.x, z0 = state.pos.z, kiel = state.pos.y - SUB_KIEL;
+  for(let iz = 0; iz < N; iz++) for(let ix = 0; ix < N; ix++){
+    const x = x0 + (ix / (N - 1) * 2 - 1) * S, z = z0 + (iz / (N - 1) * 2 - 1) * S;
+    let v;
+    if(isOnLand(x, z)) v = 4;
+    else if(isOnBeach(x, z)) v = 3;
+    else { const frei = kiel - seabedY(x, z); v = frei < 0 ? 2 : (frei < SONAR_FLACH ? 1 : 0); }
+    F[iz * N + ix] = v;
+  }
+  sonar.feld = F; sonar.x = x0; sonar.z = z0; sonar.tAuto = jetztS(); if(ping) sonar.t0 = sonar.tAuto;
+  sonar.wracks = []; sonar.stege = [];
+  const pcx = Math.round(x0 / CELL), pcz = Math.round(z0 / CELL), span = Math.ceil(S / CELL) + 1;
+  for(let dz = -span; dz <= span; dz++) for(let dx = -span; dx <= span; dx++){
+    for(const wi of wreckInfos(pcx + dx, pcz + dz)) if(Math.hypot(wi.wx - x0, wi.wz - z0) < S * 1.5) sonar.wracks.push(wi);
+    const R = stegRahmen(pcx + dx, pcz + dz);
+    if(R){ const a = stegLokal(R, STEG.dSand, 0), b = stegLokal(R, STEG.dEnde, 0); sonar.stege.push([R.info.wx + a.x, R.info.wz + a.z, R.info.wx + b.x, R.info.wz + b.z]); }
+  }
+}
+// Helligkeit: Grundwert, nach dem Ping kurz voll
+function sonarHell(){
+  if(sonar.t0 < 0) return SONAR_HELL_GRUND;
+  const k = Math.max(0, Math.min(1, 1 - (jetztS() - sonar.t0 - 0.4) / SONAR_HALT));
+  return SONAR_HELL_GRUND + (1 - SONAR_HELL_GRUND) * k;
+}
+const sonarPingKarte = sonarPing;
+sonarPing = function(){
+  const neu = sonarCool <= 0;
+  const r = sonarPingKarte.apply(this, arguments);
+  if(neu && isSub() && !eva && locale === 'earth') sonarAbtasten(true);
+  return r;
+};
+const periscopeDazuOrig = periscopeDazu;
+periscopeDazu = function(g, cx, cy, R){
+  const r = periscopeDazuOrig.apply(this, arguments);
+  if(!sonar.feld || jetztS() - sonar.tAuto > SONAR_AUTO) sonarAbtasten(false);   // von selbst neu (getaucht laeuft das jedes Bild)
+  const W = radarCv.width, H = radarCv.height, N = SONAR_N, S = SONAR_KARTE_R, F = sonar.feld;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), kurs = Math.atan2(f.x, f.z), cK = Math.cos(kurs), sK = Math.sin(kurs);
+  const bugX = state.pos.x + f.x * SUB_HALB, bugZ = state.pos.z + f.z * SUB_HALB;   // state.pos ist die Rumpfmitte; Symbolspitze = Bug
+  // Weltpunkt -> Bildpunkt (dieselbe Drehung wie updatePeriscope der Engine), bezogen auf den Bug
+  const bild = (x, z) => { const rx = x - bugX, rz = z - bugZ, dx = sK * rz - cK * rx, dz = cK * rz + sK * rx;
+    return [cx + dx / S * (R - 2), cy - dz / S * (R - 2)]; };
+  g.save();
+  g.beginPath(); g.arc(cx, cy, R - 1, 0, Math.PI * 2); g.clip();
+  g.fillStyle = 'rgb(10,40,55)'; g.fillRect(0, 0, W, H);                         // das Periskopbild darunter ganz abdecken
+  const px = (R - 2) * 2 / (N - 1) + 1.2;
+  for(let iz = 0; iz < N; iz++) for(let ix = 0; ix < N; ix++){
+    const v = F[iz * N + ix]; if(!v) continue;
+    const [X, Y] = bild(sonar.x + (ix / (N - 1) * 2 - 1) * S, sonar.z + (iz / (N - 1) * 2 - 1) * S);
+    g.fillStyle = SONAR_FARBE[v]; g.fillRect(X - px / 2, Y - px / 2, px, px);
+  }
+  g.strokeStyle = '#c8a064'; g.lineWidth = 1.5;
+  for(const [x1, z1, x2, z2] of sonar.stege){ const [a1, b1] = bild(x1, z1), [a2, b2] = bild(x2, z2); g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); }
+  for(const wi of sonar.wracks){
+    const [X, Y] = bild(wi.wx, wi.wz);
+    g.fillStyle = wi.gross ? '#ff5544' : '#c03828'; g.beginPath(); g.arc(X, Y, wi.gross ? 4.5 : 3, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 1; g.stroke();
+  }
+  const dunkel = 1 - sonarHell();                                    // gedaempft, nach dem Ping hell
+  if(dunkel > 0.01){ g.fillStyle = 'rgba(5,18,26,' + dunkel.toFixed(3) + ')'; g.fillRect(0, 0, W, H); }
+  g.restore();
+  return r;
+};
+periscopeSicht = function(){ return 1; };                            // immer sichtbar (das Abdunkeln macht periscopeDazu)
+
+// ============================================================================================================================
+// 18. Boote: Gischt an den Seiten und Heckwelle (wie das Segelboot im Geheimland, segeln.js / wasserspuren.js; Wunsch 03.11.2026)
+// ============================================================================================================================
+// Die Engine macht Ringe und Tropfen nur fuer Figuren und Tiere im Wasser (spurQuelle, spielerSpur – die steigt im Boot aus). Fuer das
+// Boot, in dem man sitzt (Schlauchboot, Feuerwehrboot, aufgetauchtes U-Boot): vorn an beiden Bordwaenden kleine helle Spritzer, die
+// seitlich, nach hinten und hoch wegfliegen, und hinter dem Heck alle paar Zehntel eine helle Scheibe, die auseinanderlaeuft und
+// vergeht – je schneller, desto mehr, weiter und breiter. Groesse (g) und Masse je Boot; getaucht nichts.
+const BS = { tropfen: [], wellen: [], tMat: null, wMat: null, wGeo: null, gT: 0, wT: 0 };
+const BS_TROPFEN_MAX = 220, BS_WELLEN_MAX = 40;
+function bsBauen(){
+  if(BS.tMat) return;
+  BS.tMat = new THREE.MeshBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.85, depthWrite: false });
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 8, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  BS.wMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: 0 });
+  BS.wGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+}
+function bsTropfen(x, z, vx, vy, vz, s){
+  bsBauen();
+  let t = BS.tropfen.find(q => !q.m.visible);
+  if(!t){ if(BS.tropfen.length >= BS_TROPFEN_MAX) return; t = { m: new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), BS.tMat), v: new THREE.Vector3() };
+    t.m.userData.deko = true; scene.add(t.m); BS.tropfen.push(t); }
+  t.m.position.set(x, seaYAt(x, z) + 0.05, z); t.m.visible = true; t.t = 0; t.s = s; t.v.set(vx, vy, vz);
+}
+function bsWelle(x, z, rich, k, g){
+  bsBauen();
+  let w = BS.wellen.find(q => !q.m.visible);
+  if(!w){ if(BS.wellen.length >= BS_WELLEN_MAX) return; w = { m: new THREE.Mesh(BS.wGeo, BS.wMat.clone()) }; w.m.renderOrder = 2; w.m.userData.deko = true; scene.add(w.m); BS.wellen.push(w); }
+  w.m.position.set(x, seaYAt(x, z) + 0.06, z); w.m.rotation.y = rich; w.m.visible = true; w.t = 0; w.k = k; w.g = g;
+}
+// Lage des Boots, in dem man sitzt: Mitte, Fahrtrichtung (waagerecht), Fahrt laengs, halbe Laenge/Breite, Groesse der Spuren
+function bootLage(){
+  if(locale !== 'earth') return null;
+  if(eva && eva.boat){ const b = eva.boat, v = eva.boatVel, fx = -Math.sin(eva.yaw), fz = -Math.cos(eva.yaw);
+    return { x: b.position.x, z: b.position.z, fx, fz, vor: v ? v.x * fx + v.z * fz : 0, halbL: 2.1, halbB: 1.2, g: 0.45, vRef: DINGHY_VMAX }; }
+  if(eva || !isWaterCraft()) return null;
+  if(isSub() && state.pos.y < -3) return null;                       // getaucht: keine Gischt
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), l = Math.hypot(f.x, f.z) || 1, fx = f.x / l, fz = f.z / l, sub = isSub();
+  return { x: state.pos.x, z: state.pos.z, fx, fz, vor: state.vel.x * fx + state.vel.z * fz, halbL: sub ? 41 : 8, halbB: sub ? 6 : 2.2,
+           g: sub ? 2.2 : 1.1, vRef: (spec && spec.vMax) || 14 };
+}
+function updateBootSpuren(dt){
+  if(locale !== 'earth'){ for(const t of BS.tropfen) t.m.visible = false; for(const w of BS.wellen) w.m.visible = false; return; }
+  if(!dt) return;
+  const B = bootLage();
+  if(B){
+    const v = Math.abs(B.vor), k = klemme(v / (B.vRef * 0.6), 0, 1), vor = B.vor >= 0 ? 1 : -1, rx = -B.fz, rz = B.fx, m = 0.6 + B.g * 0.4;
+    BS.gT -= dt;
+    if(v > 0.6 && BS.gT <= 0){
+      BS.gT = 0.022 / (0.3 + k);                                     // bei voller Fahrt ~ 60 Spritzer pro Sekunde und Seite
+      for(const seite of [-1, 1]){
+        const lz = B.halbL * (0.55 + Math.random() * 0.3) * vor, q = seite * (B.halbB + 0.12);   // vorn, aussen an der Bordwand
+        const x = B.x + B.fx * lz + rx * q, z = B.z + B.fz * lz + rz * q;
+        const quer = (0.8 + Math.random() * 0.9) * (0.5 + k) * m, hoch = (0.8 + Math.random() * (0.4 + k)) * m, zur = (0.4 + k * 0.8) * m;
+        bsTropfen(x, z, rx * seite * quer - B.fx * zur * vor, hoch, rz * seite * quer - B.fz * zur * vor, (0.6 + Math.random()) * (0.6 + B.g * 0.5));
+      }
+    }
+    BS.wT -= dt;
+    if(v > 0.8 && BS.wT <= 0){
+      BS.wT = 0.16 / (0.4 + k);
+      const hx = B.x - B.fx * (B.halbL + 0.5) * vor, hz = B.z - B.fz * (B.halbL + 0.5) * vor;
+      bsWelle(hx, hz, Math.atan2(B.fx * vor, B.fz * vor), 0.3 + k * 0.6, B.g);
+    }
+  }
+  for(const t of BS.tropfen) if(t.m.visible){
+    t.t += dt; t.v.y -= 9.81 * dt; t.m.position.addScaledVector(t.v, dt);
+    t.m.scale.setScalar(t.s * Math.max(0.15, 1 - t.t * 1.4));
+    if(t.t > 0.7 || t.m.position.y < seaYAt(t.m.position.x, t.m.position.z) - 0.2) t.m.visible = false;
+  }
+  for(const w of BS.wellen) if(w.m.visible){
+    w.t += dt; const a = w.t / 1.6, g = w.g || 1;
+    w.m.scale.set((2.4 + a * 7 * (0.5 + w.k)) * g, 1, (1.6 + a * 3) * g);
+    w.m.position.y = seaYAt(w.m.position.x, w.m.position.z) + 0.06;
+    w.m.material.opacity = 0.6 * (0.4 + w.k) * (1 - a);
+    if(a >= 1) w.m.visible = false;
+  }
+}
+
+// ============================================================================================================================
+// 19. Schlauchboot: kein Loch im Wasser hinter dem Heck (Wunsch 03.11.2026)
+// ============================================================================================================================
+// Die Engine blendet das Meer im Umriss des Schlauchboots aus (measureOpenHull / hullCut), damit kein Wasser im Boot steht. Je
+// Laengsscheibe zaehlt dabei der linke und rechte Rand von allem, was dort liegt. Hinter dem Heckbrett ragen aber die beiden Schlaeuche
+// weiter nach hinten, dazwischen haengt der Motor im offenen Wasser – das wurde als Bootsinneres gezaehlt und das Meer dort weg-
+// geschnitten: ein Loch hinter dem Boot, durch das man in die Tiefe sah. Gemessen am Modell (C:/tmp/fz/dinghy_heck.js; Boot 4,2 m,
+// Heck auf +z): Boden und Heckbrett enden bei z ~ 1,1, dahinter in der Mitte nur der Motor (Kopf bis 1,9 m hoch, Bein bis 0,1 m
+// unter die Wasserlinie 0,42), die Schlaeuche reichen bis z ~ 2,05. Die Scheiben hinter DINGHY_HECK_Z gelten jetzt als zu.
+// 1,0 statt 1,25 (Screenshot 03.11.2026, 13:01: hinter dem Heckbrett blieb ein Streifen offen): der Shader laesst eine offene Scheibe noch
+// eine halbe Scheibe in die geschlossene hinein laufen. Scheiben sind 0,26 m lang – mit 1,0 sind ab z = 1,05 alle zu, offen bleibt es bis
+// ~1,18 (Heckbrett bei ~1,1, der Bootsboden reicht bis ~1,2). Vorher war es bis ~1,44 offen: gut 30 cm Loch hinter dem Heck.
+const DINGHY_HECK_Z = 1.0;
+function dinghyHeckZu(h){
+  if(!h || h.heckZu || !h.lr) return;
+  h.heckZu = true;
+  const L = (h.z1 - h.z0) / HULL_NS;
+  for(let k = 0; k < HULL_NS; k++){
+    if(h.z0 + (k + 0.5) * L <= DINGHY_HECK_Z) continue;
+    for(let j = 0; j < HULL_NH; j++){ const n = j * HULL_NS + k; h.lr[n * 2] = 0; h.lr[n * 2 + 1] = 0; }
+  }
+}
+const updateOpenHullHeck = updateOpenHull;
+updateOpenHull = function(){
+  if(typeof dinghyHull !== 'undefined') dinghyHeckZu(dinghyHull);
+  if(eva && eva.boat && eva.boat.userData.hull) dinghyHeckZu(eva.boat.userData.hull);
+  return updateOpenHullHeck.apply(this, arguments);
+};
+
+// ============================================================================================================================
+// 20. Beim Uebergang ins Weltall gerade ausrichten (Wunsch 03.11.2026: "dreht sich das Raumschiff, manchmal schraeg, manchmal verkehrt
+//     herum")
+// ============================================================================================================================
+// Mond, Mars und die Erde verlaesst man steil nach oben, und leaveGround / enterSpace behalten die Lage – im Weltall dreht die Kamera
+// mit dem Schiff, also stand das Bild schraeg oder auf dem Kopf (Nase senkrecht, dazu die Schraeglage beim Steigen). Jetzt richtet es
+// sich in RAUM_GERADE_T s weich aus: Kurs bleibt, Nase und Fluegel waagerecht, die Fahrt geht in die neue Nasenrichtung (wie Y in der
+// Luft, geradeStart der Engine; das gilt im Weltall nicht, darum hier eigen). Zeigt die Nase fast senkrecht, kommt der Kurs aus dem
+// Flieger-Oben (dorthin kippt er beim Aufrichten).
+const RAUM_GERADE_T = 1.2;
+const raumG = { an: false, t: 0, von: new THREE.Quaternion(), nach: new THREE.Quaternion() };
+function raumGeradeStart(){
+  if(eva) return;
+  raumG.von.copy(state.quat);
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat);
+  if(Math.hypot(f.x, f.z) < 0.15){ const u = new THREE.Vector3(0, 1, 0).applyQuaternion(state.quat); f.set(f.y > 0 ? -u.x : u.x, 0, f.y > 0 ? -u.z : u.z); }
+  raumG.nach.setFromEuler(new THREE.Euler(0, Math.atan2(-f.x, -f.z), 0, 'YXZ'));
+  raumG.an = true; raumG.t = 0;
+}
+function raumGeradeSchritt(dt){
+  if(!raumG.an) return;
+  if(eva || locale !== 'space'){ raumG.an = false; return; }
+  raumG.t = Math.min(1, raumG.t + dt / RAUM_GERADE_T);
+  const k = raumG.t * raumG.t * (3 - 2 * raumG.t);
+  state.quat.copy(raumG.von).slerp(raumG.nach, k);
+  const v = state.vel.length(); state.vel.set(0, 0, -v).applyQuaternion(state.quat);
+  planeGroup.quaternion.copy(state.quat);
+  if(raumG.t >= 1) raumG.an = false;
+}
+for(const n of ['leaveGround', 'enterSpace']){
+  const orig = window[n];
+  window[n] = function(){ const r = orig.apply(this, arguments); if(locale === 'space') raumGeradeStart(); return r; };
+}
+const stepPhysicsRaum = stepPhysics;
+stepPhysics = function(dt){ const r = stepPhysicsRaum.apply(this, arguments); raumGeradeSchritt(dt); return r; };
+
+// ============================================================================================================================
+// 21. Radar je Flugzeug (Wunsch 03.11.2026): Feuer nur bei den Loeschfahrzeugen, Transall = Abwurfziel, Airbus = Zielflughafen
+// ============================================================================================================================
+// Die Engine zeigt in jedem Flugzeug die naechste brennende Stelle (activeTarget). Jetzt:
+//   Canadair, Feuerwehrboot: das Feuer (Feuerwehrboot: alle erreichbaren, Abschnitt 16)
+//   Transall: die Insel, auf die die Kisten sollen – rot = leer (erst auf einer Bahn laden), gelb = beladen. Liegt eine Kiste dort und
+//             sind alle abgeworfen, kommt das naechste Ziel. Die Kisten zaehlt die Engine schon (updateCrates: cargoTarget.delivered).
+//   Airbus:   der Flughafen, zu dem die Passagiere wollen – rot = noch nicht voll, gelb = voll. Steht er dort, kommt der naechste. Ein-
+//             und ausgestiegen wird weiter auf JEDER Bahn (updatePax der Engine), das Ziel ist nur ein Vorschlag.
+//   andere Flugzeuge: kein Ziel.
+// Die Zielsuche ist die des frueheren Minispiels (spawnCargoTarget / spawnPaxTarget), aber ohne Ring, Zielmast, Pfeile und Daumen.
+const ZIEL_LEER = '#cc4444', ZIEL_VOLL = '#e8c020';
+function frachtZielSuchen(){
+  const cur = currentIslandCell();
+  const pred = (info, cx, cz) => info.radius < 230 && cellRnd(cx, cz, 99) >= 0.10 && !(cur && cx === cur.cx && cz === cur.cz);   // kleine Insel, keine Stadt
+  const hit = findIslandInCone(pred) || findNearestIsland(pred); if(!hit) return;
+  cargoTarget = { x: hit.info.wx, z: hit.info.wz, r: Math.min(90, hit.info.radius * 0.55), cx: hit.cx, cz: hit.cz, group: null, delivered: 0 };
+}
+function paxZielSuchen(){
+  const cur = currentIslandCell();
+  const hit = findDistantIsland((info, cx, cz) => !(cur && cx === cur.cx && cz === cur.cz), 5); if(!hit) return;
+  paxTarget = { info: hit.info, cx: hit.cx, cz: hit.cz, x: hit.info.wx, z: hit.info.wz };
+}
+updateTransallMission = function(){
+  if(!isTransall() || eva || locale !== 'earth') return;
+  if(cargoTarget && cargoTarget.delivered > 0 && crateQueue <= 0) cargoTarget = null;   // geliefert: naechstes Ziel
+  if(!cargoTarget) frachtZielSuchen();
+};
+updateAirbusMission = function(){
+  if(!isAirbus() || eva || locale !== 'earth') return;
+  if(paxTarget && airbusStanding() && Math.hypot(state.pos.x - paxTarget.x, state.pos.z - paxTarget.z) < paxTarget.info.radius) paxTarget = null;   // angekommen
+  if(!paxTarget) paxZielSuchen();
+};
+const activeTargetOrig = activeTarget;
+activeTarget = function(){
+  if(eva || locale !== 'earth') return activeTargetOrig.apply(this, arguments);
+  if(isCanadair() || isBoat()) return activeTargetOrig.apply(this, arguments);
+  if(isTransall()) return cargoTarget ? { x: cargoTarget.x, z: cargoTarget.z, col: crateLoad > 0 ? ZIEL_VOLL : ZIEL_LEER } : null;
+  if(isAirbus()) return paxTarget ? { x: paxTarget.x, z: paxTarget.z, col: paxLoad >= PAX_MAX ? ZIEL_VOLL : ZIEL_LEER } : null;
+  return null;
+};
+
+// ============================================================================================================================
+// 22. Schatten der Figur auf dem Boden, auf dem sie steht (Wunsch 03.11.2026: "auf dem Mond nur das hintere Drittel", Steg pruefen)
+// ============================================================================================================================
+// updateOvalShadow legt den Schatten zu Fuss auf surfaceY (Mond/Mars: das grobe Hoehenraster) bzw. an Land auf ISLAND_Y, ueber
+// Wasser auf die Welle – die Figur steht aber auf evaFootY (exaktes Gelaende, Steg-Planken, Watzone). Auf dem Mond steckte die
+// vordere Haelfte daher im Gelaende (depthTest), auf dem Steg lag der Schatten unter den Planken auf dem Wasser. Jetzt: zu Fuss
+// (nicht schwimmend) auf evaFootY und nach der Neigung des Gelaendes gekippt (aus evaFootY in +-0,6 m); an einer Kante (Steg, Stufe:
+// Hoehensprung > 0,3 m) waagerecht.
+const SCHATTEN_NEIG_D = 0.6;
+const _snU = new THREE.Vector3(0, 1, 0), _snN = new THREE.Vector3(), _snQ = new THREE.Quaternion(), _snE = new THREE.Euler();
+const updateOvalShadowOrig = updateOvalShadow;
+updateOvalShadow = function(){
+  // die Neigung unten setzt die Quaternion; die Engine setzt rotation.x (-90 Grad) nur einmal beim Anlegen und je Bild nur rotation.z –
+  // ohne Zuruecksetzen blieben Boot- und Fahrzeugschatten nach dem Einsteigen schief
+  ovalShadow.rotation.set(-Math.PI / 2, 0, ovalShadow.rotation.z);
+  const r = updateOvalShadowOrig.apply(this, arguments);
+  if(!eva || eva.boat || eva.rover || eva.jet || !ovalShadow.visible || (FS.schwimm && FS.schwimm.aktiv)) return r;
+  const p = eva.group.position, x = p.x, z = p.z, d = SCHATTEN_NEIG_D, y0 = evaFootY(x, z);
+  if(p.y - y0 > SHADOW_MAXALT){ ovalShadow.visible = false; return r; }
+  const hx = evaFootY(x + d, z) - evaFootY(x - d, z), hz = evaFootY(x, z + d) - evaFootY(x, z - d);
+  const kante = Math.abs(hx) > 0.3 || Math.abs(hz) > 0.3;
+  _snN.set(kante ? 0 : -hx / (2 * d), 1, kante ? 0 : -hz / (2 * d)).normalize();
+  ovalShadow.position.set(x, y0 + SHADOW_LIFT, z);
+  // Lage wie in der Engine (rotation.x = -90 Grad, rotation.z = Kurs), davor auf die Gelaendenormale gekippt
+  _snE.set(-Math.PI / 2, 0, ovalShadow.rotation.z, 'XYZ');
+  ovalShadow.quaternion.setFromUnitVectors(_snU, _snN).multiply(_snQ.setFromEuler(_snE));
+  return r;
+};
+
+// ============================================================================================================================
+// 23. Seeloewe und Robbe ziehen mit (Wunsch 03.11.2026: "man sollte immer Moewen, Seeloewen und Robben sehen koennen")
+// ============================================================================================================================
+// Die Engine setzt EIN Paar an den ersten Strand nahe dem Spieler (loewenPlatz, einmal gesucht und gemerkt) und laesst es dort fuer
+// immer – auf jeder anderen Insel sah man keine. Jetzt: ist man weiter als LOEWE_UMZUG m vom Platz weg, wird das Paar abgeraeumt und
+// sucht sich beim naechsten Bild den Strand nahe dem Spieler (wie beim ersten Mal, bis 400 m). Ein vom Spiel fest vorgegebener Platz
+// (festPlatz) bleibt.
+const LOEWE_UMZUG = 450;
+const updateLoewenOrig = updateLoewen;
+updateLoewen = function(dt, F){
+  const S = strandleben, pl = S.platz;
+  if(pl && !S.festPlatz && F && Math.hypot(F.x - pl.x, F.z - pl.z) > LOEWE_UMZUG){
+    for(const t of S.loewen) if(t.obj && t.obj.parent) t.obj.parent.remove(t.obj);
+    S.loewen.length = 0; S.platz = null;
+  }
+  return updateLoewenOrig.apply(this, arguments);
+};
+// Fehlersuche U-Boot (in der Browser-Konsole auf dem Steg: FS_NEU.ubootInfo())
+FS.ubootInfo = function(){
+  if(!eva) return { zuFuss: false, modell: MODEL_NAMES[currentModel] };
+  const p = eva.group.position, s = stegBei(p.x, p.z);
+  const sub = s && islandCells.get(s.R.cx + ',' + s.R.cz) && islandCells.get(s.R.cx + ',' + s.R.cz).userData.harborSub;
+  let subLage = null;
+  if(sub){ const w = sub.getWorldPosition(new THREE.Vector3()), vx = w.x - s.R.ox, vz = w.z - s.R.oz;
+    subLage = { d: Math.round(vx * s.R.rx + vz * s.R.rz), q: +(vx * s.R.tx + vz * s.R.tz).toFixed(1), y: +w.y.toFixed(1) }; }
+  return { modell: MODEL_NAMES[currentModel], istSub: isSub(), boot: !!eva.boat, schwimmt: !!(FS.schwimm && FS.schwimm.aktiv),
+    steg: s ? { d: +s.d.toFixed(1), q: +s.q.toFixed(2), aufSteg: aufSteg(s, 0), gilt: stegGilt(s), figurY: +p.y.toFixed(2), stegY: +stegY(s.d).toFixed(2) } : 'kein Steg in der Naehe',
+    feuerwehrbootNah: !!harborBoatNear(), ubootNah: !!harborSubNear(), ubootZone: [SUB_D - SUB_HALB - SUB_ZONE, SUB_D + SUB_HALB + SUB_ZONE],
+    kulissenUboot: subLage || 'fehlt' };
+};
+
+// ============================================================================================================================
 // Jedes Bild (nach der Kamera): Start, Platzhalter, Bahnsperre, Warp, Y
 // ============================================================================================================================
 const updateCameraOrig = updateCamera;
@@ -748,6 +1511,9 @@ updateCamera = function(){
   updateWarpStreifen(ws.dt); ws.dt = 0;
   updateY(dtCam || 0);
   updateMoewen(dtCam || 0);
+  updateBootSpuren(dtCam || 0);
+  hudKlassen();
+  ladebildSchritt();
   return r;
 };
 })();

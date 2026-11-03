@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Flugspiel</title>
+<title>Fahrzeugsimulator</title>
 <meta name="theme-color" content="#87b8e8">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Flugspiel">
+<meta name="apple-mobile-web-app-title" content="Fahrzeugsimulator">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -40,9 +40,29 @@
   #status { font-size: 30px; line-height: 1.25; letter-spacing: 2px; }
   #pad { position: absolute; bottom: 12px; left: 12px; color: #cfe;
     text-shadow: 1px 1px 2px rgba(0,0,0,0.7); font-size: 14px; pointer-events: none; user-select: none; }
-</style>
+  /* Anzeigen wie in Trip to Japan / Das Geheimland (flugspiel_neu.js, Abschnitt 13): oben links nichts mehr, das Gyroskop links
+     oben, das Radar rechts oben. Zu Fuss kein Radar/Gyro, im Weltall kein Gyro, im Schlauchboot und beim Fallschirmsprung kein Gyro. */
+  #hud { display: none !important; }
+  #gyro { left: 12px !important; right: auto !important; top: 12px !important; }
+  body.zufuss #radar, body.zufuss #gyro, body.zufuss #pad, body.imall #gyro { visibility: hidden; }
+  body.ohneRadar #radar { visibility: hidden !important; }
+  body.ohneGyro #gyro { visibility: hidden !important; }</style>
 </head>
 <body>
+<!-- Ladebild: steht sofort, bevor die ~80 MB Modelle geladen sind (sonst sah man das blaue Engine-HUD). flugspiel_neu.js blendet es
+     aus, sobald die Figur steht; laedt eine neue Version, bleibt es stehen, bis die Seite neu laedt (Service Worker ganz unten). -->
+<div id="ladebild" style="position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#c4e2fa,#87b8e8 62%,#5d97d2);color:#fff;font-family:system-ui,sans-serif;text-align:center;user-select:none;transition:opacity .8s"><div style="font-size:clamp(34px,7vw,64px);font-weight:800;letter-spacing:1px;text-shadow:0 2px 12px rgba(20,60,120,.55)">Fahrzeugsimulator</div><div id="ladetext" style="font-size:clamp(16px,2.6vw,22px);margin-top:14px;opacity:.92;text-shadow:0 1px 4px rgba(20,60,120,.6)">wird geladen …</div></div>
+<script>
+window.LADEBILD = { weg: false, updateLaedt: false,
+  text: function(t){ var e = document.getElementById('ladetext'); if(e && e.textContent !== t) e.textContent = t; },
+  ausblenden: function(){
+    if(this.weg || this.updateLaedt) return;
+    this.weg = true;
+    var e = document.getElementById('ladebild'); if(!e) return;
+    e.style.opacity = '0'; e.style.pointerEvents = 'none';
+    setTimeout(function(){ e.remove(); }, 900);
+  } };
+</script>
 <div id="hud">
   <div>Modell: <span id="mdl">XWing</span></div>
   <div id="altrow"><span id="altlbl">Höhe</span>: <span id="alt">0</span> m</div>
@@ -1432,11 +1452,16 @@ function buildIsland(cx, cz) {
     const nSlotsPerRow = Math.max(1, Math.floor(pk.len / PARK_SLOT));
     const parked = [];
     for(const s of parkSlots(cx, cz)){
-      const mk = new THREE.Mesh(UNIT_PLANE, lineMat);
-      mk.scale.set(pw/PARK_ROWS - 6, 1.2, 1);   // geteilte Einheitsflaeche (siehe UNIT_PLANE)
-      mk.rotation.x = -Math.PI/2;
-      mk.position.set(s.x, ISLAND_Y + 0.04, s.z + (s.yaw === 0 ? PARK_SLOT/2 - 1 : -(PARK_SLOT/2 - 1)));
-      g.add(mk);
+      // Querstriche an beiden Kanten des Platzes, mitten in der Luft zum Nachbarn (gemeinsame Kanten liegen deckungsgleich)
+      const kanten = s.w !== undefined ? [-1, 1].map(k => s.z + k * pk.side * (s.w / 2 + PARK_LUFT / 2))
+                                       : [s.z + (s.yaw === 0 ? PARK_SLOT/2 - 1 : -(PARK_SLOT/2 - 1))];
+      for(const kz of kanten){
+        const mk = new THREE.Mesh(UNIT_PLANE, lineMat);
+        mk.scale.set(pw - 4, 1.2, 1);   // geteilte Einheitsflaeche (siehe UNIT_PLANE)
+        mk.rotation.x = -Math.PI/2;
+        mk.position.set(s.x, ISLAND_Y + 0.04, kz);
+        g.add(mk);
+      }
       // Und das Flugzeug darauf. Fehlt sein GLB noch, bleibt der Platz vorerst leer  preloadGLB
       // ruft nach dem Laden refreshIslands, dann steht es da (das musste dort ergaenzt werden:
       // vorher zog es nur das eigene Flugmodell nach, und die zuerst gebauten Inseln waeren
@@ -1803,11 +1828,11 @@ function rocketStateFor(cx, cz){
 // gewuerfelte Bauwerke zu bekommen gelingt nur auf 76 % der Inseln (durchgerechnet ueber 7.218
 // Inseln in C:/tmp/park_platz.js). Die Landebahn loest das schon laenger, indem islandBuildings
 // ihren Streifen ausspart — der Parkplatz macht es jetzt genauso, und damit passt er auf 100 %.
-const PARK_LEN  = 200;    // Laenge entlang Z, wie die Bahn (die ist 238 bis 260 m lang)
-const PARK_WID  = 70;     // Breite in X: zwei Reihen a 34 m (Airbus 27,1 m Spannweite, gemessen)
+const PARK_LEN  = 150;    // Laenge entlang Z: eine Reihe mit allen sechs Flugzeugen (124,8 m, siehe PARK_REIHE) plus Rand
+const PARK_WID  = 30;     // Tiefe in X: so tief wie das laengste Flugzeug (A380 24,93 m) plus Rand (vorher 70: zwei Reihen)
 const PARK_GAP  = 8;      // Abstand zwischen Bahnkante (x = 12) und Parkplatzkante
-const PARK_SLOT = 34;     // Stellplatzraster: 27,1 m Spannweite + 6,9 m Luft
-const PARK_ROWS = 2;      // zwei Reihen, Nasen zueinander
+const PARK_SLOT = 34;     // nur noch fuer den laufenden Platzindex (row * floor(len / PARK_SLOT) + idx; mit einer Reihe = idx)
+const PARK_ROWS = 1;      // eine Reihe, alle Nasen zur Bahn (parkSlots)
 // Salt 904 fuer die Seitenwahl. Die Salt-Bereiche im Spiel sind BEREICHE, keine Einzelwerte:
 // die Stadt-Tuerme belegen real 70..202 und 300..432 (nachgerechnet), Rakete und X-Wing sitzen
 // auf 900..903. 904 liegt sicher dahinter.
@@ -8675,40 +8700,39 @@ const PARK_GLB_ROT = { Canadair: Math.PI, AlphaJet: Math.PI/2, Airbus: Math.PI,
 function makeParkedPlane(name){
   const tpl = glbTemplates[name];
   if(!tpl) return null;                      // noch nicht geladen  beim naechsten Bauen wieder da
-  const m = tpl.clone(true);
+  // Skelett-Modelle (nur der X-Wing T-65, die anderen Flugzeuge sind starr bzw. bewegen nur Teile ohne Skelett): clone(true)
+  // teilt das Skelett mit der Vorlage, die nicht in der Szene haengt – der geparkte X-Wing wurde dann am Weltursprung gezeichnet
+  // (auf der Bahn der Startinsel) statt auf seinem Platz, und seine Grenze lag mit dort. Wie buildModel: cloneSkinned, eigene
+  // Landehaltung (Fahrwerk aus), ohne Culling (die Bounding-Box gilt fuer die hochkant liegende Ruhepose).
+  let skin = false; tpl.traverse(o => { if(o.isSkinnedMesh) skin = true; });
+  const m = skin ? cloneSkinned(tpl) : tpl.clone(true);
+  if(skin){ m._clips = tpl._clips; m._grenzen = tpl._grenzen; xwHaltung(m, 'unten'); xwOhneCulling(m); }
   m.rotation.y = PARK_GLB_ROT[name] || 0;
   const g = new THREE.Group(); g.add(m);
   return g;
 }
-// Stellplaetze eines Parkplatzes: zwei Reihen, Nasen zur Mitte, im PARK_SLOT-Raster entlang Z.
-// Ausgemessen im Browser (C:/tmp/mess_modelle.js): das groesste Flugzeug ist der Airbus mit 27,1 m
-// Spannweite und 24,93 m Laenge  bei 34 m Raster bleiben also 6,9 m Luft zum Nachbarn, und die
-// beiden Reihen liegen 35 m auseinander (Nasen 10 m voneinander entfernt).
+// Stellplaetze eines Parkplatzes (Wunsch 03.11.2026): EINE Reihe, alle Nasen zur Bahn, jeder Platz so breit wie die Spannweite
+// seines Flugzeugs plus PARK_LUFT. Vom Rollweg aus gesehen (Blick aufs Vorfeld) von links nach rechts: A380, Eurofighter | X-Wing,
+// P-51 | Canadair, C-400 – die Mitte (z = 0, gegenueber dem Rollweg) liegt zwischen X-Wing und P-51. Spannweiten wie im Spiel
+// normiert, gemessen mit allen Knoten-Matrizen (C:/tmp/fz/masse.js; Airbus 27,10 x 24,93 m wie frueher im Browser gemessen).
+// Zusammen 94,8 m + 5 x 6 m Luft = 124,8 m (z = -61,6 .. +63,1) – passt auf PARK_LEN = 150. Die Tiefe PARK_WID = 30 m reicht fuer das
+// laengste Flugzeug (A380, 24,93 m). Vorher zwei Reihen a 34 m mit Nasen zueinander (der Platz war auf den Airbus ausgelegt).
+const PARK_REIHE = [['Airbus', 27.1], ['AlphaJet', 8.5], ['XWing', 11], ['Mustang', 11], ['Canadair', 18.5], ['Transall', 18.6]];
+const PARK_LUFT = 6;      // m zwischen zwei Spannweiten
 function parkSlots(cx, cz){
   const pk = parkLocal(cx, cz);
   if(!pk) return [];
-  const out = [];
-  const rowW = pk.wid / PARK_ROWS;                 // 35 m je Reihe
-  const n = Math.floor(pk.len / PARK_SLOT);        // Plaetze je Reihe
-  const z0 = -(n-1) * PARK_SLOT / 2;               // mittig verteilen
-  for(let r = 0; r < PARK_ROWS; r++){
-    const rx = pk.xa + rowW*(r + 0.5);             // Reihenmitte in X
-    // Reihe 0 (naeher an der Bahn) schaut nach -Z, Reihe 1 nach +Z: die Nasen zeigen zueinander,
-    // so sieht es aus wie ein echtes Vorfeld und nicht wie eine Warteschlange.
-    const yaw = (r === 0) ? 0 : Math.PI;
-    for(let i = 0; i < n; i++) out.push({ x:rx, z:z0 + i*PARK_SLOT, yaw, row:r, idx:i });
-  }
-  return out;
+  // u = Lage entlang der Bahn, + = rechts vom Betrachter auf dem Rollweg. Er schaut nach +side in x; rechts davon ist z = side * u
+  const u = []; let a = 0;
+  for(const [, w] of PARK_REIHE){ u.push(a + w / 2); a += w + PARK_LUFT; }
+  const mitte = (u[2] + PARK_REIHE[2][1] / 2 + u[3] - PARK_REIHE[3][1] / 2) / 2;   // Mitte der Luecke zwischen X-Wing und P-51
+  const yaw = pk.side * Math.PI / 2;                                                  // Nase nach -side in x: zur Bahn (vorn ist -Z)
+  return PARK_REIHE.map(([name, w], i) => ({ x: pk.cx, z: pk.side * (u[i] - mitte), yaw, row: 0, idx: i, name, w }));
 }
-// Welches Modell steht auf welchem Platz? Deterministisch aus der Zelle: dieselbe Insel zeigt
-// beim Wiederbetreten dieselbe Aufstellung. Alle PARK_MODELS kommen mindestens einmal vor 
-// darum geht es ja: man soll sich eines aussuchen koennen.
+// Welches Modell steht auf welchem Platz? Feste Reihenfolge (PARK_REIHE), auf jeder Insel gleich – man findet jedes sofort.
 function parkPlaneAt(cx, cz, slotIdx, slotCount){
-  const k = PARK_MODELS.length;
-  // Die ersten k Plaetze bekommen je ein anderes Modell (durchgemischt per Startversatz), danach
-  // wiederholt sich die Reihe. So ist jedes Modell garantiert da, auch wenn nur 5 Plaetze frei sind.
-  const off = Math.floor(cellRnd(cx, cz, 905) * k);
-  return PARK_MODELS[(slotIdx + off) % k];
+  const r = PARK_REIHE[slotIdx];
+  return r ? r[0] : null;
 }
 // Der geparkte X-Wing auf den Inseln. Eigenes Template, obwohl der X-Wing als FLUGmodell schon
 // geladen wird (buildModel): jenes steckt in modelHolder und wird bewegt, hier braucht es Kopien,
@@ -16020,13 +16044,46 @@ requestAnimationFrame(loop);
 <script src="shiba_glb.js"></script>
 <script src="passagiere.js"></script>
 <script>
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function (e) {
-      console.warn('Service Worker Registrierung fehlgeschlagen:', e);
+// Offline und Updates (wie in Das Geheimland / Trip to Japan): sw.js registrieren und jede Minute auf eine neue Version pruefen.
+// Laedt beim Start eine neue Version, steht im Ladebild "Neue Version wird geladen …" und es wartet, bis sie da ist (dann laedt
+// die Seite neu, kein Strg+F5 noetig; haengt es, geht es nach 30 s mit der alten weiter). Kommt sie mitten im Spiel, nur ein
+// kleiner Hinweis unten rechts – ein laufendes Spiel wird nicht abgebrochen, sie gilt beim naechsten Start.
+(function(){
+  var L = window.LADEBILD, neueVersion = false, ladeT = 0;
+  function laeuft(){ return !L || L.weg; }
+  function zeigeUpdateHinweis(){
+    if(document.getElementById('updatehinweis')) return;
+    var el = document.createElement('div'); el.id = 'updatehinweis';
+    el.style.cssText = 'position:absolute;right:16px;bottom:40px;padding:6px 12px;border-radius:8px;'
+      + 'background:rgba(0,0,0,.55);color:#cfe;font:13px system-ui,sans-serif;z-index:40;pointer-events:none;';
+    el.textContent = 'Neue Version bereit – wird beim nächsten Start geladen';
+    document.body.appendChild(el);
+  }
+  function updateFertig(){ if(L){ L.updateLaedt = false; if(!L.weg) L.text('wird geladen …'); } }
+  function updateBeobachten(w){
+    if(!w || !navigator.serviceWorker.controller) return;          // erste Installation: kein Update
+    if(laeuft()) return;                                           // mitten im Spiel: erst beim Wechsel der Hinweis
+    L.updateLaedt = true; L.text('Neue Version wird geladen …');
+    clearTimeout(ladeT); ladeT = setTimeout(updateFertig, 30000);
+    w.addEventListener('statechange', function(){ if(w.state === 'redundant') updateFertig(); });   // fehlgeschlagen: alte weiter
+  }
+  if(!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  window.addEventListener('load', function(){
+    var warSchonGesteuert = !!navigator.serviceWorker.controller;  // erste Installation (clients.claim) ist kein Update
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(reg){
+      updateBeobachten(reg.installing || reg.waiting);
+      reg.addEventListener('updatefound', function(){ updateBeobachten(reg.installing); });
+      setInterval(function(){ reg.update().catch(function(){}); }, 60000);
+      document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'visible') reg.update().catch(function(){}); });
+    }).catch(function(e){ console.warn('Service Worker Registrierung fehlgeschlagen:', e); });
+    navigator.serviceWorker.addEventListener('controllerchange', function(){
+      if(!warSchonGesteuert){ warSchonGesteuert = true; return; }
+      if(neueVersion) return;
+      neueVersion = true;
+      if(laeuft()) zeigeUpdateHinweis(); else location.reload();
     });
   });
-}
+})();
 </script>
 </body>
 </html>

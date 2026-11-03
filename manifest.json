@@ -1,6 +1,6 @@
 {
-  "name": "Flugspiel",
-  "short_name": "Flugspiel",
+  "name": "Fahrzeugsimulator",
+  "short_name": "Fahrzeugsimulator",
   "description": "3D-Flugsimulator im Browser — mit Controller steuern und fliegen.",
   "lang": "de",
   "start_url": "./Flugspiel.html",

@@ -81,9 +81,39 @@ function tempoAus(a){
   if(a <= 0.75) return 2.2 + (a - 0.4) / 0.35 * 1.4;
   return 4.2 + (a - 0.75) / 0.25 * (EVA_SPEED - 4.2);
 }
-const ROLL_HUB = 0.3;                                       // m: die Rolle ist ein kleiner Sprung (wie im Geheimland, ERD_ROLLE)
-const ROLL_V = Math.sqrt(2 * 9.81 * ROLL_HUB);
+// Sprung und Sprungrolle wie im Geheimland (Wunsch 03.11.2026): Absprung und Landung laufen im normalen Tempo des Clips, nur die
+// Luftphase (LUFT: Clipzeit Absprung .. Aufsetzen) wird auf die echte Flugzeit gestreckt; ist er dann noch nicht unten (Steg,
+// Huegel), haelt er die Luftpose bis zur Landung, danach laeuft der Rest normal (Rolle: das Abrollen am Boden).
+//   jump: derselbe Mixamo-Clip wie Joshis (1,883 s, Hueftbahn Punkt fuer Punkt gleich, C:/tmp/fz/huefte2.js) -> die JFG-Zeiten 0,5 / 1,05
+//   roll: eigener Clip (1,167 s). Hueftbahn: bis 0,47 s geduckter Lauf, ab 0,5 s abtauchen, 0,7 s am Boden, dann hoch -> Absprung am
+//         Ende des Laufs (0,33 s), Aufsetzen mit den Haenden (0,6 s)
+// Absprung erst zur Clipzeit LUFT[0] (vorher sprang er schon beim Druecken, waehrend der Clip noch in die Knie ging). Sprung: die
+// Engine springt (EVA_JUMP_V, Schwerkraft des Orts – auf dem Mond 6 x so hoch). Rolle: ROLLE.h hoch in ROLLE.T s auf der Erde, mit
+// weicher Schwerkraft ROLLE.g; auf Mond und Mars im selben Verhaeltnis schwaecher (gleicher Absprung) -> Mond 4,5 m / 6,1 s, Mars 2,0 m / 2,6 s.
+const LUFT = { jump: [0.5, 1.05], roll: [0.33, 0.6] };
+const ROLLE = { h: 0.75, T: 1.0 }; ROLLE.g = 8 * ROLLE.h / (ROLLE.T * ROLLE.T); ROLLE.v = ROLLE.g * ROLLE.T / 2;   // 6 m/s², Absprung 3 m/s
+const gOrt = () => (typeof GRAV_AT !== 'undefined' && GRAV_AT[locale]) || 9.81;
 const HS_DREHUNGEN = 3;                                     // Headspin: so oft dreht er sich zwischen Start und Ende
+// Headspin auf Mond und Mars (Wunsch 03.11.2026): die mittlere Drehung dauert HS_SCHWEBE_T s (6 Umdrehungen statt 3), er hebt dabei ab –
+// sanft hinauf bis zur Mitte, sanft wieder hinunter bis zum Ende (Kosinus-Bogen: Tempo 0 am Anfang, oben und unten). Auf dem Mond hoeher.
+const HS_SCHWEBE = { moon: 2.5, mars: 1.2 }, HS_SCHWEBE_T = 5;
+// Abheben und Aufsetzen mitten in einer laufenden Drehung (Wunsch 03.11.2026: die Clip-Wechsel lagen genau auf Abheben und Landen und
+// sahen seltsam aus). Gemessen an der Drehung der Huefte (C:/tmp/fz/headspin.js): im Start-Clip dreht er ab 2,4 s (8..14,6 rad/s, die
+// Mitte hat 15,1), im End-Clip bis 1,2 s, bei 1,3 s bricht die Drehung ab, danach steht er auf. Also abheben bei HS_ABHEBEN im Start-
+// Clip, aufsetzen bei HS_LANDEN im End-Clip – beide Wechsel passieren in der Luft, oben (Kosinus-Bogen) liegt die Mitte der Drehung.
+const HS_ABHEBEN = 2.4, HS_LANDEN = 1.2;
+// Backflip: Luftphase im Clip (Hueftbahn, C:/tmp/fz/huefte3.js: in die Knie bis 1,0 s, Absprung ~1,17, Scheitel 1,58, Landung ~1,83 s)
+// und die zusaetzliche Hoehe auf der Erde (0,6 m -> 0,70 s Flug, passt zur Luftphase 0,66 s; Mars 1,6 m / 1,8 s, Mond 3,6 m / 4,2 s)
+const BF_LUFT = [1.17, 1.83], BF_H = 0.6;
+function hsSchweben(dt){
+  if(fig.hsFlug == null || !fig.obj) return;
+  fig.hsFlug += dt;
+  let h, k;
+  if(fig.hsAb){ fig.hsAb.t += dt; k = Math.min(1, fig.hsAb.t / HS_LANDEN); h = fig.hsAb.h0 * (1 + Math.cos(Math.PI * k)) / 2; }   // frueher beendet
+  else { k = Math.min(1, fig.hsFlug / fig.hsF); h = fig.hsH * (1 - Math.cos(2 * Math.PI * k)) / 2; }
+  if(k >= 1){ fig.hsFlug = null; fig.hsAb = null; h = 0; }
+  fig.obj.position.y = h;
+}
 const updEvaVorher = updateEva;
 updateEva = function(dt, inp){
   if(!eva || SP.aktiv) return updEvaVorher.apply(this, arguments);
@@ -91,7 +121,11 @@ updateEva = function(dt, inp){
   if(eva.boat || eva.rover || eva.jet){ fig.ausschlag = 0; fig.tempo = 0; fig.aktion = null; fig.kniet = false; return updEvaVorher.apply(this, arguments); }
   if(sw.aktiv){ schwimmUpdate(dt, inp); return; }
   const roh = -(inp.pitch || 0), a = Math.abs(roh), dreh = Math.abs(inp.yaw || 0);
-  if(fig.kniet && (a > 0.3 || dreh > 0.5)) aufstehen();
+  if(a > 0.05 || dreh > 0.05) fig.steht = 0;                  // linker Stick: Tanz abbrechen (wie die Gitarre im Geheimland)
+  // Aufstehen per Stick erst, nachdem er nach dem Hinknien einmal losgelassen war (Wunsch 03.11.2026: hielt man ihn beim Druecken von B
+  // noch, stand die Figur sofort wieder auf)
+  if(fig.kniet && !fig.knieFrei && a < 0.15 && dreh < 0.15) fig.knieFrei = true;
+  if(fig.kniet && fig.knieFrei && (a > 0.3 || dreh > 0.5)) aufstehen();
   if(fig.aktion === 'roll') return updEvaVorher.call(this, dt, { pitch: -fig.rollV / EVA_SPEED, yaw: (inp.yaw || 0) * 0.3 });
   if(fig.aktion === 'headspin' && fig.hs === 'mitte' && a > 0.3) headspinEnde();   // Stick: aufhoeren
   if((fig.aktion && fig.aktion !== 'jump') || fig.kniet){ fig.ausschlag = 0; fig.tempo = 0; return updEvaVorher.call(this, dt, {}); }
@@ -104,31 +138,31 @@ function frei(){ return eva && !eva.boat && !eva.rover && !eva.jet && !sw.aktiv 
 function springen(){
   if(!frei() || fig.aktion || fig.kniet || !eva.onGround) return;
   if(fig.tempo > 3.0 && fig.acts.roll){
-    fig.aktion = 'roll'; fig.aktT = 0; fig.rollV = klemme(fig.tempo, 3.2, EVA_SPEED);
-    eva.vy = ROLL_V; eva.onGround = false; evaJumpFrom = eva.group.position.clone(); evaJumpDist = 0;
+    fig.aktion = 'roll'; fig.aktT = 0; fig.rollV = klemme(fig.tempo, 3.2, EVA_SPEED); fig.luft = 'anlauf';
     neuStarten('roll', 0.12, 1);
   } else if(fig.acts.jump){
-    fig.aktion = 'jump'; fig.aktT = 0;
-    evaJumpOrig();
+    fig.aktion = 'jump'; fig.aktT = 0; fig.luft = 'anlauf';
     neuStarten('jump', 0.12, 1);
-    const A = fig.acts.jump, g = (typeof GRAV_AT !== 'undefined' && GRAV_AT[locale]) || 9.81, flug = 2 * Math.max(0.5, eva.vy) / g;
-    A.timeScale = klemme(A.getClip().duration / (flug + 0.9), 0.15, 1);    // nur strecken (Mond, Mars), nie beschleunigen
   }
 }
-function hinknien(){ if(!frei() || fig.aktion || !eva.onGround || !fig.acts.kneel) return; fig.kniet = true; figurAnim('kneel', 0.35, 1); }
+function hinknien(){ if(!frei() || fig.aktion || !eva.onGround || !fig.acts.kneel) return; fig.kniet = true; fig.knieFrei = false; figurAnim('kneel', 0.35, 1); }
 function aufstehen(){ fig.kniet = false; figurAnim('idle', 0.4, 1); }
 evaActionB = function(){ if(!frei() || fig.aktion) return; if(fig.kniet) aufstehen(); else hinknien(); };
 function backflip(){
   if(!frei() || fig.aktion || !eva.onGround || !fig.acts.backflip) return;
   if(fig.kniet) fig.kniet = false;
-  fig.aktion = 'backflip'; fig.aktT = 0; fig.wegAlt = 0; neuStarten('backflip', 0.2, 1);
+  fig.aktion = 'backflip'; fig.aktT = 0; fig.wegAlt = 0; fig.bf = null; neuStarten('backflip', 0.2, 1);
 }
 function headspin(){
   if(!frei() || fig.aktion || !eva.onGround || !fig.acts.headspin_start) return;
   if(fig.kniet) fig.kniet = false;
-  fig.aktion = 'headspin'; fig.hs = 'start'; fig.aktT = 0; fig.hsN = 0; neuStarten('headspin_start', 0.25, 1);
+  fig.aktion = 'headspin'; fig.hs = 'start'; fig.aktT = 0; fig.hsN = 0; fig.hsH = HS_SCHWEBE[locale] || 0; fig.hsFlug = null; fig.hsAb = null; neuStarten('headspin_start', 0.25, 1);
 }
-function headspinEnde(){ fig.hs = 'ende'; fig.aktT = 0; neuStarten('headspin_end', 0.15, 1); }
+function headspinEnde(){
+  // vorzeitig beendet (Stick) und noch hoch oben: in HS_LANDEN s weich hinunter, bis zum Aufsetzpunkt des End-Clips
+  if(fig.hsFlug != null && !fig.hsAb && fig.hsFlug < fig.hsF - HS_LANDEN - 0.05 && fig.obj) fig.hsAb = { h0: fig.obj.position.y, t: 0 };
+  fig.hs = 'ende'; fig.aktT = 0; neuStarten('headspin_end', 0.15, 1);
+}
 // Weg eines Clips (extras.weg: Hueftweg am Ende, im Modell +z = vorn, +x = links) gleichmaessig ueber den Clip verteilt
 function wegSchieben(clip, anteilJetzt){
   const w = fig.weg[clip]; if(!w || !eva) return;
@@ -140,19 +174,48 @@ function wegSchieben(clip, anteilJetzt){
 function aktionSchritt(dt){
   fig.aktT += dt;
   const n = fig.aktion;
-  if(n === 'jump'){
-    const A = fig.acts.jump, D = A.getClip().duration;
-    if(!eva.onGround && A.time > D * 0.55) A.timeScale = 0.001;              // in der Luft die Pose halten (Mond, Mars, vom Steg)
-    if(eva.onGround && A.timeScale < 0.01) A.timeScale = 1;                  // gelandet: der Rest normal
-    if(eva.onGround && fig.aktT > 0.35 && (A.time >= D - 0.25 || (fig.ausschlag > 0.1 && fig.aktT > 0.7))) fig.aktion = null;
+  if(n === 'jump' || n === 'roll'){
+    const A = fig.acts[n], D = A.getClip().duration, L = LUFT[n];
+    if(fig.luft === 'anlauf' && A.time >= L[0]){                             // Absprung zur Clipzeit (siehe LUFT)
+      if(!eva.onGround) fig.luft = 'ab';
+      else if(n === 'jump'){ evaJumpOrig(); A.timeScale = (L[1] - L[0]) / (2 * Math.max(0.5, eva.vy) / gOrt()); fig.luft = 'flug'; }
+      else {
+        fig.rollG = ROLLE.g * gOrt() / 9.81;                                 // Mond/Mars: im selben Verhaeltnis weicher
+        eva.vy = ROLLE.v; eva.onGround = false; evaJumpFrom = eva.group.position.clone(); evaJumpDist = 0;
+        A.timeScale = (L[1] - L[0]) / (2 * ROLLE.v / fig.rollG); fig.luft = 'flug';
+      }
+    }
+    if(fig.luft === 'flug'){
+      // Rolle: die Engine zieht mit der Schwerkraft des Orts – den Unterschied zurueckgeben, dann wirkt nur fig.rollG (weicher, laenger)
+      if(n === 'roll' && !eva.onGround) eva.vy += (gOrt() - fig.rollG) * dt;
+      if(eva.onGround){ A.timeScale = 1; fig.luft = 'ab'; }                  // gelandet: der Rest des Clips normal (Rolle: abrollen)
+      else if(A.time >= L[1] - 0.02) A.timeScale = 0.001;                    // noch nicht unten (Steg, Huegel): Luftpose halten
+    }
+    if(fig.luft !== 'anlauf' && fig.luft !== 'flug' && eva.onGround){
+      const fertig = n === 'roll' ? A.time >= D - 0.15 : (fig.aktT > 0.35 && (A.time >= D - 0.25 || (fig.ausschlag > 0.1 && A.time > L[1] + 0.15)));
+      if(fertig){ fig.aktion = null; fig.luft = null; }
+    }
     return;
   }
-  if(n === 'roll'){ const A = fig.acts.roll; if(A.time >= A.getClip().duration - 0.15 && eva.onGround) fig.aktion = null; return; }
   if(n === 'backflip'){ const A = fig.acts.backflip, D = A.getClip().duration; wegSchieben('backflip', Math.min(1, A.time / D));
-    if(A.time >= D - 0.3){ fig.aktion = null; fig.wegAlt = 0; } return; }
+    // hoeher (Wunsch 03.11.2026): ab dem Absprung im Clip ein Wurf nach oben, auf der Erde BF_H m, auf Mond und Mars mit demselben
+    // Absprung entsprechend hoeher und laenger; die Luftphase des Clips wird auf die Flugzeit gestreckt (wie beim Sprung)
+    if(!fig.bf && A.time >= BF_LUFT[0]){ const g = gOrt(), v = Math.sqrt(2 * 9.81 * BF_H); fig.bf = { t: 0, v, g, T: 2 * v / g };
+      A.timeScale = (BF_LUFT[1] - BF_LUFT[0]) / fig.bf.T; }
+    if(fig.bf && fig.bf.t !== null && fig.obj){ fig.bf.t += dt; const t = fig.bf.t;
+      if(t >= fig.bf.T){ fig.obj.position.y = 0; A.timeScale = 1; fig.bf.t = null; }
+      else fig.obj.position.y = Math.max(0, fig.bf.v * t - fig.bf.g * t * t / 2); }
+    if(A.time >= D - 0.3){ fig.aktion = null; fig.wegAlt = 0; fig.bf = null; } return; }
   if(n === 'headspin'){
-    if(fig.hs === 'start'){ const A = fig.acts.headspin_start; if(A.time >= A.getClip().duration - 0.15){ fig.hs = 'mitte'; fig.aktT = 0; figurAnim('headspin', 0.15, 1); } }
-    else if(fig.hs === 'mitte'){ const D = fig.acts.headspin.getClip().duration; if(fig.aktT >= D * HS_DREHUNGEN) headspinEnde(); }
+    hsSchweben(dt);
+    if(fig.hs === 'start'){ const A = fig.acts.headspin_start, D = A.getClip().duration;
+      // Mond/Mars: abheben, sobald er im Start-Clip dreht; Flugdauer = Rest des Start-Clips + Mitte + Anfang des End-Clips
+      if(fig.hsH && fig.hsFlug == null && A.time >= HS_ABHEBEN){ fig.hsFlug = 0; fig.hsAb = null; fig.hsF = Math.max(0, D - 0.15 - HS_ABHEBEN) + HS_SCHWEBE_T + HS_LANDEN; }
+      if(A.time >= D - 0.15){ fig.hs = 'mitte'; fig.aktT = 0; figurAnim('headspin', 0.15, 1); } }
+    else if(fig.hs === 'mitte'){
+      const D = fig.acts.headspin.getClip().duration, T = fig.hsH ? HS_SCHWEBE_T : D * HS_DREHUNGEN;
+      if(fig.aktT >= T) headspinEnde();
+    }
     else { const A = fig.acts.headspin_end; if(A.time >= A.getClip().duration - 0.2){ fig.aktion = null; fig.hs = null; } }
   }
 }
@@ -170,7 +233,8 @@ function tastenLesen(){
 }
 // Zu Fuss stellen Leertaste/X den Schub des (unsichtbaren oder abgestellten) Flugzeugs nicht um; X startet keinen X-Wing
 const readInputOrig = readInput;
-readInput = function(){ const thr = state.throttle, zuFuss = !!(eva && !eva.boat); const r = readInputOrig.apply(this, arguments); if(zuFuss) state.throttle = thr; return r; };
+// Beim Schwimmen gehoert der rechte Stick (senkrecht) dem Tauchen: die Kamera kippt dabei nicht mit (lookY der Engine)
+readInput = function(){ const thr = state.throttle, zuFuss = !!(eva && !eva.boat); const r = readInputOrig.apply(this, arguments); if(zuFuss) state.throttle = thr; if(sw.aktiv) lookY = 0; return r; };
 const boostDruckOrig = boostDruck;
 boostDruck = function(){ if(eva || SP.aktiv) return; return boostDruckOrig.apply(this, arguments); };
 // Kein Jetpack mehr (Live-Wunsch 02.11.2026)
@@ -180,9 +244,14 @@ evaStartJet = function(){};
 function updateFigur(dt){
   if(!fig.mixer) return;
   fig.mixer.update(dt);
+  // Schwebe-Hoehe vom Headspin: endet der Headspin anders (Fahrzeug, Wasser, ...), weich zurueck auf den Boden
+  if(fig.obj && fig.obj.position.y !== 0 && !(fig.aktion === 'headspin' && fig.hsFlug != null) && !(fig.aktion === 'backflip' && fig.bf && fig.bf.t !== null)){
+    fig.hsFlug = null; fig.hsAb = null;
+    fig.obj.position.y *= Math.max(0, 1 - 4 * dt); if(Math.abs(fig.obj.position.y) < 0.005) fig.obj.position.y = 0; }
   if(SP.aktiv || !eva) return;
-  if(eva.boat){ figurAnim('idle', 0.3, 1); return; }
-  if(sw.aktiv){ figurAnim('swim', 0.3, 0.6 + fig.ausschlag * 0.6); return; }
+  if(eva.boat || sw.aktiv || fig.aktion || fig.kniet || !eva.onGround) fig.steht = 0;   // nur echtes Stehen zaehlt fuer den Tanz
+  if(eva.boat){ figurAnim(fig.acts.kneel ? 'kneel' : 'idle', 0.4, 1); return; }   // im Schlauchboot kniet er (Wunsch 03.11.2026)
+  if(sw.aktiv){ if(sw.eintauchen && sw.eintauchen.luft) figurAnim('fall', 0.2, 1); else figurAnim('swim', 0.3, 0.6 + fig.ausschlag * 0.6); return; }
   if(fig.aktion){ aktionSchritt(dt); if(fig.aktion) return; }
   if(fig.kniet) return;
   if(!eva.onGround){ if(eva.vy < -7) figurAnim('fall', 0.5, 1); else if(fig.cur !== 'fall') figurAnim('jump', 0.2, 0.8); return; }
@@ -190,7 +259,13 @@ function updateFigur(dt){
   if(v > 4.0) figurAnim('run', 0.2, klemme(v / 5.2, 0.85, 1.25));
   else if(v > 1.9) figurAnim('run_slow', 0.25, klemme(v / 3.0, 0.8, 1.25));
   else if(v > 0.05) figurAnim('walk', 0.25, klemme(v / 1.3, 0.6, 1.3));
-  else figurAnim('idle', 0.3, 1);
+  else {
+    // Idle-Bewegung (wie Joshis Gitarre im Geheimland, Wunsch 03.11.2026): nach TANZ_NACH s Stillstehen der Hip-Hop-Tanz, mit einer
+    // langsamen Kreisfahrt der Kamera (tanzKamera). Der Stick bricht ab (updateEva setzt fig.steht = 0), ebenso jede Aktion (A, B, X, Y).
+    fig.steht = (fig.steht || 0) + dt;
+    figurAnim(fig.steht > TANZ_NACH && fig.acts.dance_hiphop ? 'dance_hiphop' : 'idle', 0.4, 1);
+  }
+  if(v > 0.05) fig.steht = 0;
 }
 
 // ============================================================================================================================
@@ -199,15 +274,105 @@ function updateFigur(dt){
 // SCHWIMM_TIEF: so tief liegt der Ursprung unter der Oberflaeche (Ruecken und Kopf schauen heraus; mit 0,85 nur der Kopf)
 const SCHWIMM_V = 1.8, SCHWIMM_TIEF = 0.72, BOOT_GREIF = 3;
 const sw = FS.schwimm = { aktiv: false };
+const TAUCH_V = 1.4, SCHWIMM_GRUND = 0.6;                    // m/s auf und ab · so dicht taucht er an den Grund (wie Trip to Japan)
+function tauchEingabe(){
+  let d = 0;
+  if(keys['KeyE']) d -= 1;
+  if(keys['KeyQ']) d += 1;
+  const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  if(gp){ const ry = gp.axes[3] || 0; if(Math.abs(ry) > 0.2) d += (ry - Math.sign(ry) * 0.2) / 0.8; }   // vor (negativ) = abtauchen
+  return klemme(d, -1, 1);
+}
+// Ins Wasser laufen oder vom Steg springen = schwimmen (Wunsch 03.11.2026). Das Schlauchboot kommt nur noch bei der Fallschirmlandung im
+// Wasser (gelandet setzt FS.schirmLandung). Die Engine ruft evaEnterDinghy an der Uferkante (fast auf Wasserhoehe) und wenn man von oben
+// auf die Wasserlinie faellt. Steht man hoeher (Steg 2 m), wird man nur ueber die Kante gesetzt und faellt sichtbar hinein; unten
+// ruft die Engine dann wieder evaEnterDinghy -> schwimmen. In der Watzone steht man noch (wie bisher).
+// Eintauchen (wie in Trip to Japan und dem Geheimland, Wunsch 03.11.2026): wer von oben kommt (Steg 2 m, Traegerdeck) oder schneller
+// als EINTAUCH.ab m/s ins Wasser faellt, faellt erst sichtbar bis zur Oberflaeche (luft), taucht dann mit dem Schwung kurz unter
+// (mit = Anteil der Fallgeschwindigkeit, hoechstens max), das Wasser bremst (bremse), der Auftrieb traegt ihn weich wieder hoch
+// (hoechstens hoch m/s); dabei gleitet er nach vorn weiter (vor) und neigt sich (abwaerts Kopf nach unten). Ring und Spritzer beim
+// Eintauchen und beim Auftauchen (wasserRing / wasserTropfen der Engine). Die Kamera bleibt dabei ueber Wasser (schwimmKamera).
+const EINTAUCH = { ab: 2.5, max: 7, mit: 1.0, auftrieb: 2.0, bremse: 1.0, hoch: 1.8, vor: 2.0, neigung: 0.9 };
+function platsch(x, z, fall){
+  const g = 1.2 + Math.min(2.5, fall * 0.25);
+  wasserRing(x, z, g, 1); setTimeout(() => wasserRing(x, z, g * 0.7, 0.75), 280);
+  wasserTropfen(x, z, g, 1, Math.round(10 + Math.min(20, fall * 2)));
+}
+function schwimmStart(x, z){
+  const g = eva.group, fall = -(eva.vy || 0), hoehe = g.position.y - seaYAt(x, z), vorTempo = fig.tempo || 0;   // vor dem Zuruecksetzen
+  sw.aktiv = true; fig.kniet = false; fig.aktion = null;
+  g.position.set(x, seaYAt(x, z) - SCHWIMM_TIEF, z);
+  if(fall > EINTAUCH.ab || hoehe > 0.15){
+    const luft = hoehe > 0;
+    g.position.y = seaYAt(x, z) + (luft ? hoehe : -0.1);
+    sw.eintauchen = { vy: -Math.min(Math.max(0, fall), EINTAUCH.max) * (luft ? 1 : EINTAUCH.mit), vor: Math.max(EINTAUCH.vor, vorTempo), luft, y: g.position.y };
+    if(!luft) platsch(x, z, fall);
+  } else sw.eintauchen = null;
+  eva.vy = 0; eva.onGround = true;
+  evaJumpFrom = null;
+}
+const enterDinghyVorher = evaEnterDinghy;
+evaEnterDinghy = function(x, z){
+  if(FS.schirmLandung || !eva || eva.boat || sw.aktiv || locale !== 'earth') return enterDinghyVorher.apply(this, arguments);
+  if(FS.watGrund && FS.watGrund(x, z) !== null) return;           // Watzone: er steht
+  schwimmStart(x, z);                                              // von oben: faellt erst bis zur Oberflaeche (sw.eintauchen.luft)
+};
+// Am Feuerwehrboot liess die Engine einen auf der Wasserlinie stehen (dort war das Schlauchboot gesperrt) – jetzt schwimmt man ueberall
+nearHarborBoat = function(){ return false; };
+// Kamera beim Schwimmen und Tauchen (wie in Trip to Japan): hinter der Figur, getaucht naeher und tiefer, sie folgt unter Wasser mit
+// (die Kamera der Engine blieb ueber der Oberflaeche). Eigene, weich nachgefuehrte Lage – die Engine-Kamera wird danach ueberschrieben.
+let schwimmCam = null;
+function schwimmKamera(dt){
+  // beim Eintauchen bleibt die Kamera ueber Wasser: sie rechnet mit der Schwimmhoehe statt der Tauchtiefe (wie Trip to Japan)
+  const fp = eva.group.position, yaw = eva.yaw + (evaOrbit || 0);
+  const pe = sw.eintauchen ? { x: fp.x, y: Math.max(fp.y, seaYAt(fp.x, fp.z) - SCHWIMM_TIEF), z: fp.z } : fp;
+  const tief = seaYAt(pe.x, pe.z) - pe.y;                          // 0,72 an der Oberflaeche (SCHWIMM_TIEF)
+  const k = klemme((tief - 0.5) / 2, 0, 1), dist = 6 - 2 * k, hoch = 2.2 - 1.8 * k;
+  const soll = new THREE.Vector3(pe.x + Math.sin(yaw) * dist, pe.y + hoch, pe.z + Math.cos(yaw) * dist);
+  const seite = typeof sideView !== 'undefined' ? sideView : 0;
+  if(seite){ const qx = Math.cos(eva.yaw), qz = -Math.sin(eva.yaw); soll.set(pe.x + qx * 6 * seite, pe.y + 0.6 + 0.6 * (1 - k), pe.z + qz * 6 * seite); }
+  if(!schwimmCam || schwimmCam.distanceTo(soll) > 30) schwimmCam = camera.position.clone();
+  schwimmCam.lerp(soll, Math.min(1, 6 * dt));
+  camera.position.copy(schwimmCam); camera.up.set(0, 1, 0);
+  camera.lookAt(pe.x, pe.y + 0.4, pe.z);
+}
 function schwimmUpdate(dt, inp){
   const g = eva.group;
   eva.yaw -= (inp.yaw || 0) * EVA_TURN * dt; g.rotation.y = eva.yaw;
   const a = -(inp.pitch || 0); fig.ausschlag = Math.abs(a); fig.tempo = 0;
-  const v = a * SCHWIMM_V, nx = g.position.x - Math.sin(eva.yaw) * v * dt, nz = g.position.z - Math.cos(eva.yaw) * v * dt;
+  const v = a * SCHWIMM_V, E = sw.eintauchen;
+  let nx = g.position.x - Math.sin(eva.yaw) * v * dt, nz = g.position.z - Math.cos(eva.yaw) * v * dt;
+  if(E){ E.vor = Math.max(0, E.vor - E.vor * 1.2 * dt); nx -= Math.sin(eva.yaw) * E.vor * dt; nz -= Math.cos(eva.yaw) * E.vor * dt; }   // gleitet nach vorn weiter
+  // harte Grenzen im Wasser: Boote am Steg, Stegpfaehle (flugspiel_neu.js) – nicht hindurchschwimmen
+  if(FS.schwimmSperre && FS.schwimmSperre(g.position, nx, nz)){ nx = g.position.x; nz = g.position.z; if(E) E.vor = 0; }
   const s = FS.stegBei(nx, nz), unterSteg = s && FS.aufSteg(s, 0) && s.d > 0;
-  if(!unterSteg && evaSolid(nx, nz)){ sw.aktiv = false; g.position.set(nx, evaFootY(nx, nz), nz); eva.vy = 0; eva.onGround = true; return; }
+  if(!unterSteg && evaSolid(nx, nz)){ sw.aktiv = false; sw.eintauchen = null; if(fig.obj) fig.obj.rotation.x = 0;
+    g.position.set(nx, evaFootY(nx, nz), nz); eva.vy = 0; eva.onGround = true; return; }
   if(isOpenWater(nx, nz) || unterSteg){ g.position.x = nx; g.position.z = nz; }
-  g.position.y = seaYAt(g.position.x, g.position.z, dt) - SCHWIMM_TIEF;
+  // Tauchen (wie in Trip to Japan, Wunsch 03.11.2026): rechter Stick vor = abtauchen, zurueck = auftauchen (Tastatur E / Q), bis
+  // SCHWIMM_GRUND m ueber dem Grund. Ohne Eingabe treibt er langsam hoch; an der Oberflaeche (bis 0,4 m darunter) liegt er fest auf der
+  // Schwimmhoehe, sonst hinge er bei Duenung staendig unter der Linie. Die Oberflaeche geht vor (im Flachen liegt der Grund hoeher).
+  const oben = seaYAt(g.position.x, g.position.z, dt) - SCHWIMM_TIEF, unten = seabedY(g.position.x, g.position.z) + SCHWIMM_GRUND;
+  const d = tauchEingabe();
+  let y = g.position.y + d * TAUCH_V * dt;
+  if(d === 0 && y < oben) y = (oben - y < 0.4) ? oben : Math.min(oben, y + 0.4 * dt);
+  g.position.y = Math.min(oben, Math.max(unten, y));
+  if(E){                                                           // eintauchen: erst fallen, dann abwaerts gebremst und weich hinauf
+    let ye = E.y === undefined ? g.position.y : E.y;
+    if(E.luft){ E.vy -= 9.81 * dt; ye += E.vy * dt;
+      if(ye <= oben + SCHWIMM_TIEF - 0.1){ E.luft = false; platsch(g.position.x, g.position.z, -E.vy); E.vy *= EINTAUCH.mit; } }
+    else { E.vy = Math.min(EINTAUCH.hoch, E.vy + (EINTAUCH.auftrieb - EINTAUCH.bremse * E.vy) * dt); ye += E.vy * dt; }
+    if(ye <= unten){ ye = unten; if(E.vy < 0) E.vy = 0; }
+    E.y = ye;
+    if(!E.luft && E.vy > 0 && ye >= oben){                         // wieder oben: kleiner Ring und ein paar Tropfen
+      g.position.y = oben; sw.eintauchen = null;
+      wasserRing(g.position.x, g.position.z, 0.8, 0.6); wasserTropfen(g.position.x, g.position.z, 0.8, 0.5, 6);
+    } else {
+      g.position.y = ye;
+      // Neigung: sinkt er, geht der Kopf nach vorn unten (vorn ist -Z: negativer Winkel um x), steigt er, nach oben
+      if(fig.obj && !E.luft) fig.obj.rotation.x = klemme(Math.atan2(E.vy, Math.max(1, E.vor + 0.5)), -EINTAUCH.neigung, EINTAUCH.neigung);
+    }
+  } else if(fig.obj && Math.abs(fig.obj.rotation.x) > 0.001) fig.obj.rotation.x *= Math.max(0, 1 - 5 * dt);   // Neigung weich zurueck
   eva.vy = 0; eva.onGround = true;
   state.pos.copy(eva.planeAt);
   evaKmh = Math.abs(v) * 3.6;
@@ -217,7 +382,8 @@ function schwimmUpdate(dt, inp){
 // Schlauchboot: aussteigen (Y, nur wenn es steht), wieder einsteigen, das Schlauchboot am Steg
 // ============================================================================================================================
 const geparkt = { b: null };                                // das Schlauchboot, aus dem man schwimmen gegangen ist
-const DGY = { d: 28, q: FS.STEG.B / 2 + 1.9 };               // Liegeplatz am Steg: rechts, hinter dem Feuerwehrboot
+const DGY = { d: 12, q: -(FS.STEG.B / 2 + 1.9) };            // Liegeplatz am Steg: LINKS, vor dem Feuerwehrboot (Wunsch 03.11.2026)
+const DGY_HALB = 2.1;                                       // halbe Laenge des Schlauchboots (4,2 m): Einstiegszone auf dem Steg
 FS.dinghyAus = null;                                        // Zelle, deren Steg-Schlauchboot gerade unterwegs ist
 function bootPlatz(R){ const p = FS.stegLokal(R, DGY.d, DGY.q); return { x: R.info.wx + p.x, z: R.info.wz + p.z }; }
 const buildIslandVorher = buildIsland;
@@ -230,7 +396,8 @@ buildIsland = function(cx, cz){
 function stegDinghyNah(){
   if(!frei() || fig.aktion) return null;
   const p = eva.group.position, s = FS.stegBei(p.x, p.z);
-  if(!s || !FS.aufSteg(s, 0) || !FS.stegGilt(s) || Math.abs(s.d - DGY.d) > 3.5) return null;
+  // Einstiegszone: der Steg in voller Breite, so lang wie das Schlauchboot daneben (+ 0,5 m je Ende)
+  if(!s || !FS.aufSteg(s, 0) || !FS.stegGilt(s) || Math.abs(s.d - DGY.d) > DGY_HALB + 0.5) return null;
   const key = s.R.cx + ',' + s.R.cz; if(FS.dinghyAus === key) return null;
   return s.R;
 }
@@ -254,13 +421,11 @@ function amStegAus(){
   if(!s || s.d < 2 || s.d > FS.STEG.dEnde || Math.abs(s.q) > FS.STEG.B / 2 + 3.5) return null;
   return s;
 }
-// Ins U-Boot nur mit Y (Live-Wunsch 02.11.2026: nicht beim Dagegenfahren) – die Engine fragt dinghyTouchesHarborSub jedes Bild
-const subBeruehrt = dinghyTouchesHarborSub;
+// Aus dem Schlauchboot geht es nicht ins U-Boot (eingestiegen wird am Steg) – die Engine fragt dinghyTouchesHarborSub jedes Bild
 dinghyTouchesHarborSub = function(){ return null; };
 function bootAussteigen(){
   if(!bootSteht()) return;
-  const sub = subBeruehrt(eva.boat.position.x, eva.boat.position.z);
-  if(sub){ dinghyBoardSub(sub); return; }
+  // Ins U-Boot steigt man ueber den Steg (Wunsch 03.11.2026) – nicht mehr aus dem Schlauchboot am Rumpf
   const b = eva.boat, s = amStegAus();
   if(s){                                                    // auf den Steg: das Boot ist wieder an seinem Platz
     scene.remove(b); eva.boat = null; eva.boatVel = null; eva.boatThr = 0; state.throttle = 0;
@@ -338,13 +503,16 @@ const watGrundFS = (x, z) => FS.watGrund ? FS.watGrund(x, z) : null;
 function absprung(){
   if(eva || state.onGround || SP.aktiv || locale !== 'earth' || !fig.obj) return false;
   SP.aktiv = true; SP.phase = 'fall'; SP.t = 0;
-  const f = planeGroup.clone(true); scene.add(f); SP.flieger = { g: f, v: state.vel.clone(), t: 0, faellt: !!(FS.absturz || state.falling) };   // fliegt geradeaus weiter (im Absturz: trudelt hinunter)
+  // cloneSkinned statt clone(true): beim X-Wing (Skelett) hinge die Kopie sonst an den Knochen des unsichtbaren Originals und bliebe
+  // an der Absprungstelle stehen, statt weiterzufliegen (fuer die starren Flugzeuge ist es dasselbe wie clone(true))
+  const f = cloneSkinned(planeGroup); xwOhneCulling(f); scene.add(f); SP.flieger = { g: f, v: state.vel.clone(), t: 0, faellt: !!(FS.absturz || state.falling) };   // fliegt geradeaus weiter (im Absturz: trudelt hinunter)
   FS.absturz = null;
   planeGroup.visible = false;
   const e = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ'), back = new THREE.Vector3(0, 0, 1).applyQuaternion(state.quat);
   SP.yaw = e.y;
   if(fig.obj.parent) fig.obj.parent.remove(fig.obj);
-  const g = new THREE.Group(); g.add(fig.obj); scene.add(g); SP.g = g;
+  // aussen Lage und Kurs, innen (SP.d) die Tricks um die Koerpermitte
+  const g = new THREE.Group(), d = new THREE.Group(); d.add(fig.obj); g.add(d); scene.add(g); SP.g = g; SP.d = d; SP.rolle = 0; SP.salto = 0;
   g.position.set(state.pos.x + back.x * 8, state.pos.y - 3, state.pos.z + back.z * 8);
   SP.v.copy(state.vel).multiplyScalar(0.6); SP.v.y = Math.min(0, SP.v.y);
   SP.cam.copy(camera.position);
@@ -352,9 +520,36 @@ function absprung(){
   neuStarten('fall', 0.2, 1);
   return true;
 }
+// ---- Tricks im freien Fall und im Flug (wie im Geheimland fallschirm.js / Trip to Japan finale.js, Wunsch 03.11.2026) ----------------
+// Rolle um die Laengsachse: RT / LT (Tastatur E / Q), ~1,4 s je Rolle. Salto um die Querachse: rechter Stick vor/zurueck (Tastatur
+// I / K), vor = Kopf runter. Losgelassen richtet er sich weich auf die naechste ganze Umdrehung auf. Gedreht wird um die Koerpermitte
+// (TRICK_MITTE m ueber dem Ursprung), keine Trickanzeige. Am Schirm keine Tricks (schirmAuf stellt gerade).
+const TRICK_MITTE = 0.8;
+const _tq1 = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _tX = new THREE.Vector3(1, 0, 0), _tZ = new THREE.Vector3(0, 0, 1), _tM = new THREE.Vector3();
+function trickStick(){
+  let x = (keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0), y = (keys['KeyK'] ? 1 : 0) - (keys['KeyI'] ? 1 : 0);
+  const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  if(gp){ const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
+    if(Math.abs(rt - lt) > 0.1) x = rt - lt; const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.25) y = ay; }
+  return { x, y };
+}
+function trickPose(){
+  if(!SP.d) return;
+  SP.d.quaternion.copy(_tq1.setFromAxisAngle(_tX, SP.salto)).multiply(_tq2.setFromAxisAngle(_tZ, SP.rolle));
+  _tM.set(0, TRICK_MITTE, 0); SP.d.position.copy(_tM).sub(_tM.clone().applyQuaternion(SP.d.quaternion));   // Mitte bleibt, wo sie ist
+}
+function trickSchritt(dt){
+  const rs = trickStick();
+  SP.rolle -= rs.x * 4.5 * dt;
+  SP.salto += rs.y * 3.5 * dt;
+  if(!rs.x && !rs.y){ const z = (w) => Math.round(w / (2 * Math.PI)) * 2 * Math.PI, f = Math.min(1, dt * 2.5);
+    SP.rolle += (z(SP.rolle) - SP.rolle) * f; SP.salto += (z(SP.salto) - SP.salto) * f; }
+  trickPose();
+}
 function schirmAuf(){
   if(!SP.aktiv || SP.phase === 'schirm') return;
   SP.phase = 'schirm';
+  SP.rolle = 0; SP.salto = 0; trickPose();                 // am Schirm haengt er gerade
   const ch = makeParachute();                                // Engine: [0] Astronaut, [1] der Schirm (chute2, TopNotch Assets)
   const pc = ch.children[1];
   if(pc){ ch.remove(pc); pc.position.add(SCHIRM_VERSATZ); SP.g.add(pc); SP.schirm = pc; }
@@ -374,7 +569,7 @@ function sprungSchritt(dt){
   if(SP.phase === 'fall'){
     SP.v.y = Math.max(-FALL_MAX, SP.v.y - 9.81 * dt);
     const k = Math.max(0, 1 - 0.6 * dt); SP.v.x *= k; SP.v.z *= k;
-    SP.g.rotation.set(0, SP.yaw, 0);
+    SP.g.rotation.set(0, SP.yaw, 0); trickSchritt(dt);
     if(SP.t > FALL_T){ SP.phase = 'flug'; figurAnim('fly', 0.6, 1); }
   } else if(SP.phase === 'flug'){
     SP.yaw -= st.x * 1.3 * dt;
@@ -382,6 +577,7 @@ function sprungSchritt(dt){
     SP.v.x += (fx * vor - SP.v.x) * a; SP.v.z += (fz * vor - SP.v.z) * a;
     SP.v.y += (-FLUG_SINK - SP.v.y) * Math.min(1, dt * 0.6);
     SP.g.rotation.set(0, SP.yaw, -st.x * 0.35, 'YXZ');      // in die Kurve gelegt
+    trickSchritt(dt);
   } else {
     SP.yaw -= st.x * 0.8 * dt;
     const vor = SCHIRM_VOR[0] + (SCHIRM_VOR[1] - SCHIRM_VOR[0]) * klemme(0.5 - st.y * 0.5, 0, 1), a = Math.min(1, dt * 1.5);
@@ -415,7 +611,7 @@ function gelandet(x, z){
   figurAnim('idle', 0.3, 1);
   refreshIslands();
   // im Wasser: ins Schlauchboot (Engine), in der Watzone steht er
-  if(locale === 'earth' && !evaSolid(x, z) && isOpenWater(x, z)) evaEnterDinghy(x, z);
+  if(locale === 'earth' && !evaSolid(x, z) && isOpenWater(x, z)){ FS.schirmLandung = true; try { evaEnterDinghy(x, z); } finally { FS.schirmLandung = false; } }
   jetSnapCam();
 }
 // Kamera beim Sprung: hinter der Figur, im freien Fall/Flug hoeher und naeher, am Schirm weiter weg (wie im Geheimland)
@@ -488,14 +684,34 @@ function kiZusammenstoss(){
 }
 function absturzStart(e){
   try { aiCrash(e, false); } catch(err){ console.warn('aiCrash', err); }
-  FS.absturz = { t: 0 }; state.throttle = 0; playCrash();
-  state.vel.multiplyScalar(0.5);
+  playCrash();
+  trudelnStart();
+}
+// Trudeln nach jedem Aufprall in der Luft (Wunsch 03.11.2026) – KI-Flieger, Gebaeude, Berg: keine Steuerung mehr, kein Schub, das
+// Fahrwerk bleibt, wie es war (updateEuroFahrwerk und der X-Wing-Clip laufen nicht). Der Flieger kippt zuegig auf TRUDEL_NICK nach
+// unten und dreht sich dabei um die Hochachse (TRUDEL_DREH), sein Schwerpunkt zieht eine enge Schraube (TRUDEL_R) – die Fahrt von
+// vorher ist nach ~1 s weg, er segelt also nicht weiter. Fallen: TRUDEL_G m/s^2 bis TRUDEL_VMAX. Der Aufprall am Hindernis hat das
+// erste Geraeusch schon gemacht (Engine bzw. absturzStart), der Aufschlag am Boden macht das zweite.
+const TRUDEL_NICK = -1.05, TRUDEL_DREH = 2.6, TRUDEL_R = 6, TRUDEL_G = 30, TRUDEL_VMAX = 85;
+function trudelnStart(){
+  const e = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ');
+  FS.absturz = { t: 0, nick: e.x, gier: e.y, roll: e.z, w: 0, mx: state.pos.x, mz: state.pos.z, vx: state.vel.x * 0.5, vz: state.vel.z * 0.5 };
+  state.throttle = 0; state.falling = false; state.stalling = false; boosting = false;
+  state.vel.set(0, Math.min(0, state.vel.y) - 4, 0);
 }
 function absturzSchritt(dt){
   const A = FS.absturz; A.t += dt;
-  state.quat.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(1.0 * dt, 1.4 * dt, 2.2 * dt, 'XYZ'))); state.quat.normalize();
-  state.vel.y -= 26 * dt; state.vel.x *= Math.max(0, 1 - 0.3 * dt); state.vel.z *= Math.max(0, 1 - 0.3 * dt);
-  state.pos.addScaledVector(state.vel, dt); state.throttle = 0;
+  const k = Math.min(1, dt * 2.5);
+  A.nick += (TRUDEL_NICK - A.nick) * k; A.roll += (0.5 - A.roll) * k;          // Nase runter, leicht auf der Seite
+  A.w = Math.min(TRUDEL_DREH, A.w + TRUDEL_DREH * 1.5 * dt);                   // Drehung kommt in ~0,7 s
+  A.gier += A.w * dt;
+  state.quat.setFromEuler(new THREE.Euler(A.nick, A.gier, A.roll, 'YXZ'));
+  const d = Math.exp(-2.2 * dt); A.vx *= d; A.vz *= d;                         // Restfahrt der Mitte
+  A.mx += A.vx * dt; A.mz += A.vz * dt;
+  const r = TRUDEL_R * Math.min(1, A.t / 0.8);                                 // die Schraube oeffnet sich weich
+  state.pos.x = A.mx + Math.cos(A.gier) * r; state.pos.z = A.mz - Math.sin(A.gier) * r;
+  state.vel.y = Math.max(-TRUDEL_VMAX, state.vel.y - TRUDEL_G * dt);
+  state.pos.y += state.vel.y * dt; state.throttle = 0;
   const gy = surfaceY(state.pos.x, state.pos.z);
   if(state.pos.y <= gy){
     state.pos.y = gy; FS.absturz = null;
@@ -523,16 +739,62 @@ stepPhysics = function(dt){
   if(SP.aktiv){ sprungSchritt(dt); return; }
   if(FS.absturz && !eva){ absturzSchritt(dt); return; }
   const r = stepPhysicsOrig.apply(this, arguments);
+  // Gebaeude/Berg: die Engine laesst den Flieger senkrecht fallen (state.falling) und liest dabei weiter die Steuerung – hier gleich
+  // ins Trudeln (ihr erstes Crash-Geraeusch ist schon gespielt, die Fahrt hat sie am Hindernis schon auf 0 gesetzt)
+  if(state.falling && !eva && !state.crashed) trudelnStart();
   kiZusammenstoss();
   return r;
 };
+// Fahrwerk: im Trudeln und als Wrack faehrt es nicht aus (die Engine fuhr es unter 50 m und bei wenig Schub aus, am Boden immer)
+const euroFahrwerkOrig = updateEuroFahrwerk;
+updateEuroFahrwerk = function(){ if(FS.absturz || state.falling || state.crashed) return; return euroFahrwerkOrig.apply(this, arguments); };
 
 // ============================================================================================================================
 // Jedes Bild (nach der Kamera der Engine und flugspiel_neu.js)
 // ============================================================================================================================
+// ---- Kamerablick bleibt stehen (wie im Geheimland und Trip to Japan, Wunsch 03.11.2026) ----------------------------------------
+// Mit dem rechten Stick gedreht oder gehoben, bleibt die Kamera so, solange die Figur steht. Erst wenn sie laeuft, springt oder rollt
+// (oder im Wasser, im Schlauchboot, im Rover), gleitet sie wie bisher hinter sie zurueck. Die Engine zieht ohne Eingabe jedes Bild um
+// k = EVA_LOOK_RETURN * dt zurueck – darum vorher um genau so viel vergroessert, dann rechnet sie mit dem alten Winkel.
+function kameraZurueck(){
+  while(evaOrbit > Math.PI) evaOrbit -= 2 * Math.PI; while(evaOrbit < -Math.PI) evaOrbit += 2 * Math.PI;   // kuerzester Weg zurueck
+  if(!eva || eva.boat || eva.rover || eva.jet || sw.aktiv || SP.aktiv) return true;
+  return fig.tempo > 0.05 || !eva.onGround || fig.aktion === 'jump' || fig.aktion === 'roll';
+}
+function kameraMitHalten(f, self, args){
+  const blick = Math.abs(lookX) > 0.01 || Math.abs(lookY) > 0.01, seite = typeof sideView !== 'undefined' ? sideView : 0;
+  if(eva && !blick && !seite && !kameraZurueck()){
+    const k = Math.min(1, EVA_LOOK_RETURN * (dtCam || 0));
+    if(k < 0.9){ const o = evaOrbit, p = evaPitch; evaOrbit = o / (1 - k); evaPitch = p / (1 - k);
+      try { return f.apply(self, args); } finally { evaOrbit = o; evaPitch = p; } }
+  }
+  return f.apply(self, args);
+}
+// ---- Kamera beim Tanz: langsame Kreisfahrt um die Figur (eine Runde in KAM_RUNDE s), etwas weiter weg und hoeher ------------------
+// Wie beim Gitarrespielen im Geheimland. Der rechte Stick dreht selbst weiter (die Engine nimmt lookX), danach laeuft die Fahrt weiter.
+// Weich ueberblendet (tanzW), am Ende gleitet die Kamera zurueck hinter die Figur, sobald sie laeuft (kameraZurueck).
+const TANZ_NACH = 12, KAM_RUNDE = 40, KAM_WEIT = 1.6;
+let tanzW = 0, tanzCam = null;
+function tanzKamera(dt){
+  const soll = eva && !eva.boat && !eva.rover && !sw.aktiv && fig.cur === 'dance_hiphop' ? 1 : 0;
+  tanzW += (soll - tanzW) * Math.min(1, 1.2 * dt);
+  if(!eva || tanzW < 0.01){ tanzCam = null; return; }
+  if(soll && Math.abs(lookX) <= 0.01) evaOrbit += (Math.PI * 2 / KAM_RUNDE) * dt * tanzW;
+  const p = eva.group.position, yaw = eva.yaw + evaOrbit, w = tanzW;
+  let dist = 7 * (1 + (KAM_WEIT - 1) * w);
+  for(let s = 1.5; s <= dist; s += 0.5){                           // steht hinter der Figur etwas (Haus, Palme): naeher heran
+    const x = p.x + Math.sin(yaw) * s, z = p.z + Math.cos(yaw) * s;
+    if(hitsBuilding(x, p.y + 2.5, z, false)){ dist = Math.max(4, s - 1); break; }
+  }
+  const ziel = new THREE.Vector3(p.x + Math.sin(yaw) * dist, p.y + 3.4 + 1.0 * w, p.z + Math.cos(yaw) * dist);
+  if(!tanzCam) tanzCam = camera.position.clone();
+  tanzCam.lerp(ziel, Math.min(1, 3 * dt));
+  camera.position.lerp(tanzCam, w);
+  camera.up.set(0, 1, 0); camera.lookAt(p.x, p.y + 1.0, p.z);
+}
 const camVorher = updateCamera;
 updateCamera = function(){
-  const r = camVorher.apply(this, arguments);
+  const r = kameraMitHalten(camVorher, this, arguments);
   const dt = dtCam || 0;
   figurWache();
   tastenLesen();
@@ -540,6 +802,8 @@ updateCamera = function(){
   updateBoote(dt);
   aktionXTakt();
   if(SP.aktiv && SP.g){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; sprungKamera(); }
+  else if(eva && sw.aktiv){ schwimmKamera(dt); tanzW = 0; tanzCam = null; }
+  else { schwimmCam = null; tanzKamera(dt); }
   return r;
 };
 })();
