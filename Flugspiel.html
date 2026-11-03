@@ -5960,7 +5960,8 @@ function updateCrates(dt){
   // Geladen wird auf der Landebahn UND auf dem Traegerdeck. Das Deck kam mit der Landeerlaubnis
   // dazu: wer dort aufsetzen darf, muss dort auch Fracht aufnehmen koennen, sonst steht man auf
   // dem Deck und kann nichts tun.
-  if(isTransall() && state.onGround && crateLoad < CRATE_MAX
+  // Nur im Stand (Live-Wunsch 03.11.2026: "die Transall darf erst beladen werden, wenn sie 100 % steht"), nicht mehr beim Rollen
+  if(isTransall() && state.onGround && state.vel.length() < 0.15 && crateLoad < CRATE_MAX
      && (isOnRunway(state.pos.x, state.pos.z) || isOnCarrier(state.pos.x, state.pos.z))){
     crateLoadT += dt;
     crateLoad = Math.min(CRATE_MAX, Math.floor(crateLoadT / (CRATE_LOAD_TIME/CRATE_MAX)));

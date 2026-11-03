@@ -95,9 +95,14 @@ parkPlaneNear = function(){
     const cx = pcx + dx, cz = pcz + dz, info = islandInfo(cx, cz); if(!info) continue;
     const pk = parkLocal(cx, cz); if(!pk) continue;
     const nRow = Math.max(1, Math.floor(pk.len / PARK_SLOT));
+    // Einstiegszone je Stellplatz (Live-Wunsch 03.11.2026: "die A380 kann ich von rechts nicht erreichen, die Grenze sperrt zu weit"):
+    // das Rechteck zwischen den weissen Streifen des Platzes, 1,5 m davon entfernt (die Abgrenzung bleibt klar) – statt 14 m um die Mitte
+    const lx = p.x - info.wx, lz = p.z - info.wz;
+    if(lx < pk.xa + 1.5 || lx > pk.xb - 1.5) continue;
     for(const s of parkSlots(cx, cz)){
       const wx = info.wx + s.x, wz = info.wz + s.z, d = Math.hypot(p.x - wx, p.z - wz);
-      if(d >= PARK_BOARD_R || d >= bd) continue;
+      const halb = (s.w !== undefined ? s.w / 2 + PARK_LUFT / 2 : PARK_SLOT / 2) - 1.5;
+      if(Math.abs(lz - s.z) > halb || d >= bd) continue;
       const nm = parkPlaneAt(cx, cz, s.row * nRow + s.idx, 0);
       if(!nm || eigenFehlt(nm) || !glbTemplates[nm]) continue;
       bd = d; best = { name: nm, x: wx, z: wz, dist: d, cx, cz };
