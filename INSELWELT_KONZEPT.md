@@ -348,7 +348,7 @@ Ursprüngliche Notiz:
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen – **eingebaut 03.11.2026** | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |
 | 5 | Gleisnetz zum Anschauen: Ring und Express, Bahnhöfe, Wechselbereiche, Brücken, Glastunnel mit Flora und Fauna, Grenzen – **eingebaut 03.11.2026** (`bahn.js`: Ring 34,5 km durch 5 1 2 6 3 4 7 8 12 16 15 11 14 13 10 9, Express 18,9 km 4 → 15 → 9; 16 Bahnhöfe mit 150-m-Bahnsteig; Brücke 62 m, Glastunnel −24 m, Øresund; auf den Inseln im Tunnel unter Bahn/Vorfeld/Fuji/fremden Inseln; Flora/Fauna am Glastunnel und Wechselbereiche noch offen) | L |
-| 6 | Shinkansen fahren: Ein-/Aussteigen, Steuerung, Weichen, Kamera, „Zug ist immer da“ | L |
+| 6 | Shinkansen fahren: Ein-/Aussteigen, Steuerung, Weichen, Kamera, „Zug ist immer da“ – **eingebaut 03.11.2026** (`zug.js`: Y am Bahnsteig, rechter Stick/W,S Schub, A/Leertaste Bremse, bis 300 km/h, Wechselbereich nach den Stadtbahnhöfen mit linkem Stick/←→, zurück aufs Hauptgleis von selbst; Passagiere im Zug noch offen) | L |
 | 7 | Weltall-Übergang auf die Kachel, KI-Verkehr und Schiffe an Brücken, Radar/Sonar, Hilfe | M |
 
 S = kleiner Block, M = Anpassung an Engine-Stellen, L = größerer Umbau.

@@ -1151,6 +1151,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Mount Fuji – Honshu, Japan (vereinfacht auf 2.752 Dreiecke), CC-BY-4.0 | **Rafael Kenji Horota** |
 | Street Light Lamp (Straßenlaternen), CC-BY-4.0 | **amurin** |
 | Lighthouse (Lampe mit Dreh-Animation, Laterne, Tür, Fenster; Turm nachgebaut), CC-BY-4.0 | **dylanheyes** |
+| N700-3000 Series Shinkansen (Triebwagen und Mittelwagen, aus SFG), CC-BY-4.0 | **Layo** (bciarfello) |
 | Bactrian Camel (Low Poly), CC-BY-NC-SA-4.0 (Kamele auf den Wüsteninseln, aus SFG) | **Nyilonelycompany** |
 | Panda, CC-BY-4.0 (asiatische Inseln, aus SFG) | **firoh** (Assets 4 Games) |
 | Godzilla, CC-BY-4.0 (Mini-Godzillas, verkleinert und aufgehellt, aus SFG) | **savounited** |
