@@ -211,7 +211,13 @@ scene.fog = new THREE.Fog(0x87b8e8, 900, 3000);
 // Ausgenommen: Materialien ohne Nebel (Himmel, Nachtmond, Sterne: skyNoFog) und alles weiter als KRUEMM_BIS (Mond 26 km, Kuppel
 // 40 km). Die Staerke ist ein Uniform (KRUEMMUNG): auf der Erde 1 / (2 R), sonst 0 (Weltall, Mond, Mars, Todesstern) – loop() stellt
 // sie jedes Bild. Das Uniform kommt ueber Material.onBuild in jedes Programm (vor dem ersten Kompilieren, deshalb hier oben).
-const KRUEMM_R = 40000, KRUEMM_K = 1 / (2 * KRUEMM_R), KRUEMM_BIS = 15000;
+// 03.11.2026 nach dem ersten Test: "man nimmt sie kaum wahr" -> R 12 km statt 40 km, dafuer erst ab KRUEMM_AB (300 m) gesenkt: rund um
+// die Kamera bleibt alles exakt flach (Bahn, Vorfeld, Traegerdeck, Steg, die Insel unter einem), abgesenkt wird (d - 300)^2 / (2 R):
+// 500 m -> 1,7 m, 1 km -> 20 m, 1,5 km -> 60 m, 2,5 km -> 200 m.
+// Wichtig fuer alles, was neu gebaut wird: Gesenkt werden die ECKPUNKTE, dazwischen ist die Flaeche gerade. Grosse flache Flaechen
+// (Bahn, Vorfeld, Gras, Sand, kuenftig Strassen und Gleise) brauchen deshalb Stuetzpunkte alle ~10 m, sonst liegt ihre Mitte zu tief
+// (Live-Befund: die Mitte jeder Landebahn war Wiese – die Bahn hatte nur 4 Ecken, das Gras nur Mitte und Rand).
+const KRUEMM_R = 12000, KRUEMM_K = 1 / (2 * KRUEMM_R), KRUEMM_AB = 300, KRUEMM_BIS = 15000;
 const KRUEMMUNG = { value: KRUEMM_K };
 (function kruemmungEinbauen(){
   THREE.ShaderChunk.kruemmung = [
@@ -221,7 +227,8 @@ const KRUEMMUNG = { value: KRUEMM_K };
     '  float kH = dot( mvPosition.xyz, kUp );',
     '  float kD2 = max( dot( mvPosition.xyz, mvPosition.xyz ) - kH * kH, 0.0 );',
     '  if( kD2 < ' + (KRUEMM_BIS * KRUEMM_BIS).toFixed(1) + ' ){',
-    '    mvPosition.xyz -= kUp * ( kD2 * kruemmK );',
+    '    float kE = max( sqrt( kD2 ) - ' + KRUEMM_AB.toFixed(1) + ', 0.0 );',
+    '    mvPosition.xyz -= kUp * ( kE * kE * kruemmK );',
     '    gl_Position = projectionMatrix * mvPosition;',
     '  }',
     '}',
@@ -1434,14 +1441,15 @@ function buildIsland(cx, cz) {
   const g = new THREE.Group();
 
   // Sandrand (etwas größer) + Grasfläche
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(radius * 1.12, 24), sandMat);
+  // Ringe statt eines Faechers aus Mitte und Rand: der gekruemmte Horizont senkt nur die Eckpunkte (siehe KRUEMM_R)
+  const sand = new THREE.Mesh(new THREE.RingGeometry(0, radius * 1.12, 48, Math.ceil(radius * 1.12 / 12)), sandMat);
   sand.rotation.x = -Math.PI/2; sand.position.y = ISLAND_Y - 0.05;
   g.add(sand);
   // Die CircleGeometry hat UVs von 0 bis 1 ueber den GANZEN Kreis — die Kachel waere damit einmal
   // ueber die ganze Insel gespannt und aus 30 cm Gras wuerden 30 m grosse Flecken. Deshalb werden
   // die UVs auf Meter umgerechnet: eine Wiederholung je GRASS_TILE_M. Eigene Geometrie pro Insel,
   // weil der Radius variiert (170 bis 330 m) und die Kachelzahl mit ihm.
-  const grassGeo = new THREE.CircleGeometry(radius, 48);
+  const grassGeo = new THREE.RingGeometry(0, radius, 64, Math.ceil(radius / 12));   // fein unterteilt (gekruemmter Horizont, KRUEMM_R)
   const guv = grassGeo.attributes.uv, gp = grassGeo.attributes.position;
   for(let i=0;i<guv.count;i++){
     // Aus der Vertexposition rechnen und nicht aus den vorhandenen UVs: so sitzt das Muster an
@@ -1454,7 +1462,7 @@ function buildIsland(cx, cz) {
 
   // ---- Landebahn (Flughafen) auf JEDER Insel ----
   const rwLen = Math.min(260, radius * 1.4);
-  const rw = new THREE.Mesh(new THREE.PlaneGeometry(24, rwLen), runwayMat);
+  const rw = new THREE.Mesh(new THREE.PlaneGeometry(24, rwLen, 2, Math.ceil(rwLen / 10)), runwayMat);   // alle 10 m ein Stuetzpunkt (KRUEMM_R)
   rw.rotation.x = -Math.PI/2; rw.position.y = ISLAND_Y + 0.02;
   g.add(rw);
   for (let z = -rwLen/2 + 15; z <= rwLen/2 - 15; z += 20) {
@@ -1470,7 +1478,7 @@ function buildIsland(cx, cz) {
   const pk = parkLocal(cx, cz);
   if(pk){
     const pw = pk.xb - pk.xa, pl = pk.zb - pk.za;
-    const ap = new THREE.Mesh(new THREE.PlaneGeometry(pw, pl), runwayMat);
+    const ap = new THREE.Mesh(new THREE.PlaneGeometry(pw, pl, Math.ceil(pw / 10), Math.ceil(pl / 10)), runwayMat);
     ap.rotation.x = -Math.PI/2;
     ap.position.set((pk.xa + pk.xb)/2, ISLAND_Y + 0.02, 0);
     g.add(ap);
@@ -12425,7 +12433,7 @@ const AMB_GULL_R  = 900;    // m: bis hierher sind Moewen zu hoeren. Etwas mehr 
                             // (170 bis 330 m) plus Schelf — man hoert sie also schon beim Anfahren.
 const AMB_MAX_Y   = 400;    // m Hoehe: darueber verstummt die Kulisse. Ein Flugzeug in Reisehoehe
                             // hoert nur seinen Motor.
-const AMB_GULL_VOL = 0.21;  // 23.10.2026 mit den neuen Aufnahmen: "einen Tick zu laut" (vorher 0,26)
+const AMB_GULL_VOL = 0.19;  // 03.11.2026: 10 % leiser ("vielleicht koennten wir die moewen um etwa 10% leiser machen"); 23.10.2026: 0,21 ("einen Tick zu laut", vorher 0,26)
 const AMB_MEER_VOL = 0.17;  // Meeresrauschen (neue Aufnahme, "einen Tick zu dezent" bei 0,13); AMB_OCEAN_VOL bleibt fuer die Spiele (Wind)  // Grundlautstaerke. Von 0,16 hoch ("das moewen ambiente kann ein wenig
                             // lauter werden") — Kulisse bleibt es trotzdem, der Motor liegt bei
                             // 0,09 bis 0,25 und das Ozeanrauschen bleibt, wo es war ("wind ist super").
