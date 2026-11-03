@@ -107,8 +107,9 @@ also leicht genug für viele Tiere gleichzeitig. Vorschlag zur Verteilung:
   Stampfen werden über die Knochen selbst bewegt (wie die Kopfdrehung der Tiere zum Spieler).
 - **Ton:** zwei Brüller vom Nutzer (03.11.2026), abwechselnd bzw. zufällig gewählt:
   `Musik/freesound_community-godzilla-roars-59572.mp3` (2,7 MB, beim Einbetten kürzen bzw. in einzelne Rufe schneiden) und
-  `Musik/skullhuskxen-kamata-grito-1-142981.mp3` (135 KB, kurzer Schrei). Dazu ein tiefes Stampfen (sucht der Nutzer noch; Notlösung:
-  aus dem Brüllen tief gefiltert).
+  `Musik/skullhuskxen-kamata-grito-1-142981.mp3` (135 KB, kurzer Schrei). Stampfen = `Musik/dragon-studio-colossal-footsteps-467495.mp3`
+  (8,8 s, vom Nutzer): nur die **zwei Stampfer** verwenden – Stampfer 1 bei 0,04–0,86 s, Stampfer 2 bei 0,88–3,4 s (mit langem
+  Nachrollen); danach nur Rauschen. Je Schritt einer der beiden, abwechselnd.
 
 Hinweise: Jedes Modell wird wie bisher als `*_glb.js` eingebettet (Base64, +33 %); das Gesamtbudget im Blick behalten (heute ~80 MB).
 Lizenzen der Modelle stehen in den Dateinamen bzw. bei Sketchfab und kommen wie bisher in die Danksagungen.
@@ -283,4 +284,4 @@ Wassermenge) · Godzilla **stapft, stampft, brüllt und reagiert** auf Fahrzeuge
 
 Noch offen:
 
-1. Stampf-Geräusch für Godzilla (die beiden Brüller sind da, siehe Abschnitt Godzilla).
+1. – (Godzilla-Töne sind vollständig: zwei Brüller, zwei Stampfer.)

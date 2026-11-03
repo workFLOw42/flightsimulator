@@ -792,6 +792,33 @@ function tanzKamera(dt){
   camera.position.lerp(tanzCam, w);
   camera.up.set(0, 1, 0); camera.lookAt(p.x, p.y + 1.0, p.z);
 }
+// Schritte (Wunsch 03.11.2026: "leise und dezent im Hintergrund. wirklich dezent"): Grasschritte, solange die Figur geht oder rennt –
+// nicht im Wasser (Schwimmen, Watzone), nicht im Sprung oder Fall, nicht bei Aktionen (Rolle, Headspin, Tanz), nicht im Boot oder Rover.
+// Zwei Schritte je Durchlauf der Lauf-Animation (Takt der Fuesse), jeder ein zufaelliger der 7 Schnipsel (ambient.js FMS_AMB.schritte),
+// leicht verstimmt und verschieden laut, damit es nicht maschinell klingt. Auf dem Mond still (kein Schall im Vakuum).
+// Zum Vergleich: Moewen 0,21, Meer 0,17 (Dauerton); ein Schritt ist kurz, er liegt mit 0,035 .. 0,06 deutlich darunter.
+const SCHRITT_VOL = { walk: 0.035, run_slow: 0.05, run: 0.06 };
+let schrittBufs = null, schrittLaedt = false, schrittPhase = -1, schrittLetzter = -1;
+function schrittTon(){
+  if(!soundOn || !audioCtx || !window.FMS_AMB || !window.FMS_AMB.schritte) return;
+  if(!schrittBufs){
+    if(!schrittLaedt){ schrittLaedt = true; Promise.all(window.FMS_AMB.schritte.map(decodeSound)).then(b => { schrittBufs = b; }).catch(e => console.warn('Schritte:', e)); }
+    return;
+  }
+  const vol = SCHRITT_VOL[fig.cur], a = vol && fig.acts[fig.cur], p = eva && eva.group && eva.group.position;
+  const an = a && p && !SP.aktiv && !eva.boat && !eva.rover && !sw.aktiv && eva.onGround && !fig.aktion && !fig.kniet && locale !== 'moon'
+    && !(FS.watGrund && FS.watGrund(p.x, p.z) !== null);
+  if(!an){ schrittPhase = -1; return; }
+  const ph = (a.time / a.getClip().duration * 2) % 1;
+  if(schrittPhase >= 0 && ph < schrittPhase){
+    let i = Math.floor(Math.random() * schrittBufs.length); if(i === schrittLetzter) i = (i + 1) % schrittBufs.length; schrittLetzter = i;
+    const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+    src.buffer = schrittBufs[i]; src.playbackRate.value = 0.92 + Math.random() * 0.16;
+    g.gain.value = vol * (0.85 + Math.random() * 0.3);
+    src.connect(g).connect(audioCtx.destination); src.start();
+  }
+  schrittPhase = ph;
+}
 const camVorher = updateCamera;
 updateCamera = function(){
   const r = kameraMitHalten(camVorher, this, arguments);
@@ -799,6 +826,7 @@ updateCamera = function(){
   figurWache();
   tastenLesen();
   updateFigur(dt);
+  schrittTon();
   updateBoote(dt);
   aktionXTakt();
   if(SP.aktiv && SP.g){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; sprungKamera(); }
