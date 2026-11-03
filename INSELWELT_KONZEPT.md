@@ -298,6 +298,16 @@ Surfbrett-Modell gibt es (`surfboard_glb.js` aus SFG, `Surfboard.glb` in der Sam
 - Brücke, Pfeiler und Pylonen: harte Grenzen für Flugzeuge, Boote und Schiffe; die KI-Schiffe fahren unter der Brücke durch.
 - Tunnel: Grenze für das U-Boot, auf dem Sonar sichtbar.
 
+## 6b. Stadthafen, Kran-Minispiel und Frachtschiff (Wunsch 03.11.2026: das jüngste Kind möchte ein Frachtschiff fahren)
+
+**Umgesetzt (03.11.2026, `hafen.js`, Modelle `hafen_glb.js` aus SFG):** in jeder der drei Städte ein Betonkai (160 × 85 m, Oberkante
+2,5 m, Rampe zur Wiese) mit SFG-Kran, 4 Containern und dem SFG-Frachtschiff (96 m) längsseits. Kran-Minispiel wie in SFG (Ausleger,
+Laufkatze, Haken, Pendel, Wind, Ladeplan P), im Kind-Modus: keine Zeitgrenze, kein Fehlerzähler, Lücken großzügiger, weniger Wind.
+Alle 4 Container im Schiff → Y an der Gangway = Frachtschiff fahren (bis 18 m/s, Ruder, Horn auf B), Ziel ist die nächste Stadt
+(4 → 15 → 9 → 4, Pfeil und Entfernung); langsam am Liegeplatz Y = anlegen, die Container stehen am Kai, dort geht es wieder los.
+Nach einer langen Fahrt lockert sich die EVA-Leine der Engine kurz (`FS_NEU.leineFrei`, auch nach der Zugfahrt).
+Offen: Fortschritt wird nicht gespeichert; Radar-Ziel; voll beladenes Schiffsmodell (`cargo_ship_06`, roh 24 MB) erst nach Verkleinerung.
+
 ## 7. Was sich in der Engine ändert
 
 Ersetzt durch die Steckbriefe: `islandInfo` (Lage, Radius), der Städte-Würfel, `islandBuildings`, `makeHill` (Fuji),

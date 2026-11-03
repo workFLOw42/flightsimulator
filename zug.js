@@ -139,6 +139,7 @@ function einsteigen(){
 function aussteigen(){
   const b = bahnhofAm(); if(!b) return;
   fahrt = false; zug.v = 0; zug.schub = 0;
+  FS.leineFrei = true;                                       // nach einer langen Fahrt: EVA-Leine kurz um die Figur (hafen.js)
   const m = lage(WAGEN), x = m.x - m.uz * 5.2 + zug.kopie.ox, z = m.z + m.ux * 5.2 + zug.kopie.oz;   // rechts auf den Bahnsteig
   if(eva && eva.group){ eva.group.position.set(x, evaFootY(x, z), z); eva.group.visible = true; eva.yaw = Math.atan2(-m.uz, m.ux) + Math.PI / 2; eva.vy = 0; eva.onGround = true; }
   if(typeof flashFade === 'function') flashFade(0.5);

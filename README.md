@@ -1152,6 +1152,9 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Street Light Lamp (Straßenlaternen), CC-BY-4.0 | **amurin** |
 | Lighthouse (Lampe mit Dreh-Animation, Laterne, Tür, Fenster; Turm nachgebaut), CC-BY-4.0 | **dylanheyes** |
 | N700-3000 Series Shinkansen (Triebwagen und Mittelwagen, aus SFG), CC-BY-4.0 | **Layo** (bciarfello) |
+| Cargo Ship 06 without containers (Frachtschiff im Stadthafen, aus SFG), CC-BY-4.0 | **gogiart** (agt14032013) |
+| Container (Hafen, skaliert, eingefärbt), CC-BY-4.0 | **H.A.K_Niazi** |
+| Building crane low poly (Hafenkran, Haken/Laufkatze ersetzt), CC-BY-4.0 | **Mostafa Hamed** |
 | Bactrian Camel (Low Poly), CC-BY-NC-SA-4.0 (Kamele auf den Wüsteninseln, aus SFG) | **Nyilonelycompany** |
 | Panda, CC-BY-4.0 (asiatische Inseln, aus SFG) | **firoh** (Assets 4 Games) |
 | Godzilla, CC-BY-4.0 (Mini-Godzillas, verkleinert und aufgehellt, aus SFG) | **savounited** |
