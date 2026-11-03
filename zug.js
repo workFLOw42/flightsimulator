@@ -8,6 +8,7 @@
 // - Fahren (nur vorwaerts, im Uhrzeigersinn): rechter Stick vor/zurueck bzw. W/S = Schub, A (Controller) bzw. Leertaste/C = Bremse,
 //   bis 300 km/h. Im Wechselbereich nach einem Stadtbahnhof waehlt der linke Stick links/rechts (Tastatur <-/->) Ring oder Express;
 //   vor dem naechsten Stadtbahnhof fuehrt das Express-Gleis von selbst zurueck aufs Hauptgleis.
+// - Passagiere steigen an den Bahnhoefen aus und ein (paxSchritt).
 // - Kamera von hinten; im Tunnel unter einer Insel bleibt sie ueber dem Boden ("Tunnel"). Anzeige: Fahrt in km/h, im Wechselbereich das
 //   gewaehlte Gleis.
 (function(){
@@ -179,6 +180,49 @@ function warten(){
   }
 }
 
+// ---- Passagiere (Konzept: "Joshi, Samu, Fuchsi und Barki steigen an den Bahnhoefen ein und aus", wie beim A380) ------------------
+// Haelt der Zug (in dem man sitzt) am Bahnsteig, steigen erst die Mitfahrenden aus (aus den Tueren auf den rechten Bahnsteig und weg), dann
+// kommen bis zu PAX_MAX neue vom Bahnsteig und steigen ein. Faehrt er vorher los, drehen die Wartenden um. Figuren: makePerson()
+// (passagiere.js: reihum Joshi, Samu, Fuchsi, Barki, laufen von selbst animiert).
+const PAX_MAX = 4, PAX_V = 2.6, PAX_ABST = 0.8;
+zug.pax = 0;
+const paxGeher = [];                                           // { g, ein, ziel: {x, z} | 'tuer', weg: {x, z} }
+let paxHalt = null;                                            // { nr, phase, t }
+function tuerPunkt(k, aussen){                                  // rechte Tuer am Wagen k (0..2), aussen = auf dem Bahnsteig
+  const m = lage(WAGEN * k + (k === 1 ? 0 : (k ? -6 : 6))), q = aussen ? 5.4 : 2.0;
+  return { x: m.x - m.uz * q + zug.kopie.ox, z: m.z + m.ux * q + zug.kopie.oz, y: m.y };
+}
+function paxSchritt(dt){
+  const b = fahrt ? bahnhofAm() : null, steht = !!(b && zug.v < 0.2);
+  if(steht){
+    if(!paxHalt || paxHalt.nr !== b.nr) paxHalt = { nr: b.nr, phase: zug.pax > 0 ? 'aus' : 'ein', t: 0 };
+    paxHalt.t -= dt;
+    if(paxHalt.phase === 'aus'){
+      if(zug.pax > 0 && paxHalt.t <= 0){ const k = zug.pax % 3, t = tuerPunkt(k, false), a = tuerPunkt(k, true), m = lage(WAGEN * k);
+        const g = makePerson(); g.position.set(t.x, Y_BODEN - 0.35 + 1.1, t.z); scene.add(g);
+        paxGeher.push({ g, ein: false, ziel: { x: a.x + m.ux * (8 + Math.random() * 20), z: a.z + m.uz * (8 + Math.random() * 20) } });
+        zug.pax--; paxHalt.t = PAX_ABST; }
+      if(zug.pax === 0){ paxHalt.phase = 'ein'; paxHalt.t = 1.5; }
+    } else if(paxHalt.phase === 'ein'){
+      const unterwegs = paxGeher.filter(w => w.ein).length;
+      if(zug.pax + unterwegs < PAX_MAX && paxHalt.t <= 0){ const k = (zug.pax + unterwegs) % 3, a = tuerPunkt(k, true), m = lage(WAGEN * k), d = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 14);
+        const g = makePerson(); g.position.set(a.x + m.ux * d, Y_BODEN - 0.35 + 1.1, a.z + m.uz * d); scene.add(g);
+        paxGeher.push({ g, ein: true, k, weg: { x: g.position.x, z: g.position.z } }); paxHalt.t = PAX_ABST; }
+      if(zug.pax >= PAX_MAX && !unterwegs) paxHalt.phase = 'fertig';
+    }
+  } else if(paxHalt && (!b || zug.v >= 0.2)){ paxHalt = null; }
+  for(let i = paxGeher.length - 1; i >= 0; i--){
+    const w = paxGeher[i], p = w.g.position;
+    let z;
+    if(w.ein && steht){ const t = tuerPunkt(w.k, false); z = t; }
+    else if(w.ein) z = w.weg;                                   // der Zug faehrt: zurueck
+    else z = w.ziel;
+    const dx = z.x - p.x, dz = z.z - p.z, l = Math.hypot(dx, dz);
+    if(l < 0.6){ if(w.ein && steht){ zug.pax = Math.min(PAX_MAX, zug.pax + 1); } scene.remove(w.g); paxGeher.splice(i, 1); continue; }
+    const st = Math.min(l, PAX_V * dt); p.x += dx / l * st; p.z += dz / l * st;
+  }
+}
+
 // ---- Kamera und Anzeige ------------------------------------------------------------------------------------------------------------
 let anzeige = null;
 function anzeigen(){
@@ -188,7 +232,7 @@ function anzeigen(){
     document.body.appendChild(anzeige); }
   if(!fahrt){ anzeige.style.display = 'none'; return; }
   const kmh = Math.round(zug.v * 3.6), k = lage(0), tunnel = k.typ === 'erde';
-  let t = '🚄 ' + kmh + ' km/h · Schub ' + Math.round(zug.schub * 100) + ' %' + (tunnel ? ' · Tunnel' : '');
+  let t = '🚄 ' + kmh + ' km/h · Schub ' + Math.round(zug.schub * 100) + ' %' + (tunnel ? ' · Tunnel' : '') + (zug.pax ? ' · ' + ['🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join('') : '');
   if(zug.wechsel !== null && zug.linie === 'ring') t += ' · Gleis: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:#ffd84a">Express ➡</b>' : '<b style="color:#ffd84a">⬅ Ring</b>  Express ➡');
   if(zug.linie === 'express') t += ' · Express';
   anzeige.innerHTML = t; anzeige.style.display = 'block';
@@ -211,6 +255,7 @@ updateCamera = function(){
   try {
     if(locale === 'earth' && zug.g){
       if(fahrt) fahren(dt); else { warten(); }
+      if(typeof makePerson === 'function') paxSchritt(dt);
       if(!fahrt){ const k = lage(WAGEN); const o = naechsteKopie(k.x, k.z, camera.position.x, camera.position.z); zug.kopie = o; }
       zugStellen();
       const k = lage(WAGEN); zug.g.visible = Math.hypot(k.x + zug.kopie.ox - camera.position.x, k.z + zug.kopie.oz - camera.position.z) < 3500;
