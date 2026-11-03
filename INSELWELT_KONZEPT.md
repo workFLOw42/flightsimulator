@@ -1,0 +1,270 @@
+# Inselwelt-Konzept: 16 Inseln, Shinkansen, Fuji
+
+Stand: 03.11.2026 · Flugspiel, Branch `engine-neu` (Freeze bis nach Weihnachten, nichts live) · nur Konzept, noch kein Code.
+
+## Entscheidungen
+
+| Thema | Entscheidung |
+|---|---|
+| Größe | **16 Inseln**, von Hand beschrieben (Steckbriefe) |
+| Weltende | Kommt man am Ende der Welt an, ist man wieder am Anfang (Globus ohne Kugel) |
+| Horizont | **gekrümmt, dezent** (rein optisch) |
+| Zug | Shinkansen, **selbst gesteuert**, endlos fahrbar; Ein- und Aussteigen mit **Y nur an Bahnhöfen**, großzügiger Haltebereich |
+| Strecke | **Ringstrecke durch alle 16 Inseln, im Uhrzeigersinn**; **3 Wolkenkratzer-Inseln**, weit auseinander, mit **Express-Gleis** 1 → 2 → 3 → 1 |
+| Weichen | wie in SFG: kurz **nach** dem Bahnhof ein Wechselbereich mit parallelen Gleisen, Gleiswechsel per Stick; **vor** dem Bahnhof führt das Express-Gleis von selbst (ohne Stick) zurück aufs Hauptgleis |
+| Stile | gemischt: **Wüste, asiatisch, europäisch** |
+| Fuji | ersetzt die Kegelberge, bricht regelmäßig aus, **an keinen Stil gebunden** |
+| Tiere | genug vorhanden (Möwen, Seelöwen, Robben, Orcas, Fische) |
+| Ariane 6 | bleibt (siehe Abschnitt 8) |
+
+## 1. Weltmodell: ein Archipel, der sich wiederholt
+
+Heute ist die Welt endlos und zufällig: ein Raster aus 850-m-Zellen (`CELL`), in ~55 % liegt eine Insel, alles wird aus der
+Zellnummer gewürfelt (`islandInfo`, `cellRnd`); gebaut werden die 7 × 7 Zellen um den Spieler (`VIEW_CELLS = 3`).
+
+**Neu:** Eine **Kachel aus 10 × 10 Zellen (8,5 × 8,5 km)** enthält die 16 Inseln und 84 Meerzellen (Träger, Wracks, Schiffe) –
+ordentlich Wasser dazwischen, im Mittel ~2,1 km von Insel zu Insel (entschieden 03.11.2026; 8 × 8 hätte ~1,7 km ergeben). Die
+Kachel wiederholt sich in alle Richtungen. Technisch wird jede Zellnummer vor dem Nachschlagen auf die Kachel umgerechnet:
+
+    kachel(c) = ((c % 10) + 10) % 10
+
+Alles, was aus der Zelle berechnet wird, wiederholt sich damit von selbst. Die Welt ist also endlich – nur 16 Inseln werden
+gebaut –, und wer immer geradeaus fliegt (oder fährt), ist nach 8,5 km wieder am Anfang. Es gibt **keine Naht und keinen Sprung**:
+die Koordinaten laufen weiter, nur der Inhalt wiederholt sich.
+
+- **Nie dieselbe Insel zweimal im Bild:** Die Sichtweite (7 × 7 Zellen) ist deutlich kleiner als die Kachel (10 × 10).
+- **Weltumrundung:** Mustang ~90 s, Airbus ~40 s, Eurofighter ~25 s.
+- **Genauigkeit:** Nach sehr vielen Runden werden die Koordinaten groß (Fließkomma). Ab z. B. 50 km Abstand vom Ursprung wird
+  die ganze Welt um ein Vielfaches der Kachel zurückgesetzt – unsichtbar, weil dort exakt dasselbe steht.
+
+### Gekrümmter Horizont
+
+Ein Vertex-Shader senkt alles mit der Entfernung zur Kamera ab: `y -= d² / (2 · R)`. **Dezent** (entschieden 03.11.2026): R ≈ 40 km
+(stilisiert, die echte Erde hat 6.371 km) – am Rand der Sichtweite (2,5 km) sinkt etwas ~80 m ab, nah sieht man nichts davon. So tauchen Inseln und Schiffe am Horizont auf wie auf einer Kugel. Rein optisch: Physik, Kollision und Höhen
+bleiben flach. Eingebaut an **einer** Stelle (der Projektions-Chunk aller Materialien), Stärke als Konstante einstellbar.
+
+### Weltall
+
+Die Erdkugel gibt es schon. Austritts- und Eintrittspunkt werden zwischen Kachel und Kugel umgerechnet (x/z der Kachel ↔ Länge/
+Breite): Wer über der Wüsteninsel ins All steigt, sieht unter sich die passende Stelle der Kugel und kommt dort wieder herunter.
+
+## 2. Die 16 Inseln (Steckbriefe)
+
+Jede Insel ist ein Eintrag in einer Liste – statt gewürfelt:
+
+    { zelle: [x, z], versatz: [dx, dz], radius, stil, stadt, vorfeld: { seite }, steg: { winkel },
+      bahnhof: { winkel, gleise }, fuji: [{ x, z, hoehe }], see: { x, z, r }, wald, ariane, start }
+
+Erster Entwurf (Plätze und Größen werden beim Bauen festgelegt):
+
+| Stil | Anzahl | Typisch |
+|---|---|---|
+| europäisch | 5 | Fachwerk/Satteldach-Häuser, Laub- und Nadelbäume, ein Dorf mit Kirchturm; **Startinsel** hier |
+| asiatisch | 5 | japanische und südostasiatische Häuser, Kiefern, Bambus, ein Tempel; Kirschbäume |
+| Wüste | 4 | Lehmhäuser mit Flachdach und Kuppel, Sand statt Wiese, Palmen an Oasen, Kakteen; Kamele möglich (`kamel_glb.js` aus SFG) |
+| Stadt | 3 | Wolkenkratzer: eine asiatische (mit „Kronen“ wie Kuala Lumpur, SFG Etappe 4), eine moderne europäische, eine dritte; hier liegen die **Weichen** des Rings |
+| **Insel 17** | 1 | **Godzilla-Insel**: einsam, nichts außer Wildnis und einem **Riesen-Godzilla** – kein Bahnhof, kein Vorfeld, kein Steg, keine Häuser |
+
+Für die 16: **Bahnhof** und **Flughafen** (Landebahn, **Tower**, kleines **Terminal**). Für alle außer den Städten: Vorfeld mit allen
+Flugzeugen, Steg mit Schlauchboot, Feuerwehrboot und U-Boot. Fuji auf 6–8 Inseln, See auf 4–6 (Oasen auf den Wüsteninseln), Ariane
+auf 2. Insel 17 liegt abseits des Rings; erreichbar per Flugzeug (Canadair auf dem Wasser, X-Wing senkrecht), Boot oder U-Boot.
+
+### Tiere – thematisch auf die Inseln verteilt
+
+Alle Modelle gibt es schon (SFG, Geheimland, Flugspiel); sie laufen frei auf „ihrer“ Insel herum (wie die Tiere im Geheimland).
+
+| Inseln | Tiere |
+|---|---|
+| Wüste / Oasen | **Kamele** (SFG), Lamas (JFG) |
+| asiatisch | **Pandas** (SFG), Shibas, **Mini-Godzillas** (SFG, klein wie in Etappe 6) |
+| europäisch | Rehe, Hasen mit Babys, Füchse, Eichhörnchen, Elche, Eulen, Vögel (JFG), Hunde (SFG) |
+| Seen | Entchen (JFG) |
+| Strände und Meer | **Meeresschildkröten** mit Babys (SFG/JFG), Seelöwen, Robben, Möwen, Orcas, Fische, Rochen (Flugspiel) |
+| Insel 17 | **Riesen-Godzilla** (SFG, so groß wie in Etappe 6 – überragt alles) |
+
+### Weitere Tiere aus der Modellsammlung
+
+Quelle: `C:\Users\flori\Documents\Software\3d Modelle\Spiele` (153 GLBs, Stand 03.11.2026). Viele sind **animiert** (Skelett +
+mehrere Clips: laufen, fressen, trinken, fliegen, schlafen …) – die meisten Low-Poly von WildPoly3D (je ~1 MB, 1–2 Tsd. Dreiecke),
+also leicht genug für viele Tiere gleichzeitig. Vorschlag zur Verteilung:
+
+| Inseln | Tiere (Anzahl Animationen) |
+|---|---|
+| Wüste / Oasen | Trampeltier (Idle), Westkamel (3), Gazelle (12: u. a. trinken), Löwin (3), Büffel (2), Flamingo am Oasensee (5), Nilkrokodil im See (schwimmen) |
+| asiatisch / tropisch | Panda (1), Affe (9), Gorilla (18), Tukan (3), Kasuar (7), Shiba (5) |
+| europäisch | Fuchs (**30**), Kaninchen (12) + Baby (4), Eichhörnchen (5), Elch (9), Wolf (Heulen), Waschbär (5), Puma (8), Eule (5), Adler (8), Vögel (3), Labrador, Hamster, Schmetterling |
+| Seen | Ente (**15**: schwimmen, gründeln, flattern …) |
+| Strände und Meer | Meeresschildkröte (11) + Baby (10), Seehund (9: u. a. klatschen), Seebär (11: u. a. Ball), Pelikan (5), Möwe (4), Rochen (2), Orca, Forelle |
+| Insel 17 | Riesen-Godzilla (animiert, siehe unten) |
+
+### Godzilla auf Insel 17 (entschieden 03.11.2026: er soll etwas tun)
+
+- Er **stapft** über seine Insel (die eine Animation des Modells, 1,6 s Schritt), bleibt stehen, schaut sich um.
+- **Stampfen:** bei jedem schweren Schritt bebt die Kamera leicht (in der Nähe), Staub steigt auf, Wasser am Ufer spritzt.
+- **Brüllen:** ab und zu von selbst, und **sobald ein Flugzeug (oder Boot) näher als ~300 m kommt**: er dreht Kopf und Körper zum
+  Fahrzeug und brüllt es an; fliegt man sehr tief vorbei, schlägt er mit dem Schwanz/den Armen danach (trifft nie, nur Show).
+- Technik: Beide Godzilla-Modelle (SFG und Sammlung) haben nur **eine** Animation (1,6 s, 156 Knochen) – Kopfdrehung, Brüll-Pose und
+  Stampfen werden über die Knochen selbst bewegt (wie die Kopfdrehung der Tiere zum Spieler).
+- **Ton:** Ein Brüll-Geräusch fehlt noch – kommt vom Nutzer (in `Musik` ablegen); dazu ein tiefes Stampfen.
+
+Hinweise: Jedes Modell wird wie bisher als `*_glb.js` eingebettet (Base64, +33 %); das Gesamtbudget im Blick behalten (heute ~80 MB).
+Lizenzen der Modelle stehen in den Dateinamen bzw. bei Sketchfab und kommen wie bisher in die Danksagungen.
+
+## Musik und Geräusche
+
+Quelle: `C:\Users\flori\Documents\Software\Musik` (42 Dateien, 35 MB). Vorschlag: **Musik und Umgebung je Inselstil**, leise im
+Hintergrund, weich übergeblendet, wenn man die Insel wechselt (wie die Umgebungstöne heute):
+
+| Wo | Musik / Umgebung |
+|---|---|
+| asiatisch | `alec_koff-ancient-japan`, `nourishedbymusic-chinese-flute`, `vadim_makes_sound-atlas-thailand` |
+| Wüste / Oasen | `bombinsound-arabic…-music`, `tanweraman-desert-wind` |
+| europäisch | `oliviaaydin-birds-singing`, `kulakovka-summer-vacation` |
+| Strände, Steg, Meer | `vadim_makes_sound-atlas-maldives`, `magiaz-ocean_waves`, `jonathanslattermusic-seagulls-in-coastal-village` |
+| Geräusche | Gorilla-Brüllen, Adler, Eule, Hundebellen, Raketenstart, Motorboot (`thai-motor-boat`) für die Boote, sanfter Wind |
+
+## 3. Häuser, Dörfer und Städte
+
+- Grundlage: SFG `haeuser.js` (Anime-Look, Stil je Region, Tür, Dach, Grundfläche b × t × h) – je Stil eigene Formen und Farben;
+  neu der Stil **Wüste**.
+- **Als Dörfer und Städte angelegt**, nicht verstreut: Häuser stehen an **Straßen** (Beton in Städten, Kies auf dem Land), mit
+  Plätzen, Kreuzungen und einem Ortskern (Kirchturm, Tempel, Markt, Oase). Die Straßen sind so gebaut, dass später **Autos** darauf
+  fahren können (Spuren, Breite, Kurvenradien) – Autos selbst noch nicht.
+- Wolkenkratzer: Fensterbänder, abgestufte Aufsätze und Spitzen (SFG Etappe 4), an Hauptstraßen.
+- **Flughafen** je Insel: Landebahn und Vorfeld wie heute, dazu ein **Tower** und ein kleines **Terminal** (im Stil der Insel),
+  durch einen Weg mit dem Ort verbunden.
+- Alles als `InstancedMesh` (eine Geometrie für viele Häuser), Grenzen wie heute (`islandBuildings` / `hitsBuilding`).
+
+## 4. Fuji und Ausbruch
+
+- SFG `fuji_glb.js` (2.752 Dreiecke), auf die heutigen Hügelmaße skaliert (Radius 30–80 m, Höhe 20–60 m), je Berg gedreht. Weil
+  Grundfläche und Höhe gleich bleiben, passen die Grenzen.
+- Ausbruch wie beim Transall-Rundflug im SFG-Finale: 20–30 s Ruhe, 18–25 s Ausbruch (Lava, Rauch, Asche). Nur der Fuji in der Nähe
+  bricht aus (Leistung).
+- **Nach dem Ausbruch brennt es** am Berg und auf der Wiese darunter – ein Brand für Canadair und Feuerwehrboot (wie die Feuer heute,
+  auf dem Radar der Löschfahrzeuge). Der Fuji ist an keinen Stil gebunden.
+
+## 5. See und Bäume
+
+- See wie die Oase im Geheimland (`wueste.js`): Wasserfläche mit flachem Ufer, waten und schwimmen. **Die Canadair kann dort Wasser
+  aufnehmen** (entschieden 03.11.2026). Weil ein See kurz ist, wird das Tanken überall **doppelt so schnell**: `SCOOP_FULL` 2,0 s →
+  **1,0 s** über dem Wasser für einen vollen Tank, angezeigt als **2 Tropfen statt 4**. Die abgeworfene Wassermenge bleibt gleich
+  (ein voller Tank ist ein voller Tank).
+- Bäume und Palmen aus dem Geheimland (`insel.js` Palme, `waldinsel.js` Tanne), dazu ein Laubbaum und ein Kirschbaum; je Stil
+  andere Mischung, als `InstancedMesh`, mit Grenzen.
+
+## 5b. Surfen (Wunsch 03.11.2026)
+
+Die Mechanik gibt es schon im SFG-Finale (`finale.js`, „Surfen auf Brandungswellen“): ein eigenes, feines Wellenfeld, Wellenreihen
+laufen von der See auf den Strand zu, man fährt frei darauf (nicht an eine Welle gekoppelt), Tricks, Monsterwellen bis 30 m, die
+Engine-Dünung wird dabei abgesenkt. Die Figur hat eine **Skate-Pose** (Clip `skate` im Figurenmodell `fgr_glb.js`, 1 s) für den Stand auf dem Brett; das
+Surfbrett-Modell gibt es (`surfboard_glb.js` aus SFG, `Surfboard.glb` in der Sammlung).
+
+- **Surfstrände:** 3–4 Inseln mit einem Surfstrand (tropisch/asiatisch und europäisch), dort lehnt ein Brett am Strand (gelbes Y
+  zum Nehmen). Mit dem Brett ins Wasser laufen = lospaddeln, auf einer Welle aufstehen = surfen.
+- Brandung nur vor diesen Stränden (das feine Wellenfeld ist teuer, es läuft nur dort, wo gesurft wird).
+- Tricks wie im Finale (ohne Zählung/Anzeige), herunterfallen = schwimmen, Y am Brett = wieder drauf.
+- Am Strand absteigen: das Brett liegt dort, wo man ankommt; zurück an seinen Platz kommt es, wenn man die Insel verlässt.
+
+## 6. Shinkansen
+
+### Netz
+- **Ringstrecke:** ein geschlossener Ring durch alle 16 Bahnhöfe innerhalb der Kachel. Wer im Kreis fährt, kommt nach 16 Stationen
+  wieder an – man kann also **endlos** fahren. Länge grob 16 × 2,1 km ≈ 34 km, bei 300 km/h knapp 7 min für eine Runde; die
+  einzelnen Brücken und Tunnel sind 1,5–3 km lang (zum Vergleich: die Øresund-Brücke misst 7,8 km).
+- **Richtung:** Alle Züge fahren **im Uhrzeigersinn** (Richtungsverkehr, kein Gegenverkehr, keine Umkehr).
+- **Express-Gleis (Abkürzungen):** Die **3 Wolkenkratzer-Inseln** liegen weit auseinander auf dem Ring (grob jede fünfte Station,
+  z. B. Station 1, 6 und 11). Zwischen ihnen läuft ein Express-Gleis quer durch den Ring: **Stadt 1 → Stadt 2 → Stadt 3 → Stadt 1**,
+  ebenfalls im Uhrzeigersinn. Wer es nimmt, spart die Stationen dazwischen – wie ein Express.
+
+      Ring:     S1 · · · · S2 · · · · S3 · · · · (zurück zu S1)      · = Bahnhof einer anderen Insel
+      Express:  S1 ──────► S2 ──────► S3 ──────► S1                (quer durch den Ring, ohne Halt)
+
+- **Weichen wie in SFG (Etappe 6c):**
+  - **Nach** dem Bahnhof einer Wolkenkratzer-Insel liegt ein **Wechselbereich**: Ring- und Express-Gleis laufen dort ein Stück
+    (~600 m) **parallel nebeneinander**. Solange man darin ist, wechselt ein Druck mit dem linken Stick (links/rechts, Tastatur ←/→)
+    das Gleis. Am Ende des Bereichs trennen sich die Gleise; es gilt das gewählte.
+  - **Vor** dem Bahnhof der nächsten Wolkenkratzer-Insel führt das Express-Gleis **von selbst** zurück aufs Hauptgleis (ohne Stick),
+    man hält also immer am Bahnsteig. Danach kommt wieder ein Wechselbereich.
+  - Eine Anzeige im Bild zeigt im Wechselbereich, welches Gleis gerade gewählt ist (Pfeil oder zwei Gleissymbole wie in SFG).
+  - Alle anderen 13 Bahnhöfe haben nur das Ringgleis.
+- Der Ring liegt ganz in einer Kachel; die Kopien in den Nachbarkacheln sind eigene, gleiche Ringe (dorthin wechselt man nur per
+  Flugzeug oder Boot – für den Spieler ist das nicht zu unterscheiden).
+- Streckenarten je Verbindung (fest im Steckbrief), für Ring **und** Express ein **guter Mix aus Brücke und Tunnel** (entschieden
+  03.11.2026) – keine zwei gleichen Arten zu oft hintereinander:
+  - **Glastunnel** am Meeresgrund: **links und rechts der Röhre Flora und Fauna** – Seegras, Korallen, Steine und Fischschwärme
+    gezielt entlang der Strecke gesetzt (nicht nur zufällig wie heute), dazu Wracks, Rochen, Schildkröten und ab und zu ein Orca.
+  - **Hohe Schrägseilbrücke** (Vorbild Øresund): Pylonen 60–80 m, Fahrbahn so hoch, dass die Schiffe darunter durchpassen
+    (Großsegler: 60 m Masten → Durchfahrtshöhe ≥ 65 m).
+  - **Øresund-Kombination:** Brücke → künstliche Insel → Tunnel (genau wie das Vorbild).
+- Gleis als Kurve (Spline) zwischen den Bahnhofsausfahrten, Steigung begrenzt: Rampen auf der Insel bzw. vom Ufer hinab.
+
+### Bahnhof
+- Bahnsteig mit Dach im Stil der Insel, ein Gleis (Ring). An den Wolkenkratzer-Inseln davor die Einmündung des Express-Gleises,
+  dahinter der Wechselbereich.
+
+### Zug
+- SFG-Modell N700 (`zug_glb.js`), **kurz**: Triebwagen vorn, ein Mittelwagen, Triebwagen hinten (entschieden 03.11.2026).
+- **Steuerung** wie im Flugzeug: rechter Stick / W, S = Schub (nur vorwärts, im Uhrzeigersinn), A = Bremse, bis 300 km/h. Im
+  Wechselbereich nach einer Wolkenkratzer-Insel wechselt der linke Stick das Gleis (siehe Netz).
+- **Einsteigen** mit Y auf dem Bahnsteig (ganzer Bahnsteig = Einstiegszone, wie am Steg). **Aussteigen** mit Y nur, wenn der Zug
+  im Haltebereich steht: Bahnsteig ± 30 m, langsamer als 5 km/h. Das gelbe Y erscheint, sobald es geht.
+- **Der Zug ist immer da:** Es gibt genau einen. Betritt man eine Insel (zu Fuß), und der Zug ist nicht in Sicht, steht er am
+  Bahnhof dieser Insel.
+- Kamera: Verfolger, LB/RB von der Seite, im Tunnel näher am Glas. Anzeige: Schubbalken mit Fahrt, Radar mit Bahnhöfen und Strecke,
+  kein Höhenbalken.
+- **Passagiere** wie beim A380: Joshi, Samu, Fuchsi und Barki steigen an den Bahnhöfen ein und aus (`passagiere.js`).
+
+### Grenzen
+- Brücke, Pfeiler und Pylonen: harte Grenzen für Flugzeuge, Boote und Schiffe; die KI-Schiffe fahren unter der Brücke durch.
+- Tunnel: Grenze für das U-Boot, auf dem Sonar sichtbar.
+
+## 7. Was sich in der Engine ändert
+
+Ersetzt durch die Steckbriefe: `islandInfo` (Lage, Radius), der Städte-Würfel, `islandBuildings`, `makeHill` (Fuji),
+`stegRahmen` (Winkel), `parkLocal` (Seite), `rocketLocal`. Auf die Kachel umgerechnet: `cellRnd`, `carrierInfo`, `wreckInfo1`,
+Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelsschiffe (Routen, Brücken), Radar, Sonar, `fsStart`
+(Startinsel), Weltall-Ein-/Austritt.
+
+## 8. Ariane 6
+
+- Funktioniert weiter: eine Startrampe auf 2 Inseln (z. B. eine Wüsteninsel und eine europäische), Starts wie bisher.
+- Modell: „ESA Ariane 6“ von **Clarence365**, **CC-BY-4.0**, in den Danksagungen der README genannt – die Lizenz verlangt die
+  Nennung, das ist erfüllt.
+- Der Name „Ariane“ ist ein Markenname. Für ein privates, nicht kommerzielles Spiel, das eine echte Rakete zeigt, ist das
+  üblicherweise unproblematisch (keine Rechtsberatung). Sensibler wären eher die Science-Fiction-Fahrzeuge (X-Wing, Todesstern,
+  Enterprise, Serenity, Razor Crest) – auch die sind Fan-Modelle unter CC-Lizenzen und für private, nicht kommerzielle Nutzung
+  verbreitet.
+
+## 9. Phasen (jede für sich spielbar)
+
+| # | Inhalt | Aufwand |
+|---|---|---|
+| 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten | M |
+| 2 | Gekrümmter Horizont | S |
+| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) | L |
+| 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
+| 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
+| 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |
+| 5 | Gleisnetz zum Anschauen: Ring und Express, Bahnhöfe, Wechselbereiche, Brücken, Glastunnel mit Flora und Fauna, Grenzen | L |
+| 6 | Shinkansen fahren: Ein-/Aussteigen, Steuerung, Weichen, Kamera, „Zug ist immer da“ | L |
+| 7 | Weltall-Übergang auf die Kachel, KI-Verkehr und Schiffe an Brücken, Radar/Sonar, Hilfe | M |
+
+S = kleiner Block, M = Anpassung an Engine-Stellen, L = größerer Umbau.
+
+## 10. Offene Fragen
+
+Entschieden (03.11.2026): Kachel **10 × 10 Zellen (8,5 km)** · Krümmung **dezent** (R ≈ 40 km) · Weichen **wie in SFG** (Wechsel-
+bereich nach dem Bahnhof, parallele Gleise, Stick; vor dem Bahnhof automatisch zurück aufs Hauptgleis) · Richtung **im Uhrzeigersinn**
+· **3 Wolkenkratzer-Inseln** mit Express 1 → 2 → 3 → 1 · Tiere thematisch je Insel, **Insel 17 mit Riesen-Godzilla** · nach dem
+Ausbruch **brennt es** · **Passagiere** wie beim A380 · Flughafen mit **Tower und Terminal** · Häuser als **Dörfer/Städte mit Straßen**
+(später Autos) · im Glastunnel **Flora und Fauna** links und rechts.
+
+· Zug **kurz** (Triebwagen, Mittelwagen, Triebwagen) · Canadair **tankt am See**, Tanken doppelt so schnell (1 s, 2 Tropfen, gleiche
+Wassermenge) · Godzilla **stapft, stampft, brüllt und reagiert** auf Fahrzeuge in der Nähe.
+
+· **Surfen** an 3–4 Surfstränden · Express-Gleis wie der Ring als **guter Mix aus Brücke und Tunnel**.
+
+Noch offen:
+
+1. Brüll-Geräusch (und Stampfen) für Godzilla – sucht der Nutzer.

@@ -27,6 +27,7 @@
 //  21. Radar je Flugzeug: Feuer nur bei Canadair und Feuerwehrboot, Transall Abwurfziel, Airbus Zielflughafen
 //  22. Schatten der Figur auf dem Boden, auf dem sie steht (Mond, Mars, Steg), nach dem Gelaende geneigt
 //  23. Seeloewe und Robbe ziehen mit an den Strand nahe dem Spieler
+//  24. Archipel-Kachel: 16 Inseln auf 10 x 10 Zellen, die Welt wiederholt sich (INSELWELT_KONZEPT.md, Phase 1)
 (function(){
 'use strict';
 const FS = window.FS_NEU = { ohneFlieger: true, gestartet: false, sperre: null, bild: 0, y: null, steg: new Map() };
@@ -1497,6 +1498,68 @@ FS.ubootInfo = function(){
     feuerwehrbootNah: !!harborBoatNear(), ubootNah: !!harborSubNear(), ubootZone: [SUB_D - SUB_HALB - SUB_ZONE, SUB_D + SUB_HALB + SUB_ZONE],
     kulissenUboot: subLage || 'fehlt' };
 };
+
+// ============================================================================================================================
+// 24. Archipel-Kachel: 16 Inseln, die Welt wiederholt sich (INSELWELT_KONZEPT.md, Phase 1 – 03.11.2026)
+// ============================================================================================================================
+// Statt endloser Zufallsinseln (islandInfo: ~55 % der 850-m-Zellen gewuerfelt) eine feste Liste von 16 Inseln auf einer Kachel aus
+// KACHEL x KACHEL Zellen (10 x 10 = 8,5 km). Die Kachel wiederholt sich in alle Richtungen: Auf der Erde rechnet cellRnd jede Zelle
+// vorher auf die Kachel um (Zelle modulo 10) – alles, was aus der Zelle gewuerfelt wird (Haeuser, Huegel, Steg-Winkel, Vorfeld-Seite,
+// Raketen, Wracks, Traeger), wiederholt sich damit von selbst. Wer immer geradeaus fliegt, faehrt oder schwimmt, ist nach 8,5 km
+// wieder am Anfang; es gibt keine Naht und keinen Sprung (die Koordinaten laufen weiter, der Inhalt wiederholt sich).
+// Phase 1: Inhalt der Inseln noch wie bisher (gewuerfelt, jetzt je Kachelzelle fest); nur Lage, Groesse und Stadt kommen aus der Liste.
+// Geprueft (C:/tmp/fz/archipel_check.js): mittlerer Abstand zum Nachbarn 1,78 km, engster Abstand Strand zu Strand 948 m (auch ueber
+// den Kachelrand), die drei Staedte 5,7 .. 7,8 km auseinander. Auf Mond und Mars bleibt cellRnd unveraendert (Mondbasis-Platz).
+const KACHEL = 10;
+const kachel = (c) => ((c % KACHEL) + KACHEL) % KACHEL;
+// zelle: Kachelzelle [x, z] · d: Versatz in der Zelle (Anteil von CELL) · r: Radius (m) · stadt: Wolkenkratzer · start: Startinsel
+const ARCHIPEL = [
+  { zelle: [0, 0], d: [0, 0], r: 260, start: true },
+  { zelle: [3, 0], d: [0.12, 0.18], r: 230 },
+  { zelle: [5, 1], d: [0.1, -0.15], r: 300 },
+  { zelle: [8, 0], d: [-0.1, 0.2], r: 280, stadt: true },
+  { zelle: [1, 3], d: [0.2, -0.1], r: 200 },
+  { zelle: [4, 2], d: [-0.15, 0.2], r: 250 },
+  { zelle: [6, 3], d: [0.2, 0.15], r: 190 },
+  { zelle: [9, 2], d: [0.05, 0.25], r: 220 },
+  { zelle: [0, 5], d: [0.15, 0.1], r: 290, stadt: true },
+  { zelle: [2, 6], d: [0.1, -0.2], r: 240 },
+  { zelle: [5, 5], d: [-0.2, 0.05], r: 320 },
+  { zelle: [7, 6], d: [0.15, -0.1], r: 180 },
+  { zelle: [1, 8], d: [-0.1, 0.2], r: 230 },
+  { zelle: [4, 8], d: [0.2, 0.1], r: 270 },
+  { zelle: [6, 8], d: [0.1, 0.2], r: 260, stadt: true },
+  { zelle: [9, 8], d: [-0.05, -0.15], r: 210 },
+];
+const ARCHIPEL_MAP = new Map(ARCHIPEL.map((e, i) => { e.nr = i + 1; return [e.zelle[0] + ',' + e.zelle[1], e]; }));
+FS.archipel = { KACHEL, ARCHIPEL, kachel, inselAn: (cx, cz) => ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)) || null };
+// Insel einer Zelle aus der Liste (die Weltlage folgt der echten Zelle: die Kopien stehen je Kachel versetzt)
+_islandInfoCalc = function(cx, cz){
+  const e = ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)); if(!e) return null;
+  return { isStart: cx === 0 && cz === 0, wx: (cx + e.d[0]) * CELL, wz: (cz + e.d[1]) * CELL, radius: e.r, nr: e.nr };
+};
+// Wuerfel je Zelle auf die Kachel umrechnen; Salt 99 (Stadt oder nicht) kommt fuer Inselzellen aus der Liste (< 0,10 = Stadt)
+const cellRndOrig = cellRnd;
+cellRnd = function(cx, cz, salt){
+  if(locale === 'moon' || locale === 'mars') return cellRndOrig.apply(this, arguments);
+  const kx = kachel(cx | 0), kz = kachel(cz | 0);
+  if(salt === 99){ const e = ARCHIPEL_MAP.get(kx + ',' + kz); if(e) return e.stadt ? 0.05 : 0.5; }
+  return cellRndOrig.call(this, kx, kz, salt);
+};
+// Alles, was schon mit der alten Welt gebaut oder gemerkt wurde, verwerfen – es baut sich in den naechsten Bildern neu auf
+(function weltNeu(){
+  for(const c of [_islandCache, _bldgCache, _subBerthCache, _rockCache, _parkCache, _xwpCache, _wreckCache]) c.clear();
+  FS.steg.clear();
+  refreshIslands();
+  const shared = sharedGeos();
+  for(const [, grp] of carrierCells) if(grp) dropFromScene(grp, shared);
+  carrierCells.clear();
+  for(const e of fleet) removePlane(e);
+  fleet.length = 0;
+  if(typeof clearSeaShips === 'function') clearSeaShips();
+  if(typeof clearUwCells === 'function') clearUwCells();
+  seabedAtX = null; seabedAtZ = null;                                   // Meeresboden mit den neuen Inseln neu rechnen
+})();
 
 // ============================================================================================================================
 // Jedes Bild (nach der Kamera): Start, Platzhalter, Bahnsperre, Warp, Y
