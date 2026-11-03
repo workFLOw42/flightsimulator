@@ -170,6 +170,14 @@ Hintergrund, weich übergeblendet, wenn man die Insel wechselt (wie die Umgebung
   durch einen Weg mit dem Ort verbunden.
 - Alles als `InstancedMesh` (eine Geometrie für viele Häuser), Grenzen wie heute (`islandBuildings` / `hitsBuilding`).
 
+**Umgesetzt (03.11.2026, Phase 3b, `inselwelt.js` Abschnitt 5):** je Insel (außer den Städten) ein Dorf auf der Vorfeld-Seite: eine
+Zufahrt von der Außenkante des Vorfelds quer zur Bahn, die Dorfstraße parallel zur Bahn, an der Kreuzung ein Platz, am Ende das
+Wahrzeichen (europäisch Kirche mit Turm, asiatisch dreistufige Pagode, Wüste Kuppelbau mit schlankem Turm). 23–37 Häuser je Dorf,
+Tür zur Straße: europäisch Fachwerk mit Satteldach und Kamin, asiatisch mit dunklem Sockel, Schiebetür und Walmdach, Wüste
+Flachdach mit Brüstung, Balkenköpfen, manche mit Kuppel. Straßen: Kies 6 m (Dorf), Beton 10 m im Raster zwischen den Türmen (Stadt);
+gerade und breit genug für spätere Autos. Wolkenkratzer je Stil: asiatisch mit „Kronen“, Wüste sandfarben mit goldener Nadel,
+europäisch mit Glasaufsatz. Je Haus ein Mesh (Vertexfarben), keine InstancedMesh – die Häuser sind alle verschieden.
+
 ## 4. Fuji und Ausbruch
 
 - SFG `fuji_glb.js` (2.752 Dreiecke), auf die heutigen Hügelmaße skaliert (Radius 30–80 m, Höhe 20–60 m), je Berg gedreht. Weil
@@ -290,7 +298,7 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 |---|---|---|
 | 1 | Kachel 10 × 10 mit 16 Inseln aus der Liste (zunächst mit dem heutigen Inhalt), Welt wiederholt sich, Zurücksetzen bei großen Koordinaten – **fertig, vom Nutzer getestet (Umrundung Nord und West)** | M |
 | 2 | Gekrümmter Horizont – **eingebaut 03.11.2026, Test durch den Nutzer offen** | S |
-| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume); 3b Dörfer/Straßen/Häuser, 3c Tower/Terminal, 3d See | L |
+| 3 | Steckbriefe: Stile, Dörfer und Städte mit Straßen, Flughafen mit Tower und Terminal, Bäume/Palmen, See, Fuji (ohne Ausbruch) – **3a + 3b eingebaut 03.11.2026** (Stile, Fuji, Wüstenboden, Bäume; Dörfer, Straßen, Häuser, Stadttürme); 3c Tower/Terminal, 3d See | L |
 | 3b | Tiere thematisch je Insel, Insel 17 mit Riesen-Godzilla | M |
 | 4 | Fuji-Ausbruch, danach Brände zum Löschen | M |
 | 4b | Surfen an 3–4 Surfstränden (Mechanik aus dem SFG-Finale, Skate-Pose der Figur) | M |

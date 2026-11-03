@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Teil 3b (03.11.2026): Doerfer mit Strassen und Haeusern im Inselstil (Abschnitt 5), Staedte mit Betonstrassen und Tuermen je Stil.
 // Teil 3a (03.11.2026):
 //   1. Steckbriefe: Stil je Insel (europa 5 + 1 Stadt, asien 4 + 1 Stadt, wueste 4 + 1 Stadt) und Fuji auf 7 Inseln.
 //   2. Fuji statt der Kegelhuegel (SFG fuji_glb.js): nur noch auf den Fuji-Inseln, je einer, gegenueber dem Vorfeld. Grenzen wie
@@ -100,6 +101,7 @@ islandBuildings = function(cx, cz){
   const list = islandBuildingsVorher.apply(this, arguments);
   const e = list && A.inselAn(cx, cz);
   if(!e) return list;
+  rocketLocal(cx, cz);                                   // die Rampe zuerst festlegen (sie liest die Liste): immer dieselbe Reihenfolge
   for(let i = list.length - 1; i >= 0; i--) if(list[i].type === 'hill') list.splice(i, 1);
   if(e.fuji && !e.stadt){
     const f = fujiPlatz(cx, cz);
@@ -108,6 +110,7 @@ islandBuildings = function(cx, cz){
       list.push(f);
     }
   }
+  if(e.stadt) stadtStrassen(cx, cz); else dorfAnlegen(cx, cz, e, list);
   return list;
 };
 
@@ -140,7 +143,7 @@ const wuesteMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: wuesteTe
 // ============================================================================================================================
 // Jede Baumart ist EINE Geometrie mit Vertexfarben (Stamm und Krone in einem), je Insel eine InstancedMesh je Art.
 // Masse fuer die Grenze (in m bei Groesse 1): h Hoehe, stamm Stammradius, kroneU Unterkante der Krone, krone Kronenradius.
-function bunt(teile){
+function bunt(teile, eigen){                            // eigen: nur fuer ein Objekt (wird mit der Insel freigegeben)
   const P = [], N = [], C = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), nm = new THREE.Matrix3();
   const v = new THREE.Vector3(), c = new THREE.Color();
   for(const t of teile){
@@ -160,7 +163,7 @@ function bunt(teile){
   out.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   out.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
   out.computeBoundingSphere();
-  GETEILT.add(out);
+  if(!eigen) GETEILT.add(out);
   return out;
 }
 const RINDE = 0x6b4a2f, RINDE_HELL = 0x8a6a48;
@@ -238,10 +241,11 @@ function inselBaeume(cx, cz){
       let frei = true;
       for(const b of list){
         if(b.type === 'hill'){ if(Math.hypot(x - b.x, z - b.z) < 30 + b.r1 * 50 + 4){ frei = false; break; } continue; }
-        const hw = b.type === 'tower' ? 13 : 8;
+        const hw = b.hwS || (b.type === 'tower' ? 13 : 8);
         if(Math.abs(x - b.x) < hw + 4 && Math.abs(z - b.z) < hw + 4){ frei = false; break; }
       }
       if(!frei) continue;
+      if(aufStrasse(cx, cz, x, z, 3)) continue;                                        // Strassen und Platz
       if(out.some(t => Math.hypot(t.x - x, t.z - z) < 4.5)) continue;
       const mix = BAUM_MIX[e.stil] || BAUM_MIX.europa, w = cellRnd(cx, cz, 5002 + i * 3);
       const art = e.stadt ? STADT_BAUM[e.stil] : (w < mix[0][1] ? mix[0][0] : mix[1][0]);
@@ -292,23 +296,286 @@ hitsBuilding = function(x, y, z){
 };
 
 // ============================================================================================================================
-// Insel bauen: Stil merken (fuer makeHill), Boden, Baeume
+// 5. Doerfer und Strassen (Teil 3b, 03.11.2026)
+// ============================================================================================================================
+// Statt verstreuter Haeuser ein Dorf je Insel (ausser den Staedten): auf der Vorfeld-Seite, hinter dem Vorfeld. Eine Zufahrt fuehrt
+// von der Aussenkante des Vorfelds quer zur Bahn ins Dorf, dort kreuzt die Dorfstrasse (parallel zur Bahn); an der Kreuzung ein Platz,
+// am Ende der Dorfstrasse das Wahrzeichen (europa Kirche, asien Pagode, wueste Kuppelbau mit Turm). Haeuser beidseits der Strassen,
+// die Tuer zur Strasse. Strassen: Kies 6 m breit (Dorf), Beton 10 m (Stadt: ein Raster zwischen den Tuermen); so breit und so
+// gerade, dass spaeter Autos darauf fahren koennen. Flache Streifen mit Stuetzpunkten alle 10 m (gekruemmter Horizont).
+// Die Haeuser stehen in der Bauwerksliste der Engine (Typ 'house', mit hw/hh und den Massen in b.dorf): Grenzen, KI-Hoehen und
+// Baumabstand gelten von selbst. r1/r2 sind so gesetzt, dass die Schaetzungen der Engine (KI-Hoehen) ungefaehr passen.
+const STRASSE_B = 6, STADT_STRASSE_B = 10, HAUS_ABST = 15, HAUS_VERSATZ = 11;
+const kiesMat = new THREE.MeshLambertMaterial({ color: 0xb8ab90 });
+const betonMat = new THREE.MeshLambertMaterial({ color: 0x8e9297 });
+const platzMat = new THREE.MeshLambertMaterial({ color: 0xcfc5ae });
+const _dorfCache = new Map();                            // Zelle -> { strassen: [{ ax, az, bx, bz, b, y }], platz: { x, z, r } | null, beton }
+function dorfVon(cx, cz){ return _dorfCache.get(cx + ',' + cz) || null; }
+function abstandStrecke(px, pz, s){
+  const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - s.ax) * vx + (pz - s.az) * vz) / l2)) : 0;
+  return Math.hypot(px - (s.ax + vx * t), pz - (s.az + vz * t));
+}
+function aufStrasse(cx, cz, x, z, rand){
+  const d = dorfVon(cx, cz); if(!d) return false;
+  for(const s of d.strassen) if(abstandStrecke(x, z, s) < s.b / 2 + rand) return true;
+  return !!(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + rand);
+}
+FS.aufStrasse = aufStrasse;
+
+// Masse je Stil (w entlang der Strasse, d Tiefe, h Wandhoehe; dazu Dach) und Wahrzeichen (Grundriss-Halbbreite, Gesamthoehe)
+function hausMasse(stil, r){
+  if(stil === 'asien') return { w: 8 + r[0] * 4, d: 7 + r[1] * 3, h: 4 + r[2], dach: 2.4 };
+  if(stil === 'wueste') return { w: 7 + r[0] * 3, d: 7 + r[1] * 3, h: r[2] < 0.3 ? 7 : 4 + r[2] * 1.5, dach: r[3] < 0.35 ? 2.6 : 0.4 };
+  return { w: 8 + r[0] * 3, d: 7 + r[1] * 2, h: 5 + r[2] * 2, dach: 3.4 };
+}
+const WAHRZEICHEN = { europa: { hw: 10.5, hh: 26 }, asien: { hw: 6.5, hh: 19 }, wueste: { hw: 8.5, hh: 24 } };
+
+function dorfAnlegen(cx, cz, e, list){
+  const info = islandInfo(cx, cz), R = info.radius, pk = parkLocal(cx, cz), side = pk ? pk.side : 1, rl = rocketLocal(cx, cz);
+  const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2;
+  const fuji = list.find(b => b.fuji);
+  for(let i = list.length - 1; i >= 0; i--) if(list[i].type === 'house') list.splice(i, 1);    // die alten verstreuten Haeuser
+  const xc = side * Math.min(R * 0.6, R - 62);                                                    // Dorfstrasse
+  const xi = pk ? (side > 0 ? pk.xb : pk.xa) : side * 30;                                         // Zufahrt beginnt am Vorfeld
+  const xe = xc + side * 32;                                                                       // ... und endet hinter dem Dorf
+  const frei = (x, z, rand) => {
+    const r = Math.hypot(x, z);
+    if(r + rand > R * 0.9 || Math.abs(x) < 30 + rand) return false;
+    if(pk && inParkLocal(pk, x, z, rand + 2)) return false;
+    if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 6) return false;
+    if(fuji && Math.hypot(x - fuji.x, z - fuji.z) < fuji.rFuji + rand + 6) return false;
+    const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW));
+    return !(Math.abs(dw) < 0.32 && r > R * 0.5);
+  };
+  // Lage entlang der Bahn: die erste, bei der Kreuzung und Zufahrt frei sind (meist 0)
+  let z0 = null;
+  for(const z of [0, 30, -30, 55, -55]){
+    let ok = frei(xc, z, 12) && frei(xe, z, 4);
+    for(let x = xi; ok && Math.abs(x - xi) <= Math.abs(xe - xi); x += side * 8) if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + 8) ok = false;
+    if(ok){ z0 = z; break; }
+  }
+  if(z0 === null) return;
+  // Dorfstrasse: so lang, wie sie auf der Insel frei ist (je Richtung bis 75 m)
+  const lang = (dir) => { let l = 0; while(l < 75 && frei(xc, z0 + dir * (l + 8), 3)) l += 5; return l; };
+  const lp = lang(1), lm = lang(-1);
+  const strassen = [{ ax: xi, az: z0, bx: xe, bz: z0, b: STRASSE_B, y: 0.03 }];
+  if(lp + lm > 20) strassen.push({ ax: xc, az: z0 - lm, bx: xc, bz: z0 + lp, b: STRASSE_B, y: 0.034 });
+  _dorfCache.set(cx + ',' + cz, { strassen, platz: { x: xc, z: z0, r: 9 }, beton: false });
+  // Haeuser
+  let idx = 0;
+  const rn = (j) => cellRnd(cx, cz, 7000 + idx * 4 + j);
+  const setze = (x, z, dreh, art) => {
+    const r = [rn(0), rn(1), rn(2), rn(3)];
+    let m, hw, hh;
+    if(art === 'wahrzeichen'){ const W = WAHRZEICHEN[e.stil] || WAHRZEICHEN.europa; hw = W.hw; hh = W.hh; m = null; }
+    else { m = hausMasse(e.stil, r); hw = Math.max(m.w, m.d) / 2; hh = m.h + m.dach; }
+    if(!frei(x, z, hw + 1)) return false;
+    if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + hw + 1 && Math.abs(b.z - z) < (b.hw || 8) + hw + 1)) return false;
+    if(aufStrasse(cx, cz, x, z, hw - 1.5)) return false;                                          // nicht auf der Strasse
+    const w = m ? m.w : 16, d = m ? m.d : 14;
+    list.push({ x, z, type: 'house', hw, hh, hwS: hw,
+      r1: art === 'wahrzeichen' ? 1 : Math.max(0, Math.min(1, (w - 5) / 11)), r2: art === 'wahrzeichen' ? 1 : Math.max(0, Math.min(1, (d - 5) / 9)),
+      dorf: { stil: e.stil, art, dreh, r, m } });
+    idx++;
+    return true;
+  };
+  // Wahrzeichen zuerst (es ist das groesste): am Ende der Dorfstrasse, sonst am Ende der Zufahrt
+  const W = WAHRZEICHEN[e.stil] || WAHRZEICHEN.europa;
+  if(!(lp > 30 && setze(xc, z0 + lp + W.hw + 2, Math.PI, 'wahrzeichen')))
+    if(!(lm > 30 && setze(xc, z0 - lm - W.hw - 2, 0, 'wahrzeichen')))
+      setze(xe + side * (W.hw + 2), z0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 'wahrzeichen');
+  // beidseits der Dorfstrasse (die Tuer zur Strasse: Haus auf der +x-Seite schaut nach -x)
+  for(let k = 1; k <= 5; k++) for(const dir of [1, -1]){
+    const z = z0 + dir * k * HAUS_ABST;
+    if(dir > 0 ? k * HAUS_ABST > lp + 2 : k * HAUS_ABST > lm + 2) continue;
+    setze(xc + HAUS_VERSATZ, z, -Math.PI / 2, 'haus');
+    setze(xc - HAUS_VERSATZ, z, Math.PI / 2, 'haus');
+  }
+  // beidseits der Zufahrt (nicht direkt an der Kreuzung)
+  for(let x = xi + side * 14; Math.abs(x - xi) <= Math.abs(xe - xi) - 4; x += side * HAUS_ABST){
+    if(Math.abs(x - xc) < 12) continue;
+    setze(x, z0 + HAUS_VERSATZ, Math.PI, 'haus');
+    setze(x, z0 - HAUS_VERSATZ, 0, 'haus');
+  }
+}
+// Stadt: Betonstrassen im Raster zwischen den Tuermen (Engine: STEP 46, Schneise |x| < 26 um die Bahn)
+function stadtStrassen(cx, cz){
+  const info = islandInfo(cx, cz), R = info.radius, STEP = 46, N = Math.floor(R / STEP) + 1, strassen = [];
+  for(let k = -N; k < N; k++){
+    const g = (k + 0.5) * STEP, hl = Math.sqrt(Math.max(0, (R * 0.93) ** 2 - g * g));
+    if(hl < 25) continue;
+    strassen.push({ ax: g, az: -hl, bx: g, bz: hl, b: STADT_STRASSE_B, y: 0.03 });                        // laengs (wie die Bahn)
+    if(hl > 30){ strassen.push({ ax: -hl, az: g, bx: -26, bz: g, b: STADT_STRASSE_B, y: 0.034 });          // quer, links und rechts der Bahn
+                 strassen.push({ ax: 26, az: g, bx: hl, bz: g, b: STADT_STRASSE_B, y: 0.034 }); }
+  }
+  _dorfCache.set(cx + ',' + cz, { strassen, platz: null, beton: true });
+}
+function strassenBauen(g, cx, cz){
+  const d = dorfVon(cx, cz); if(!d) return;
+  const mat = d.beton ? betonMat : kiesMat;
+  for(const s of d.strassen){
+    const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 1) continue;
+    const geo = new THREE.PlaneGeometry(s.b, len, 1, Math.ceil(len / 10));           // Stuetzpunkte alle 10 m (gekruemmter Horizont)
+    geo.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set((s.ax + s.bx) / 2, ISLAND_Y + s.y, (s.az + s.bz) / 2);
+    m.rotation.y = Math.atan2(s.bx - s.ax, s.bz - s.az);
+    m.receiveShadow = true; g.add(m);
+  }
+  if(d.platz){
+    const p = new THREE.Mesh(new THREE.RingGeometry(0, d.platz.r, 24, 2).rotateX(-Math.PI / 2), platzMat);
+    p.position.set(d.platz.x, ISLAND_Y + 0.04, d.platz.z); p.receiveShadow = true; g.add(p);
+  }
+}
+
+// ---- Haeuser bauen (je Haus eine Geometrie mit Vertexfarben; Tuer lokal +z) ------------------------------------------------
+function prisma(w, h, d){                                // Satteldach: Dreieck in x-y, entlang z gezogen (Giebel vorn und hinten)
+  const x = w / 2, z = d / 2, P = [
+    -x, 0, z,  x, 0, z,  0, h, z,      x, 0, -z, -x, 0, -z,  0, h, -z,                       // Giebel
+    -x, 0, -z, -x, 0, z,  0, h, z,     -x, 0, -z,  0, h, z,  0, h, -z,                        // linke Dachflaeche
+     x, 0, z,  x, 0, -z,  0, h, -z,     x, 0, z,  0, h, -z,  0, h, z,                         // rechte Dachflaeche
+    -x, 0, -z, x, 0, -z,  x, 0, z,     -x, 0, -z,  x, 0, z, -x, 0, z ];                       // Boden
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+  return g;
+}
+const kiste = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const WAND = { europa: [0xf3ead8, 0xefe2c4, 0xe9dccb, 0xf5f0e6], asien: [0xf2efe6, 0xe9e2d0, 0xf4ece0], wueste: [0xd9b98a, 0xe1c79d, 0xcfae7f, 0xe6d2ad] };
+const DACH = { europa: [0xa8442e, 0x8c3a2b, 0x6e4a3a, 0x9a5236], asien: [0x4a4f57, 0x3d434b, 0x5a4a3c], wueste: [0xe8d9b8, 0x3f7fa8, 0xd8c39a] };
+const wahl = (l, r) => l[Math.floor(r * l.length) % l.length];
+function fenster(t, w, h, d, y, farbe, nVorn){
+  const n = nVorn || 2;
+  for(let i = 0; i < n; i++){ const x = (i - (n - 1) / 2) * (w / (n + 0.5)); if(Math.abs(x) < 1.2 && n > 1 && n % 2) continue;
+    t.push({ geo: kiste(1.1, 1.1, 0.12), farbe, pos: [x + (x === 0 ? 0 : 0), y, d / 2 + 0.03] }); }
+  for(const s of [-1, 1]) t.push({ geo: kiste(0.12, 1.1, 1.1), farbe, pos: [s * (w / 2 + 0.03), y, 0] });
+}
+function hausGeo(stil, m, r){
+  const t = [], { w, d, h } = m, wand = wahl(WAND[stil] || WAND.europa, r[0]), dach = wahl(DACH[stil] || DACH.europa, r[1]);
+  if(stil === 'asien'){
+    t.push({ geo: kiste(w, 0.6, d), farbe: 0x5b3a26, pos: [0, 0.3, 0] });                                   // dunkler Sockel
+    t.push({ geo: kiste(w, h - 0.6, d), farbe: wand, pos: [0, 0.6 + (h - 0.6) / 2, 0] });
+    for(const sx of [-1, 1]) for(const sz of [-1, 1]) t.push({ geo: kiste(0.35, h, 0.35), farbe: 0x4a2f20, pos: [sx * w / 2, h / 2, sz * d / 2] });
+    t.push({ geo: kiste(2.2, 2.3, 0.14), farbe: 0xd9cdb0, pos: [0, 1.75, d / 2 + 0.04] });                    // Schiebetuer
+    t.push({ geo: kiste(2.5, 0.16, 0.18), farbe: 0x4a2f20, pos: [0, 2.95, d / 2 + 0.06] });
+    const dg = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); dg.rotateY(Math.PI / 4);
+    t.push({ geo: dg, farbe: dach, pos: [0, h + m.dach / 2, 0], scale: [w + 2.4, m.dach, d + 2.4] });
+    t.push({ geo: kiste(w * 0.5, 0.35, 0.5), farbe: 0x2f3338, pos: [0, h + m.dach - 0.1, 0] });               // First
+    fenster(t, w, h, d, h * 0.62, 0xbfb59a, 2);
+  } else if(stil === 'wueste'){
+    t.push({ geo: kiste(w, h, d), farbe: wand, pos: [0, h / 2, 0] });
+    for(const [px, pz, sw, sd] of [[0, d / 2 - 0.15, w, 0.3], [0, -d / 2 + 0.15, w, 0.3], [w / 2 - 0.15, 0, 0.3, d], [-w / 2 + 0.15, 0, 0.3, d]])
+      t.push({ geo: kiste(sw, 0.5, sd), farbe: wand, pos: [px, h + 0.25, pz] });                             // Bruestung
+    t.push({ geo: kiste(1.3, 2.3, 0.14), farbe: 0x5a3d22, pos: [0, 1.15, d / 2 + 0.04] });
+    for(let i = 0; i < 4; i++) t.push({ geo: kiste(0.16, 0.16, 0.7), farbe: 0x6b4a2a, pos: [(i - 1.5) * w / 4.5, h - 0.4, d / 2 + 0.3] });   // Balkenkoepfe
+    fenster(t, w, h, d, h > 6 ? h * 0.72 : h * 0.6, 0x3d3226, 2);
+    if(m.dach > 1){ const kr = Math.min(w, d) * 0.3;
+      t.push({ geo: new THREE.SphereGeometry(kr, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), farbe: dach, pos: [w * 0.15, h, -d * 0.1] }); }
+  } else {
+    t.push({ geo: kiste(w, h, d), farbe: wand, pos: [0, h / 2, 0] });
+    const holz = 0x5a3d2b;                                                                                   // Fachwerk
+    for(const sx of [-1, -0.33, 0.33, 1]) t.push({ geo: kiste(0.28, h, 0.12), farbe: holz, pos: [sx * (w / 2 - 0.14), h / 2, d / 2 + 0.02] });
+    t.push({ geo: kiste(w, 0.28, 0.12), farbe: holz, pos: [0, h * 0.5, d / 2 + 0.02] });
+    t.push({ geo: kiste(w, 0.28, 0.12), farbe: holz, pos: [0, h - 0.14, d / 2 + 0.02] });
+    for(const sx of [-1, 1]) t.push({ geo: kiste(0.12, 0.28, d), farbe: holz, pos: [sx * (w / 2 + 0.02), h * 0.5, 0] });
+    t.push({ geo: kiste(1.2, 2.2, 0.14), farbe: 0x5a3a26, pos: [w * 0.18, 1.1, d / 2 + 0.05] });
+    t.push({ geo: prisma(w + 0.8, m.dach, d + 0.8), farbe: dach, pos: [0, h, 0] });
+    t.push({ geo: kiste(0.7, 1.8, 0.7), farbe: 0x7a5a4a, pos: [w * 0.22, h + m.dach * 0.55, -d * 0.2] });   // Kamin
+    fenster(t, w, h, d, h * 0.72, 0x4a6a8a, 2);
+  }
+  return bunt(t, true);
+}
+function wahrzeichenGeo(stil){
+  const t = [];
+  if(stil === 'asien'){                                     // Pagode (drei Stufen)
+    const roh = 0xb3352a, dach = 0x3d434b;
+    let y = 0;
+    for(const [b, hh, dw] of [[9, 3.6, 12.5], [7, 3.1, 10], [5, 2.7, 7.5]]){
+      t.push({ geo: kiste(b, hh, b), farbe: roh, pos: [0, y + hh / 2, 0] });
+      const dg = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); dg.rotateY(Math.PI / 4);
+      t.push({ geo: dg, farbe: dach, pos: [0, y + hh + 0.9, 0], scale: [dw, 1.8, dw] });
+      y += hh + 1.8;
+    }
+    t.push({ geo: new THREE.CylinderGeometry(0.15, 0.2, 3.2, 6), farbe: 0xd4a83a, pos: [0, y + 1.6, 0] });
+    t.push({ geo: kiste(2.4, 2.6, 0.2), farbe: 0x2a1a14, pos: [0, 1.3, 4.55] });
+  } else if(stil === 'wueste'){                             // Kuppelbau mit schlankem Turm
+    const wand = 0xe3cba0;
+    t.push({ geo: kiste(13, 8, 13), farbe: wand, pos: [0, 4, 0] });
+    t.push({ geo: new THREE.SphereGeometry(5.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), farbe: 0x3f7fa8, pos: [0, 8, 0] });
+    t.push({ geo: new THREE.CylinderGeometry(0.4, 0.4, 2, 6), farbe: 0xd4a83a, pos: [0, 14.2, 0] });
+    t.push({ geo: kiste(3, 20, 3), farbe: wand, pos: [5.5, 10, -5.5] });
+    t.push({ geo: kiste(4, 0.5, 4), farbe: 0xcfae7f, pos: [5.5, 17, -5.5] });
+    t.push({ geo: new THREE.SphereGeometry(1.5, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), farbe: 0x3f7fa8, pos: [5.5, 20, -5.5] });
+    t.push({ geo: kiste(2.6, 3.6, 0.2), farbe: 0x5a3d22, pos: [0, 1.8, 6.55] });
+    for(const s of [-1, 1]) t.push({ geo: kiste(1.2, 2, 0.15), farbe: 0x3d3226, pos: [s * 4, 5, 6.55] });
+  } else {                                                  // Kirche: Schiff mit Satteldach, Turm mit Spitze vorn
+    const wand = 0xeee6d6;
+    t.push({ geo: kiste(8, 7, 16), farbe: wand, pos: [0, 3.5, -2] });
+    t.push({ geo: prisma(8.8, 4.2, 16.8), farbe: 0x8c3a2b, pos: [0, 7, -2] });
+    t.push({ geo: kiste(5, 17, 5), farbe: wand, pos: [0, 8.5, 8] });
+    t.push({ geo: new THREE.ConeGeometry(3.2, 8.5, 8), farbe: 0x5e8f7f, pos: [0, 21.2, 8] });
+    t.push({ geo: new THREE.CylinderGeometry(1, 1, 0.15, 16), farbe: 0xf5f0e6, pos: [0, 13.5, 10.55], rot: [Math.PI / 2, 0, 0] });   // Uhr
+    t.push({ geo: kiste(1.8, 3.2, 0.2), farbe: 0x5a3a26, pos: [0, 1.6, 10.55] });
+    for(const s of [-1, 1]) for(const z of [-6, -1, 4]) t.push({ geo: kiste(0.15, 2.6, 1.1), farbe: 0x4a6a8a, pos: [s * 4.05, 4, z - 2] });
+  }
+  return bunt(t, true);
+}
+const dorfMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+let dorfBau = null;                                       // Insel, die gerade gebaut wird: Zelle -> Liste (fuer makeHouse)
+const makeHouseVorher = makeHouse;
+makeHouse = function(x, z, rnd, rnd2){
+  const b = dorfBau && dorfBau.find(q => q.dorf && q.x === x && q.z === z);
+  if(!b) return makeHouseVorher.apply(this, arguments);
+  const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
+  const g = new THREE.Group(), m = new THREE.Mesh(geo, dorfMat);
+  m.castShadow = true; m.receiveShadow = true; g.add(m);
+  g.position.set(x, ISLAND_Y, z); g.rotation.y = D.dreh;
+  return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh };
+};
+// Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
+const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
+const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
+  silber: new THREE.MeshLambertMaterial({ color: 0xc8ccd2 }), glas: new THREE.MeshLambertMaterial({ color: 0x8fb4cc }) };
+const makeTowerVorher = makeTower;
+makeTower = function(x, z, rnd, rnd2){
+  const t = makeTowerVorher.apply(this, arguments);
+  if(locale !== 'earth' || !bauStil) return t;
+  const g = t.mesh, w = t.w, h = t.h, teil = (geo, mat, sx, sy, sz, y) => { const m = new THREE.Mesh(geo, mat); m.scale.set(sx, sy, sz); m.position.y = y; g.add(m); return m; };
+  if(bauStil === 'asien'){
+    let y = h, r = w * 0.95;
+    for(let i = 0; i < 4; i++){ teil(UNIT_ZYL, turmMat.silber, r, h * 0.035, r, y + h * 0.0175); y += h * 0.035; r *= 0.78; }
+    teil(UNIT_CONE16, turmMat.silber, r * 0.5, h * 0.16, r * 0.5, y + h * 0.08);
+    t.h = y + h * 0.16;
+  } else if(bauStil === 'wueste'){
+    if(g.children[0]) g.children[0].material = turmMat.sand;
+    teil(UNIT_BOX, turmMat.sand, w * 0.7, h * 0.12, w * 0.7, h + h * 0.06);
+    teil(UNIT_CONE16, turmMat.gold, w * 0.12, h * 0.3, w * 0.12, h * 1.12 + h * 0.15);
+    t.h = h * 1.42;
+  } else {
+    teil(UNIT_BOX, turmMat.glas, w * 0.82, h * 0.07, w * 0.82, h + h * 0.035);
+    t.h = h * 1.07;
+  }
+  return t;
+};
+
+// ============================================================================================================================
+// Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume
 // ============================================================================================================================
 const buildIslandVorher = buildIsland;
 buildIsland = function(cx, cz){
   const e = A.inselAn(cx, cz);
-  bauStil = e ? e.stil : null;
+  bauStil = e ? e.stil : null; dorfBau = e ? islandBuildings(cx, cz) : null;
   let g;
-  try { g = buildIslandVorher.apply(this, arguments); } finally { bauStil = null; }
+  try { g = buildIslandVorher.apply(this, arguments); } finally { bauStil = null; dorfBau = null; }
   if(!g || !e) return g;
   if(e.stil === 'wueste') for(const o of g.children) if(o.isMesh && o.material === grassMat) o.material = wuesteMat;
+  strassenBauen(g, cx, cz);
   baeumeBauen(g, cx, cz);
   return g;
 };
 
 // Alles, was schon mit den alten Huegeln gebaut oder gemerkt wurde, neu (wie weltNeu in Abschnitt 24)
 for(const c of [_bldgCache, _rockCache, _xwpCache]) c.clear();
-_baumCache.clear();
+_baumCache.clear(); _dorfCache.clear();
 refreshIslands();
-FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum };
+FS.inselwelt = { STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse };
 })();
