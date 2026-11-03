@@ -178,6 +178,10 @@ Flachdach mit Brüstung, Balkenköpfen, manche mit Kuppel. Straßen: Kies 6 m (D
 gerade und breit genug für spätere Autos. Wolkenkratzer je Stil: asiatisch mit „Kronen“, Wüste sandfarben mit goldener Nadel,
 europäisch mit Glasaufsatz. Je Haus ein Mesh (Vertexfarben), keine InstancedMesh – die Häuser sind alle verschieden.
 
+**Flughafen komplett** (03.11.2026): Terminal quer am Vorfeld-Ende ohne Rakete, der Tower gleich daneben (außen, hinter dem Weg ins
+Dorf), auf allen 13 Dorfinseln. Bahnbefeuerung: Randlichter alle 15 m, grüne Schwellen an beiden Enden, weiße Anflugbalken hinter den
+Enden (soweit auf der Insel), unbeleuchtete Materialien – sie leuchten auch nachts.
+
 **Laternen** (03.11.2026): „Street Light Lamp“ von amurin (CC-BY-4.0, 0,2 MB, 4,8 m) an jeder Dorfstraße alle 24 m, in der Stadt alle
 40 m, abwechselnd links und rechts; der Mast ist eine harte Grenze.
 
@@ -281,7 +285,9 @@ Fische, Meeresgrund. Anzupassen: KI-Flotte (Ziele auf den 16 Inseln), Handelssch
 
 ## 8. Ariane 6
 
-- Funktioniert weiter: eine Startrampe auf 2 Inseln (z. B. eine Wüsteninsel und eine europäische), Starts wie bisher.
+- **Geändert (03.11.2026, Wunsch: „lieber einen kompletten Flughafen“):** keine Rakete mehr auf der Wiese. Sie steht als **7. Platz am
+  Vorfeld** vor dem A380 (gleicher Abstand wie die Flugzeuge), auf jeder Dorfinsel, auf der sie Platz hat (alle 13). Startrampe,
+  Start, Grenzen und Radar der Engine gelten dort wie bisher.
 - Modell: „ESA Ariane 6“ von **Clarence365**, **CC-BY-4.0**, in den Danksagungen der README genannt – die Lizenz verlangt die
   Nennung, das ist erfüllt.
 - Der Name „Ariane“ ist ein Markenname. Für ein privates, nicht kommerzielles Spiel, das eine echte Rakete zeigt, ist das

@@ -1,6 +1,7 @@
 // Flugspiel – Inselwelt, Phase 3 (INSELWELT_KONZEPT.md): die 16 Inseln bekommen einen Steckbrief und sehen nach ihrem Stil aus.
 // Laedt nach flugspiel_neu.js (braucht FS_NEU.archipel aus Abschnitt 24) und vor fgr.js/passagiere.js ist egal.
 //
+// Flughafen komplett (03.11.2026): Rakete als 7. Platz am Vorfeld vor dem A380 statt auf der Wiese, Bahnbefeuerung (Abschnitt 5d).
 // Laternen (03.11.2026): an Dorf- und Stadtstrassen (Abschnitt 5c, laterne_glb.js).
 // Teil 3c (03.11.2026): Flughafen mit Tower und Terminal im Inselstil (Abschnitt 5b), ein Weg zum Dorf.
 // Teil 3b (03.11.2026): Doerfer mit Strassen und Haeusern im Inselstil (Abschnitt 5), Staedte mit Betonstrassen und Tuermen je Stil.
@@ -537,16 +538,18 @@ makeHouse = function(x, z, rnd, rnd2){
   return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh };
 };
 // ---- 5b. Flughafen: Tower und Terminal (Teil 3c) ---------------------------------------------------------------------------
-// Das Terminal steht quer am einen Ende des Vorfelds (Tuer zum Vorfeld, 24 x 12 m), der Tower am anderen (Kanzel in ~20 m Hoehe).
-// Welches Ende: das, an dem kein Steg liegt. Ein Weg fuehrt aussen am Vorfeld entlang vom Terminal zur Zufahrt des Dorfs.
+// Das Terminal steht quer am einen Ende des Vorfelds (Tuer zum Vorfeld, 24 x 12 m), der Tower daneben (Kanzel in ~20 m Hoehe).
+// Ein Weg fuehrt aussen am Vorfeld entlang vom Terminal zur Zufahrt des Dorfs.
 const FLUGHAFEN = { terminal: { hw: 12, hh: 11 }, flugturm: { hw: 3.5, hh: 25 } };
 function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
   if(!pk) return null;
   const info = islandInfo(cx, cz), R = info.radius, side = pk.side, aussen = side > 0 ? pk.xb : pk.xa;
-  const stegNah = (x, z) => { const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); return Math.abs(dw) < 0.4 && Math.hypot(x, z) > R * 0.45; };
-  // Terminal am +z-Ende, Tower am -z-Ende – oder umgekehrt, wenn der Steg am +z-Ende liegt
-  let tz = pk.zb + 12, wz = pk.za - 14, tDreh = Math.PI, wDreh = 0;
-  if(stegNah(side * 38, tz) || stegNah(side * 40, -wz) && !stegNah(side * 40, wz)){ tz = pk.za - 12; wz = pk.zb + 14; tDreh = 0; wDreh = Math.PI; }
+  // Terminal quer am Vorfeld-Ende OHNE Rakete (die steht als 7. Platz vor dem A380, Abschnitt 5d), der Tower gleich daneben, aussen
+  // hinter dem Weg ins Dorf. Ohne Rakete: das Ende ohne Steg.
+  const stegNah = (x, z) => { const a = Math.atan2(z, x), dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); return Math.abs(dw) < 0.35 && Math.hypot(x, z) > R * 0.7; };
+  let ende = rl ? -Math.sign(rl.z) : 1;
+  if(!rl && stegNah(side * 38, pk.zb + 12)) ende = -1;
+  const tz = ende > 0 ? pk.zb + 12 : pk.za - 12, tDreh = ende > 0 ? Math.PI : 0;
   const out = {};
   const setze = (art, x, z, dreh) => {
     const F = FLUGHAFEN[art];
@@ -557,7 +560,7 @@ function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
     return true;
   };
   if(setze('terminal', side * 38, tz, tDreh)) out.weg = { x: aussen + side * 3, z: tz };
-  setze('flugturm', side * 40, wz, wDreh);
+  setze('flugturm', aussen + side * 12, tz, tDreh);
   return out;
 }
 function terminalGeo(stil){
@@ -683,6 +686,53 @@ function trifftLaterne(x, y, z){
   return false;
 }
 
+// ---- 5d. Flughafen komplett: Rakete als 7. Platz am Vorfeld, Lichter an der Bahn (Wunsch 03.11.2026) ------------------------
+// "Nimm lieber die Rakete erstmal weg, lieber einen kompletten Flughafen, vielleicht inkl. Lichtern entlang des Runways. Die Rakete
+// koennen wir auf dem Parkplatz platzieren, wenn Platz ist – nach dem A380, also 7. Parkplatz."
+// Rakete: rocketLocal der Engine gibt fuer die Archipel-Inseln den Platz vor dem A380 zurueck (in der Vorfeld-Reihe, PARK_LUFT Abstand),
+// wenn er auf die Insel passt; Startrampe, Start, Grenzen und Radar der Engine gelten dort wie bisher. Keine Rakete mehr auf der Wiese.
+const rocketLocalVorher = rocketLocal;
+rocketLocal = function(cx, cz){
+  const e = locale === 'earth' && A.inselAn(cx, cz);
+  if(!e) return rocketLocalVorher.apply(this, arguments);
+  const key = cx + ',' + cz;
+  if(_rockCache.has(key)) return _rockCache.get(key);
+  let r = null;
+  const pk = parkLocal(cx, cz), info = islandInfo(cx, cz);
+  if(pk && info && typeof PARK_REIHE !== 'undefined'){
+    const u = []; let a = 0;
+    for(const [, w] of PARK_REIHE){ u.push(a + w / 2); a += w + PARK_LUFT; }
+    const mitte = (u[2] + PARK_REIHE[2][1] / 2 + u[3] - PARK_REIHE[3][1] / 2) / 2;          // wie parkSlots
+    const ur = -(PARK_LUFT + PAD_R + 1), x = pk.cx, z = pk.side * (ur - mitte);               // vor dem A380 (u = 0 ist seine Kante)
+    if(Math.hypot(Math.abs(x) + PAD_R, Math.abs(z) + PAD_R) < info.radius * 0.88) r = { x, z };
+  }
+  _rockCache.set(key, r);
+  return r;
+};
+// Bahnbefeuerung: Randlichter alle 15 m (gelblich weiss), Schwellen an beiden Enden (gruen), Anflugbalken hinter den Enden (weiss),
+// solange sie auf der Insel liegen. Unbeleuchtete Materialien (MeshBasic): sie leuchten auch nachts. Keine Grenze (flach und klein).
+const LICHT = { rand: new THREE.MeshBasicMaterial({ color: 0xfff1b8 }), schwelle: new THREE.MeshBasicMaterial({ color: 0x5cff7a }),
+  anflug: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
+const LICHT_GEO = new THREE.BoxGeometry(0.4, 0.35, 0.4); GETEILT.add(LICHT_GEO);
+function bahnLichter(g, cx, cz){
+  const info = islandInfo(cx, cz); if(!info) return;
+  const R = info.radius, rw = Math.min(260, R * 1.4), y = ISLAND_Y + 0.18, je = { rand: [], schwelle: [], anflug: [] };
+  for(let z = -rw / 2; z <= rw / 2 + 0.1; z += 15) for(const x of [-12.8, 12.8]) je.rand.push([x, z]);
+  for(const s of [-1, 1]){
+    for(let i = 0; i < 8; i++) je.schwelle.push([-10.5 + i * 3, s * (rw / 2 + 0.6)]);
+    for(let d = 12; d <= 60; d += 12){ const z = s * (rw / 2 + d); if(Math.abs(z) > R * 0.95) break;
+      for(let i = -2; i <= 2; i++) je.anflug.push([i * 2, z]); }
+  }
+  const m = new THREE.Matrix4();
+  for(const art in je){
+    const l = je[art]; if(!l.length) continue;
+    const im = new THREE.InstancedMesh(LICHT_GEO, LICHT[art], l.length);
+    l.forEach(([x, z], i) => { m.makeTranslation(x, y, z); im.setMatrixAt(i, m); });
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false;
+    g.add(im);
+  }
+}
+
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
 const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
 const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
@@ -722,6 +772,7 @@ buildIsland = function(cx, cz){
   if(e.stil === 'wueste') for(const o of g.children) if(o.isMesh && o.material === grassMat) o.material = wuesteMat;
   strassenBauen(g, cx, cz);
   laternenBauen(g, cx, cz);
+  bahnLichter(g, cx, cz);
   baeumeBauen(g, cx, cz);
   return g;
 };
