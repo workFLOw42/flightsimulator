@@ -23,7 +23,7 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 const TYP = {
   feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
   porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
-             DRIFT: { AB: 80 / 3.6, HAFT: 3.2, EXTRA: 0.35 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
+             DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
