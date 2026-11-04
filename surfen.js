@@ -848,4 +848,8 @@ updateCamera = function(){
 };
 // fuer Tests und die Konsole
 sf._intern = { wellenY, wellenMesh, wellenBauen, wellenWeg, rahmen, reiheH, reiheX, profil, ab, feldGewicht, strandAus, heimNah, brettG, get kal(){ return kal; }, front: () => _wF };
+// Live-Befund 04.11.2026 (Heimatinsel: Leuchtturm nicht beim Brett): die Engine baut die Startinsel schon beim Laden, bahn.js rechnet sie neu
+// und baut sie wieder auf - bevor diese Datei geladen war. Der Leuchtturm (inselwelt.js leuchtturmAnlegen) kannte den Surfstrand noch nicht.
+// Darum hier noch einmal alles neu rechnen (Bauwerkslisten und Inseln), jetzt mit FS.surfen.
+if(FS.inselwelt && FS.inselwelt.neuRechnen) FS.inselwelt.neuRechnen();
 })();
