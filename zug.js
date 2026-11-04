@@ -21,6 +21,20 @@ const V_MAX = 300 / 3.6, BESCHL = 1.6, BREMS = 3.5, ROLL = 0.12, WAGEN = 25, ZUG
 const zug = { g: null, wagen: [], linie: 'ring', ex: -1, s: 0, v: 0, schub: 0, spurZiel: 0, gestellt: -1, kommtVon: -1, kopie: { ox: 0, oz: 0 }, bf: null };
 FS.zug = zug;
 let fahrt = false;                                           // sitzt man drin?
+// Der Zug ist ein eigenes Fahrzeug (Live-Wunsch 04.11.2026): Radar an (flugspiel_neu.js hudKlassen/updateRadar fragen FS.zugFahrt),
+// eigenes Symbol, Blickrichtung = Fahrtrichtung
+FS.zugFahrt = () => fahrt;
+const radarEigenArtZug = radarEigenArt;
+radarEigenArt = function(){ return fahrt ? 'zug' : radarEigenArtZug.apply(this, arguments); };
+const radarSymbolZug = radarSymbol;
+radarSymbol = function(g, x, y, art, rot, laenge, col){
+  if(art !== 'zug') return radarSymbolZug.apply(this, arguments);
+  const L = laenge || 16, b = L * 0.2;                         // drei Wagen hintereinander, Spitze vorn (oben) auf dem Ort
+  g.save(); g.translate(x, y); g.rotate(rot || 0); g.fillStyle = col || '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, 0); g.lineTo(b, L * 0.18); g.lineTo(b, L * 0.32); g.lineTo(-b, L * 0.32); g.lineTo(-b, L * 0.18); g.closePath(); g.fill(); g.stroke();
+  for(const [a, e] of [[0.36, 0.66], [0.7, 1]]){ g.beginPath(); g.rect(-b, L * a, 2 * b, L * (e - a)); g.fill(); g.stroke(); }
+  g.restore();
+};
 
 // ---- Modell ----------------------------------------------------------------------------------------------------------------
 function laden(){
@@ -218,7 +232,8 @@ const updateEvaZug = updateEva;
 updateEva = function(dt){
   if(!fahrt) return updateEvaZug.apply(this, arguments);
   const m = lage(WAGEN);
-  if(eva && eva.group){ eva.group.position.set(m.x + zug.kopie.ox, m.y + 1, m.z + zug.kopie.oz); eva.group.visible = false; eva.vy = 0; }
+  if(eva && eva.group){ eva.group.position.set(m.x + zug.kopie.ox, m.y + 1, m.z + zug.kopie.oz); eva.group.visible = false; eva.vy = 0;
+    eva.yaw = Math.atan2(m.ux, m.uz) - Math.PI; }                     // Radar (Engine: Kurs = eva.yaw + PI) zeigt in Fahrtrichtung
 };
 
 // ---- Der Zug ist immer da: zu Fuss auf einer Insel mit Bahnhof wartet er dort ------------------------------------------------
