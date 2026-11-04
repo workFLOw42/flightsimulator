@@ -344,7 +344,10 @@ function anzeigen(){
   if(!fahrt){ anzeige.style.display = 'none'; return; }
   const k = lage(0), tunnel = k.typ === 'erde', teile = [];
   const km = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
-  if(zug.wechsel !== null && zug.linie === 'ring'){                     // Weiche: "Stadt (km) <- Ring – Express -> Stadt (km)"
+  // Weichenhinweis erst ab dem Haltepunkt (Live-Wunsch 04.11.2026: beim Einfahren in den Bahnhof verwirrte er – es gilt die Weiche hinter dem
+  // Bahnsteig); waehlen kann man weiterhin im ganzen Bereich (wahlbereich)
+  const amHalt = (k) => { const Bv = BAHNHOF.find(b => b.nr === EXPRESS_TEILE[k].von); if(!Bv) return true; let d = zug.s - Bv.i; d -= Math.round(d / NR) * NR; return d * DS >= MITTE - 1; };
+  if(zug.wechsel !== null && zug.linie === 'ring' && amHalt(zug.wechsel)){   // Weiche: "Stadt (km) <- Ring – Express -> Stadt (km)"
     const T = EXPRESS_TEILE[zug.wechsel], R = ringHalt(), Bz = BAHNHOF.find(b => b.nr === T.nach);
     let a = T.vonRing - zug.s; a -= Math.floor(a / NR) * NR; let r = Bz ? Bz.i - T.bisRing : 0; r -= Math.floor(r / NR) * NR;
     const ex = (a + T.P.length - 1 + r) * DS + MITTE, wahl = (an, t) => an ? '<b>' + t + '</b>' : '<span style="opacity:.55">' + t + '</span>';
