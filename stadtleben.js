@@ -17,7 +17,7 @@ const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki'], ['HCH']];   // Gruppen; H
 // Wie oft (Live-Wunsch 04.11.2026): jede Figur 2x im Dorf, 4x in der kleinen Stadt (Dorf ab KLEINSTADT Haeusern), 8x in der Wolkenkratzer-
 // stadt – also doppelt so viele Paare; Feuerwehrautos 1 / 2 / 6. HEIM_R / START_R: m um den Flughafen, in der grossen Stadt weiter.
 const ART = { dorf: { je: 2, autos: 1, heim: 150, start: 120 }, kleinstadt: { je: 4, autos: 2, heim: 150, start: 120 }, stadt: { je: 8, autos: 6, heim: 220, start: 160 } };   // je: wie oft jede Gruppe
-const KLEINSTADT = 40, GEH_RAND = 0.9, GEH_ABBIEGEN = 0.4, AUTO_V = 7, AUTO_ABBIEGEN = 0.5, AUTO_FOLGE = 14;
+const KLEINSTADT = 40, GEH_RAND = 0.2, GEH_ABBIEGEN = 0.4, AUTO_V = 7, AUTO_ABBIEGEN = 0.5, AUTO_FOLGE = 14;
 const R_MENSCH = 0.55, R_TIER = 0.45, AUTO_HALB = { b: 1.5, l: 4.3 };   // Grenzen (die eigene Figur hat selbst etwa 0,3 m)
 const SCHATTEN = { HCH: 0.7, Joshi: 0.6, Samu: 0.7, Fuchsi: 0.5, Barki: 0.5 }, STAUB = { HCH: 1.3, Joshi: 1.1, Samu: 1.3, Fuchsi: 0.9, Barki: 0.8 };
 const leben = { key: null, geher: [], autos: [], netz: null, info: null, heim: null, art: ART.dorf };
@@ -94,12 +94,20 @@ function geherNeu(netz, k){
 }
 // steht die eigene Figur an (x, z)? (dann warten die anderen)
 function imWeg(x, z, r){ const p = eva.group.position; return Math.hypot(p.x - x, p.z - z) < r; }
+// steht ein Feuerwehrauto auf (x, z)? (Rechteck plus rand)
+function inBox(a, x, z, rand){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
+  return Math.abs(dx * c - dz * s) < AUTO_HALB.b + rand && Math.abs(dx * s + dz * c) < AUTO_HALB.l + rand; }
+function imAuto(x, z, rand){ return leben.autos.some(a => inBox(a, x, z, rand)); }
+// ist jemand (Figur, Tier, man selbst) naeher als r an (x, z)?
+function jemandNah(x, z, r){ if(imWeg(x, z, r)) return true; return leben.geher.some(w => Math.hypot(w.g.position.x - x, w.g.position.z - z) < r || (w.tier && Math.hypot(w.tier.position.x - x, w.tier.position.z - z) < r)); }
 // Figur einen Schritt weiter: an einer Ecke ggf. abbiegen (weit vom Flughafen: zu ihm hin), am Ende umdrehen
 function geherSchritt(netz, w, dt){
   const S = netz.S, H = leben.heim; let s = S[w.i];
   if(w.warte > 0){ w.warte -= dt; return; }
   const vor = lage(S, { i: w.i, s: w.s + w.dir * 0.6, q: w.q });
-  if(imWeg(vor.x, vor.z, R_MENSCH + 0.35)){ w.warte = 0.4; return; }           // man steht im Weg: kurz warten
+  if(imWeg(vor.x, vor.z, R_MENSCH + 0.35)){ w.warte = 0.4; return; }          // man steht im Weg: kurz warten
+  if(imAuto(vor.x, vor.z, R_MENSCH)){ w.block = (w.block || 0) + dt; if(w.block > 2){ w.dir = -w.dir; w.block = 0; } return; }   // Auto im Weg: warten, nach 2 s umkehren
+  w.block = 0;
   const p0 = lage(S, w), weit = Math.hypot(p0.x - H.x, p0.z - H.z) > w.heimR;
   w.kehr -= dt;
   if(weit && w.kehr <= 0 && ((p0.x - H.x) * s.ux + (p0.z - H.z) * s.uz) * w.dir > 0){ w.dir = -w.dir; w.kehr = 6; }   // laeuft weg: umdrehen
@@ -126,14 +134,16 @@ function geherSchritt(netz, w, dt){
 // Tier "bei Fuss" (Live-Wunsch 04.11.2026): neben seinem Menschen, auf der Seite weg von der Fahrbahn (TIER_AUSSEN m weiter aussen, noch auf
 // der Strassenkante) und TIER_HINTER m hinter ihm; es gleitet hin (an der Ecke wechselt die Aussenseite um 90 Grad – kein Sprung) und
 // bleibt stehen, wenn man im Weg steht.
-const TIER_AUSSEN = 0.7, TIER_HINTER = 0.3;
+// Seit 04.11.2026 (Live-Wunsch: das Auto kam an den Gruppen nicht vorbei): Menschen am Strassenrand (GEH_RAND), Tiere daneben auf der Wiese,
+// 0,45 m ausserhalb der Kante – die Laternen stehen bei 1,2 m (Radius 0,3), es bleibt gut 0,25 m Luft.
+const TIER_AUSSEN = 0.65, TIER_HINTER = 0.3;
 function tierZiel(S, w){ return lage(S, { i: w.i, s: w.s - w.dir * TIER_HINTER, q: Math.sign(w.q || 1) * (Math.abs(w.q) + TIER_AUSSEN) }); }
 function tierSchritt(netz, w, dt){
   if(!w.tier) return;
   const z = tierZiel(netz.S, w), a = w.tier.position, dx = z.x - a.x, dz = z.z - a.z, d = Math.hypot(dx, dz);
   if(d < 0.01) return;
   const schritt = Math.min(d, Math.max(w.v * 1.6, d * 3) * dt), nx = a.x + dx / d * schritt, nz = a.z + dz / d * schritt;
-  if(imWeg(nx, nz, R_TIER + 0.35)) return;
+  if(imWeg(nx, nz, R_TIER + 0.35) || imAuto(nx, nz, R_TIER)) return;
   a.x = nx; a.z = nz; a.y = z.y;
 }
 // Feuerwehrauto: Fahrbahnmitte plus Spur (rechts in Fahrtrichtung), weich auf die neue Spur nach dem Abbiegen
@@ -151,16 +161,26 @@ function autoNeu(netz){
 const AUTO_LUFT = 0.7, AUTO_VORN = 7;
 function imKorridor(a, s, ox, oz, spur){                   // liegt (ox, oz) vor/neben dem Auto in der Spur (seitlich ab Strassenmitte)?
   const cx = s.ax + s.ux * a.s, cz = s.az + s.uz * a.s, vor = ((ox - cx) * s.ux + (oz - cz) * s.uz) * a.dir, quer = (ox - cx) * s.nx + (oz - cz) * s.nz;
-  return vor > -AUTO_HALB.l && vor < AUTO_HALB.l + AUTO_VORN && Math.abs(quer - spur) < AUTO_HALB.b + AUTO_LUFT;
+  return vor > -AUTO_HALB.l && vor < AUTO_HALB.l + AUTO_VORN && Math.abs(quer - spur) < AUTO_HALB.b + 0.4;   // 0,4 m: Koerper der Figur plus Luft
 }
+const richtung = (s, dir) => Math.atan2(s.ux * dir, s.uz * dir) + Math.PI;   // rotation.y des Autos (Front -Z) auf Stueck s in Fahrtrichtung dir
+const WENDE_R = 5.2, WENDE_V = 0.9;                        // m frei um das Auto (es ueberstreicht beim Drehen 4,55 m), rad/s
 function autoSchritt(netz, a, dt){
   const S = netz.S; let s = S[a.i];
   a.t += dt;
+  if(a.wende){                                             // am Ende: stehen, warten bis frei, dann langsam umdrehen
+    a.fahrt = 0;
+    if(!jemandNah(a.g.position.x, a.g.position.z, WENDE_R)){ const r = a.g.rotation.y, d = Math.atan2(Math.sin(a.wende - r), Math.cos(a.wende - r)), st = Math.min(Math.abs(d), WENDE_V * dt);
+      a.g.rotation.y = r + Math.sign(d) * st; if(Math.abs(d) <= st + 1e-3){ a.dir = -a.dir; a.wende = null; a.g.rotation.y = richtung(s, a.dir); } }
+    blaulicht(a); return;
+  }
   const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // n zeigt links von u
   const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position); if(w.tier) anderen.push(w.tier.position); }
   const frei = (spur) => !anderen.some(p => imKorridor(a, s, p.x, p.z, spur));
   const ich = eva.group.position, ichVorn = imKorridor(a, s, ich.x, ich.z, a.q);
-  let soll = rechts, halt = ichVorn;
+  // gedrehter Umriss (beim Eindrehen nach dem Abbiegen): ist jemand dicht dran, rollt es nicht weiter, dreht sich aber zu Ende
+  const dicht = anderen.some(p => inBox(a, p.x, p.z, 0.6)) || inBox(a, ich.x, ich.z, 0.6);
+  let soll = rechts, halt = ichVorn || dicht;
   if(!halt && !frei(rechts)){ if(frei(0)) soll = 0; else halt = true; }
   const vorn = { x: a.g.position.x + s.ux * a.dir * (AUTO_HALB.l + 2), z: a.g.position.z + s.uz * a.dir * (AUTO_HALB.l + 2) };
   const vorAuto = leben.autos.some(b => b !== a && Math.hypot(b.g.position.x - vorn.x, b.g.position.z - vorn.z) < AUTO_FOLGE / 2 && b.dir === a.dir && b.i === a.i);   // Abstand zum Vordermann
@@ -169,19 +189,24 @@ function autoSchritt(netz, a, dt){
   for(const k of s.kreuz){
     if((alt - k.s) * (a.s - k.s) > 0 || alt === k.s) continue;
     if(Math.random() > AUTO_ABBIEGEN) continue;
+    if(jemandNah(s.ax + s.ux * k.s, s.az + s.uz * k.s, WENDE_R)) continue;   // an der Kreuzung steht jemand: geradeaus
     const andere = S[k.j]; a.i = k.j; a.s = k.sj; a.dir = Math.random() < 0.5 ? 1 : -1;
     if(a.s < 6) a.dir = 1; if(a.s > andere.l - 6) a.dir = -1;
     a.q = 0; break;                                        // ueber die Kreuzungsmitte auf die neue Spur einschwenken
   }
   s = S[a.i];
-  if(a.s < 4){ a.s = 4; a.dir = 1; } if(a.s > s.l - 4){ a.s = s.l - 4; a.dir = -1; }
+  if(a.s < 4 && a.dir < 0){ a.s = 4; a.wende = richtung(s, 1); } if(a.s > s.l - 4 && a.dir > 0){ a.s = s.l - 4; a.wende = richtung(s, -1); }
   if(a.i !== vorI || a.dir !== vorDir) soll = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // abgebogen/gewendet
   a.q += (soll - a.q) * Math.min(1, dt * 1.5);
   const x = s.ax + s.ux * a.s + s.nx * a.q, z = s.az + s.uz * a.s + s.nz * a.q;
-  const dx = x - a.g.position.x, dz = z - a.g.position.z;
   a.g.position.set(x, s.y, z);
-  if(Math.hypot(dx, dz) > 0.01){ const ziel = Math.atan2(dx, dz) + Math.PI, alt2 = a.g.rotation.y; a.g.rotation.y = alt2 + Math.atan2(Math.sin(ziel - alt2), Math.cos(ziel - alt2)) * Math.min(1, dt * 6); }
-  const beacon = a.g.userData.beacon;                       // Blaulicht wie bei der Feuerwehr der Engine
+  // immer entlang der Strasse (nicht nach der Bewegung: beim Spurwechsel schwenkte sonst das Heck auf den Gehweg); nach dem Abbiegen weich
+  const ziel = richtung(s, a.dir), alt2 = a.g.rotation.y;
+  if(!dicht) a.g.rotation.y = alt2 + Math.atan2(Math.sin(ziel - alt2), Math.cos(ziel - alt2)) * Math.min(1, dt * 4);   // dicht daneben jemand: auch nicht weiterdrehen
+  blaulicht(a);
+}
+function blaulicht(a){                                     // wie bei der Feuerwehr der Engine
+  const beacon = a.g.userData.beacon;
   if(beacon && typeof blueMat !== 'undefined') beacon.material = (Math.floor(a.t * 6) % 2 === 0) ? blueMat : darkMat;
 }
 // a) harte Grenzen fuer die eigene Figur: Menschen und Tiere als Kreis, das Auto als gedrehtes Rechteck (nur in Bodennaehe)
