@@ -342,6 +342,7 @@ if(ST[9]) ST[9].schiff = 'weg';
 const beladen = (nr) => !!ST[nr] && ((ST[nr].schiff === 'da' && ST[nr].c.every(c => c >= 0)) || ST[nr].schiff === 'voll');
 // ein leeres Schiff ohne Container am Kai bekommt neue Container (jeder Hafen hat immer etwas zu tun)
 function auffuellen(){ for(const nr of STAEDTE) if(ST[nr].schiff === 'da' && ST[nr].c.every(c => c === -2)) ST[nr].c = [-1, -1, -1, -1]; }
+const schiffDa = (nr) => !!ST[nr] && ST[nr].schiff !== 'weg';         // am Liegeplatz liegt ein Schiff (leer, teilbeladen oder voll)
 const kranMoeglich = (nr) => !!ST[nr] && ST[nr].schiff === 'da' && ST[nr].c.some(c => c === -1);
 const instanzen = new Map();                                 // Zelle 'cx,cz' -> Hafen-Instanz (Teil der Inselgruppe)
 function geaendert(nr){ for(const I of instanzen.values()) if(I.nr === nr) stellen(I); }
@@ -849,7 +850,9 @@ function anlegeZiel(){
 function schiffEinsteigen(K){
   const von = K.nr, ziel = naechsteStadt(von), voll = ST[von].schiff === 'voll';
   ST[von].schiff = 'weg';
-  if(!voll) ST[von].c = [-2, -2, -2, -2];                                 // die 4 geladenen Container fahren mit (volles Schiff: Kai bleibt)
+  const anBord = voll ? null : ST[von].c.map(c => c >= 0 ? c : null);   // Lueckennummern der geladenen Container
+  if(!voll) ST[von].c = ST[von].c.map(c => c >= 0 ? -2 : c);              // geladene fahren mit, ungeladene bleiben am Kai (volles Schiff: Kai bleibt)
+  fahrt.anBord = anBord;
   fahrt.tausch = null;
   if(ziel !== von && ST[ziel] && ST[ziel].schiff !== 'weg'){              // das Schiff am Ziel macht den Liegeplatz frei (liegt dann am Start)
     fahrt.tausch = ST[ziel].schiff;
@@ -858,6 +861,7 @@ function schiffEinsteigen(K){
   geaendert(von); geaendert(ziel);
   fahrt.vollModell = voll;
   fahrtBauen(); fahrtModelle();
+  if(fahrt.cont) fahrt.cont.forEach((m, i) => { m.visible = !fahrt.anBord || fahrt.anBord.includes(i); });   // nur belegte Luecken
   const b = welt(K, SCHIFF_X, 0);
   Object.assign(fahrt, { aktiv: true, von, ziel, x: b.x, z: b.z, psi: -K.P.a, v: 0, schub: 0, y: 0, kam: null, stossT: 0 });
   scene.add(fahrt.g); fahrt.g.visible = true; fahrtStellen();
@@ -973,7 +977,7 @@ evaBoardY = function(){
     if(beladen(K.nr)){ hinweis('Das Schiff ist schon beladen – geh zur Gangway (gelbes Y) und steig ein!', 5); return; }
     hinweis(ST[K.nr] && ST[K.nr].schiff === 'weg' ? 'Der Liegeplatz ist frei – hier legt bald ein Schiff an. Bring eins her!' : 'Hier sind gerade keine Container zum Laden.', 5); return;
   }
-  if(K && K.amGang && beladen(K.nr)){ schiffEinsteigen(K); return; }
+  if(K && K.amGang && schiffDa(K.nr)){ schiffEinsteigen(K); return; }   // seit 04.11.2026: auch leer oder teilbeladen (Laden und Fahren unabhaengig)
   return evaBoardYHafen.apply(this, arguments);
 };
 const yZusatzHafen = FS.yZusatz, _yv = new THREE.Vector3();
@@ -983,7 +987,7 @@ FS.yZusatz = function(){
     if(fahrt.aktiv) return anlegeZiel() ? _yv.set(fahrt.x, 36, fahrt.z) : false;
     const K = amHafen();
     if(K && K.amKran && kranMoeglich(K.nr)){ const p = welt(K, -6, 0); return _yv.set(p.x, KAI_Y + 5, p.z); }
-    if(K && K.amGang && beladen(K.nr)){ const p = welt(K, KAI_X - 1, GANG_Z); return _yv.set(p.x, KAI_Y + 4, p.z); }
+    if(K && K.amGang && schiffDa(K.nr)){ const p = welt(K, KAI_X - 1, GANG_Z); return _yv.set(p.x, KAI_Y + 4, p.z); }
   }
   return yZusatzHafen ? yZusatzHafen.apply(this, arguments) : null;
 };
@@ -1047,17 +1051,7 @@ function schritt(dt){
   if(fahrt.aktiv){ if(fahrt.stossT > 0) fahrt.stossT -= dt; fahrtKamera(dt); }
   kranHud(); planZeigen(); fahrtAnzeige();
   // Erster Besuch am Hafen: kurzer Hinweis
-  if(!kran.aktiv && !fahrt.aktiv && bild % 20 === 0){
-    const K = amHafen();
-    if(K && K.hx > RAMPE_IN - 30 && K.hx < 60 && Math.abs(K.hz) < KAI_L / 2 + 30){
-      if(zuletztNah !== K.nr && !hinwT){
-        zuletztNah = K.nr;
-        hinweis(kranMoeglich(K.nr) ? 'Ein Hafen! Am Kran (gelbes Y) kannst du die Container aufs Frachtschiff laden.'
-          : beladen(K.nr) ? 'Das Frachtschiff ist beladen – steig an der Gangway mit Y ein und fahr los!'
-          : 'Ein Hafen mit freiem Liegeplatz – bring ein Frachtschiff her!', 7);
-      }
-    } else if(!K) zuletztNah = 0;
-  }
+  // (bis 04.11.2026 hier eine Ankuendigung beim Naeherkommen: "Ein Hafen! Am Kran ..." – entfernt, Live-Wunsch)
 }
 const camHafen = updateCamera;
 updateCamera = function(){
