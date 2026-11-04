@@ -1165,6 +1165,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Llama, Rabbit, Rabbit Baby, Squirrel, Moose – Animated Low Poly, CC-BY-NC-4.0 (aus dem Geheimland) | **WildPoly3D** |
 | Wooden Duck Toy (Entchen auf den Seen), CC-BY-4.0 | **Ujjwal Chauhan** |
 | Godzilla-Töne: „Godzilla Roars“ (freesound_community), „Kamata grito“ (skullhuskxen), „Colossal Footsteps“ (Dragon Studio) – Pixabay-Lizenz | Pixabay |
+| Zuggeräusch: „8 Freight Train“ (freesound_community, Pixabay-ID 58909) – Pixabay-Lizenz | Pixabay |
 | Ring-Billed Gull (sitzend und in Flight), CC-BY-4.0 | **Oregon State University Ecampus** (osuecampus) |
 | Spielfigur FGR (eigenes Foto → Google Gemini → Bambu Lab MakerWorld → Adobe Mixamo, 24 Animationen) | **workFLOw42** |
 | Passagiere im A380: Joshi und Samu (Figuren aus „Das Geheimland“ und „Reise nach Japan“, gleicher Weg wie FGR) | **workFLOw42** |
