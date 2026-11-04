@@ -345,7 +345,8 @@ function kopieNah(nr, x, z){
 const ST = {};
 for(const nr of STAEDTE) ST[nr] = { c: [-1, -1, -1, -1], schiff: 'da' };
 if(ST[15]){ ST[15].schiff = 'voll'; ST[15].c = [-2, -2, -2, -2]; }
-if(ST[9]) ST[9].schiff = 'weg';
+// (bis 04.11.2026 startete Insel 9 ohne Schiff – Live-Befund: man landet am Hafen und es liegt keins da. Seit Laden und Fahren unabhaengig
+// sind, liegt ueberall eins; bei einer Fahrt macht das Ziel seinen Liegeplatz frei, sein Schiff liegt danach am Start: schiffEinsteigen/anlegen)
 // mit Y an der Gangway abfahren: mit dem Kran beladen oder volles Schiff
 const beladen = (nr) => !!ST[nr] && ((ST[nr].schiff === 'da' && ST[nr].c.every(c => c >= 0)) || ST[nr].schiff === 'voll');
 // ein leeres Schiff ohne Container am Kai bekommt neue Container (jeder Hafen hat immer etwas zu tun)
