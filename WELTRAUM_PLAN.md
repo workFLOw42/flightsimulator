@@ -18,6 +18,10 @@ fliegt und dort landet. Mars und Sonne kann er umkreisen.
 
 ## Status
 
+> **04.11.2026 – aufgeräumt:** Todesstern, Hangar, Sternenzerstörer, Razor Crest, Serenity, Enterprise und Millennium Falcon sind entfernt
+> (auch das Andocken und der Hangar-Start). Es bleiben KI-X-Wings, Space Shuttle, Ariane; die ISS ist Kulisse. Der Rest dieses Plans ist
+> das Bauprotokoll von damals.
+
 - [x] **Etappe 1** — X-Wing als spielbares Modell mit VTOL (Erde) — *fertig 23.08.2026*
 - [x] **Etappe 2** — Weltall-Übergang, Erdkugel, Mondlandung — *fertig 23.08.2026*
 - [x] **Etappe 3** — Hyperraum, Mars, Sonne — *fertig 23.08.2026*

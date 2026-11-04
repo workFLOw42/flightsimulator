@@ -13,7 +13,7 @@ Offene Punkte stehen in **[TODO.md](TODO.md)**.
 - Läuft in **Chrome / Edge** am besten (Firefox/Safari eingeschränkt bei Controller/Vibration).
 - Am Handy: **Bluetooth-Controller** koppeln (z.B. 8BitDo), dann im Chrome-Menü
   „Zum Startbildschirm hinzufügen“ → startet im Vollbild wie eine App.
-- **Ton** ist standardmäßig aus (D-Pad ↓ bzw. Taste **N** schaltet ihn an).
+- **Ton** ist standardmäßig an (D-Pad ↓ bzw. Taste **N** schaltet ihn aus und wieder an).
 
 ## 🕹️ Steuerung
 
@@ -25,14 +25,15 @@ Offene Punkte stehen in **[TODO.md](TODO.md)**.
 | Schub 0–100 % | rechter Stick ↕ | W / S |
 | **Umsehen** (nur zu Fuß) | rechter Stick ↕←→ | I / J / K / L |
 | Vollgas | — | Leertaste |
-| **Boost** (halten): 100 % + extra Schub | X | Shift |
-| **Bremse / Umkehrschub** (halten) | A | C |
-| **Ein- und aussteigen, umsteigen** | Y | Y |
-| Aktion (modellabhängig, s.u.) · im Weltall **Laser** · zu Fuß **hüpfen** | B | B |
+| **Boost** (halten): 100 % + extra Schub | — *(seit 04.11.2026 nur Tastatur)* | Shift |
+| **Bremse / Umkehrschub** (halten; losgelassen weiter mit der jetzigen Fahrt) – auch Auto, Zug, Schiff, Boote | X | C |
+| **Geraderichten** in der Luft · zu Fuß **springen** · beim Surfen **stehen ⇄ paddeln** | A | Leertaste (zu Fuß) |
+| **Ein- und aussteigen, umsteigen** · in der Luft **abspringen** (Fallschirm) | Y | Y |
+| **Spezialfunktion** (Wasser, Kisten, Laser, Horn, Wasserstrahl …) · zu Fuß **knien** · beim Surfen **springen** | B | B |
 | Im **Schlauchboot** fahren: lenken · Schub | L-Stick ←→ · R-Stick ↕ | ← → · W / S |
-| Modell wechseln | D-Pad → | M |
+| Modell wechseln *(abgeschaltet – umgestiegen wird am Vorfeld)* | D-Pad → | M |
 | Kamera wechseln | — | V |
-| Ansicht von links/rechts (halten) | LB / RB | — |
+| Ansicht von links/rechts (halten) – auch in Zug, Frachtschiff und beim Fallschirmsprung | LB / RB | — |
 | Hilfe/Anleitung ein/aus (pausiert das Spiel) | D-Pad ↑ | H |
 | Ton an/aus | D-Pad ↓ | N |
 | Reset | Start | R |
@@ -40,7 +41,7 @@ Offene Punkte stehen in **[TODO.md](TODO.md)**.
 Oben rechts: **Radar** und darunter ein **Gyroskop / künstlicher Horizont** — sein Ring wird
 **grün**, wenn die Fluglage für eine sanfte Landung passt. In der Inselwelt zeigt das Radar die
 **nächstgelegene brennende Stelle** (bewusst nur eine, sonst wird die Scheibe zu voll), im Weltall
-die anfliegbaren Ziele: **Mond, Mars, Erde, ISS und Todesstern**, jedes in eigener Farbe.
+die anfliegbaren Ziele: **Mond, Mars, Erde und ISS**, jedes in eigener Farbe (der Todesstern ist seit 04.11.2026 entfernt).
 
 Im Weltall ist die Radar-Skala **logarithmisch**, denn dort liegen 2 km (ISS) und 900 km (Sonne)
 nebeneinander: linear gerechnet klebten ISS und Erde beide unter dem eigenen Flieger-Symbol in der
@@ -687,6 +688,8 @@ Flugzeug blockieren und den Zweck der Sache zerstoeren.
 
 ## Jetpack: zu Fuß ins Weltall
 
+> **Abgeschaltet** (seit 02.11.2026), der Todesstern als Gastgeber ist seit 04.11.2026 entfernt. Der Abschnitt bleibt als Bauprotokoll.
+
 Im **Hangar** aussteigen (**Y**) und einfach **hinauslaufen**: an der Hallenkante zündet das
 **Jetpack**, und man ist wirklich **im Weltall** — mit Erde, Mond, Mars, Sonne, Raumschiffen und
 Asteroiden, genau wie im X-Wing. Geflogen wird auch wie im X-Wing: der Schub gibt die
@@ -749,6 +752,10 @@ ins Weltall". Das Skript hatte den Nickwinkel auf `-1.2` gesetzt — Nase **runt
 stürzte ab und wurde in den Hangar zurückgesetzt. Mit `+1.2` steigt er auf y = 4006 und ist im
 Weltall. Nichts war kaputt.
 ## 🌍 Ins Weltall: Mond, Mars, Todesstern und Sonne (nur X-Wing)
+
+> **Aufgeräumt am 04.11.2026:** Todesstern (auch als Himmelskörper), Hangar, Sternenzerstörer, Razor Crest, Serenity, Enterprise und
+> Millennium Falcon sind entfernt, ebenso das Andocken. Es bleiben die KI-X-Wings, das Space Shuttle und die Ariane; die ISS bleibt als
+> Kulisse. Ein Reset führt nicht mehr in den Hangar. Die Beschreibung darunter ist der frühere Stand.
 
 Mit **80–100 % Schub steil steigen**: ab **3 km** wird der Himmel dunkler und die Sterne kommen, ab
 **4 km** ist man im **Weltall**. Unter 80 % riegelt die Atmosphäre bei **3 km** ab — erst die volle Fahrt
@@ -1096,6 +1103,55 @@ Geteilte: die Einheitsgeometrien, die Fisch-Geometrie und alles aus den GLB-Vorl
 teilt Geometrie mit der Vorlage, und eine freigegebene Vorlage müsste beim nächsten Zeichnen neu
 hochgeladen werden. Nachgemessen bleibt der Wert über 5 Minuten stabil zwischen 600 und 900.
 
+## 🚒 Autos: Feuerwehr, Porsche, Polizei (04.11.2026)
+
+Neue Fahrzeugklasse (`auto.js`). Die Inseln sind groß, zu Fuß braucht man ewig – mit dem Auto ist man schnell überall.
+
+- **Feuerwache auf jeder Insel mit Flughafen** (16 Inseln; nur Godzillas Insel 17 hat keine): im Dorf das erste Haus an der Zufahrt
+  hinter dem Vorfeld, in der Stadt am anderen Ende des Vorfelds als das Terminal. Rote Halle mit zwei weißen Toren und Schild
+  „🚒 Feuerwehr“, auf den Wegweisern ein rotes Schild „Feuerwehr“.
+- **Parkplatz dahinter:** Betonfläche mit weißen Buchtlinien wie am Vorfeld; darauf das **Feuerwehrauto** und daneben der **Porsche 911**.
+  Beide haben einen **roten Ring** (die Farbe für alle Autos). Die Buchten liegen so weit auseinander, dass sich die Ringe nicht überlagern.
+- **Einsteigen mit Y** – das Auto am Parkplatz ist dann weg, wie bei den Flugzeugen. **Aussteigen mit Y nur im Stand**, das Auto
+  bleibt dort stehen; steigt man in ein anderes desselben Typs, fährt das alte heim (ebenso, wenn man 2,5 km weit weg ist).
+- **Steuerung:** Standard-Schubkontrolle (rechter Stick in 10-%-Stufen, Balken wie Zug und Frachtschiff), linker Stick lenkt (nur mit
+  Fahrt), **X halten = bremsen, länger = rückwärts**, losgelassen weiter mit der jetzigen Fahrt. Feuerwehr **50 km/h**, Porsche
+  **100 km/h**. Kein Gyroskop, keine Höhe; Radar nur im Feuerwehrauto.
+- Fährt über Straßen, Wiesen und Sand, nicht ins Wasser. Gegen Häuser, Bäume, Laternen, Menschen, Tiere, Feuer und andere Autos bleibt
+  es stehen, mit einem leiseren Crash-Geräusch.
+- **Feuerwehr:** **B = Wasserstrahl** (Wasser ohne Ende). Brennt es auf der Insel, gehen **Blaulicht und Sirene** an – nur, solange man
+  im Auto sitzt (ausgestiegen aus, wieder eingestiegen an); die Sirene ist leiser als die Standard-Sirene, und im Auto läuft keine
+  andere. Das Radar zeigt die Feuer der Insel. Fährt man Feuerwehr, bricht auf der Insel ab und zu ein **kleines Feuer** aus.
+- **Porsche:** lackiert wie der Eurofighter (Rumpf blau, untere Flanken und Heckflügel rot, graue Akzente auf Haube und Dach), nachts
+  leuchten Scheinwerfer, Rücklichter und die Lichtleiste (ohne Lichtkegel). **Ab 80 km/h driftet er in Kurven** ein wenig (bis etwa
+  26°), mit Staub an den Hinterrädern. B tut darin nichts.
+- **Motorgeräusch** beim Selbstfahren: im Stand Standgas, beim Fahren ein gleichmäßiges Blubbern, dazwischen weich übergeblendet;
+  im Feuerwehrauto tiefer.
+- **Feuer haben eine Grenze:** ein Flammenring am Rand macht sie sichtbar; weder hineinlaufen noch -fahren. Gelöscht = Grenze weg.
+- **Polizei auf Streife:** im Stadtleben fahren zusätzlich zu den Feuerwehrautos Polizeiautos (je Dorf, Kleinstadt, Stadt 1 / 2 / 6);
+  selbst fahrbar sind sie nicht.
+
+Zwei Lehren aus dem Einbau:
+- **Die Engine gibt jedem Bauwerk 3 m Rand** (`hitsBuilding`: `hw + 3`, gedacht für Flugzeuge). Fürs Auto waren das unsichtbare
+  Wände – ein Wegweiser war 6,7 m breit, aus der Parklücke kam man nicht heraus. Das Auto prüft deshalb genau: Häuser als gedrehtes
+  Rechteck, alles andere mit 25 cm Luft, alle 1 m am Umriss.
+- **Die Inseltiere liegen in der Inselgruppe** (lokale Koordinaten). Mit Weltkoordinaten verglichen ergaben sie unsichtbare Hindernisse
+  mitten auf der Wiese.
+
+## 🏄 Surfen (Stand 04.11.2026)
+
+Es geht rein ums Fahren – keine Erklärtexte, keine Tricknamen, keine Statistik.
+- **Brett nehmen:** auf den Surfinseln (1, 7, 12, 13) steckt es am Strand im Sand, neben dem **Leuchtturm** und einem weißen **Torii**
+  (wie im SFG-Finale); orangefarbener Ring, Y = in die Hand nehmen.
+- **Ins Wasser laufen:** ab Schwimmtiefe liegt man **paddelnd** auf dem Brett. **A wechselt jederzeit zwischen Stehen und Paddeln**
+  (keine Welle nötig), **B springt**. Im Sprung zeigt ein **Ring** wie im SFG, wo und wann man landet (grün → gelb → rot).
+- **Sturz** (unsauber gelandet, gegen einen Felsen, am Seil hängen geblieben) = **Waschgang** wie im SFG: kurz unter Wasser gewirbelt,
+  danach paddelnd auf dem Brett.
+- **Meoto-Iwa:** die zwei Felsen mit dem Seil stehen in einer Linie vor Brett, Tor und Leuchtturm im Wasser. Zwischen ihnen ist eine
+  Lücke; das Seil hängt in der Mitte etwa 6 m hoch – auf einer hohen Welle bleibt man daran hängen, darüber springen geht.
+- **Zurück an den Strand gefahren:** man hat das Brett wieder in der Hand, **Y steckt es zurück** an seinen Platz.
+- Auch außerhalb der Wellen fährt man einfach weiter (ohne Strömung aufs Meer hinaus).
+
 ## 🙏 Danksagungen
 
 Dieses Spiel wäre ohne die großartige Arbeit vieler Künstlerinnen und Künstler nicht möglich.
@@ -1173,6 +1229,9 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Vierte Person HCH (Passagier im A380, Stadtleben): eigenes Modell (Tripo) → Adobe Mixamo (Gehen, Laufen, Stehen) | **workFLOw42** |
 | Fox (Fuchsi), CC-BY-4.0 | **pxltiger** |
 | Shiba Inu Doggy (Barki), CC-BY-4.0 | **aaadragon** |
+| 1982 Porsche 911 Offroad (Porsche an der Feuerwache, auf ~40.600 Dreiecke reduziert und umlackiert) – Lizenz noch prüfen | **Vyacheslav** |
+| Police Car (Polizeiauto im Stadtleben) – Lizenz noch prüfen | **S.Stecca** |
+| Motorgeräusche der Autos: „Porsche“ (Standgas) und „Engine“ (Pixabay-ID 47745, Fahren), beide freesound_community – Pixabay-Lizenz | Pixabay |
 
 Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Community teilt! ❤️
 
@@ -1219,6 +1278,9 @@ Weitere verwendete Technik:
   Häfen, Wolkenkratzer-Städte.
 
 ## 🎮 Y steigt ein, B macht Aktionen
+
+> Stand 04.11.2026 gilt die Tabelle oben unter „Steuerung“ (X bremst, A richtet gerade/springt, B Spezialfunktion, Y ein/aus und
+> abspringen). Dieser Abschnitt ist der frühere Umbau.
 
 **B** machte vorher beides: einsteigen *und* die Aktion des Flugzeugs. Wer neben seiner Canadair stand
 und löschen wollte, stieg stattdessen ein. Jetzt hat jede Taste eine Aufgabe:

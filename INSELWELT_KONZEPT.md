@@ -254,6 +254,14 @@ sind geschätzt, Wellen eher sanft (Finale-Physik unverändert).
 - Tricks wie im Finale (ohne Zählung/Anzeige), herunterfallen = schwimmen, Y am Brett = wieder drauf.
 - Am Strand absteigen: das Brett liegt dort, wo man ankommt; zurück an seinen Platz kommt es, wenn man die Insel verlässt.
 
+**Stand 04.11.2026 (nach Live-Tests):** rein ums Fahren, keine Texte, keine Tricknamen. Ins Wasser = ab Schwimmtiefe paddelnd auf dem
+Brett; **A** wechselt jederzeit Stehen ⇄ Paddeln, **B** springt (Landering wie im SFG). Sturz, Felsen oder Seil = **Waschgang** (SFG),
+danach paddelnd. An den Strand gefahren = Brett in der Hand, Y = zurück an seinen Platz. Kein Hinlegen mehr außerhalb der Wellen,
+keine Strömung ohne Wellen. **Wahrzeichen:** der Leuchtturm steht auf Surfinseln neben dem Brett (kein zweiter, der vorhandene
+rückt dorthin), 20 m daneben ein Ryobu-**Torii** auf dem Sand, ~190 m davor im Wasser die **Meoto-Iwa** (zwei Felsen mit Seil, wie
+im SFG-Finale; genaue Grenzen, zwischen den Felsen frei, Seil ~6 m hoch). Falle beim Einbau: die Startinsel wird schon gebaut,
+bevor `surfen.js` lädt – `surfen.js` rechnet die Inseln deshalb am Ende neu (`FS.inselwelt.neuRechnen`).
+
 ## 6. Shinkansen
 
 ### Netz
@@ -307,6 +315,9 @@ sind geschätzt, Wellen eher sanft (Finale-Physik unverändert).
 - Brücke, Pfeiler und Pylonen: harte Grenzen für Flugzeuge, Boote und Schiffe; die KI-Schiffe fahren unter der Brücke durch.
 - Tunnel: Grenze für das U-Boot, auf dem Sonar sichtbar.
 
+Schienen seit 04.11.2026 mit Profil (16 cm breit, 20 cm hoch, auf den Schwellen) statt flacher Bänder – vorher sah man von weitem nur
+die Schwellen.
+
 ## 6b. Stadthafen, Kran-Minispiel und Frachtschiff (Wunsch 03.11.2026: das jüngste Kind möchte ein Frachtschiff fahren)
 
 **Umgesetzt (03.11.2026, `hafen.js`, Modelle `hafen_glb.js` aus SFG):** in jeder der drei Städte ein Betonkai (160 × 85 m, Oberkante
@@ -316,6 +327,12 @@ Alle 4 Container im Schiff → Y an der Gangway = Frachtschiff fahren (bis 18 m/
 (4 → 15 → 9 → 4, Pfeil und Entfernung); langsam am Liegeplatz Y = anlegen, die Container stehen am Kai, dort geht es wieder los.
 Nach einer langen Fahrt lockert sich die EVA-Leine der Engine kurz (`FS_NEU.leineFrei`, auch nach der Zugfahrt).
 Offen: Fortschritt wird nicht gespeichert; Radar-Ziel; voll beladenes Schiffsmodell (`cargo_ship_06`, roh 24 MB) erst nach Verkleinerung.
+
+## 6c. Feuerwachen und Autos (04.11.2026)
+
+Auf jeder Insel mit Flughafen eine **Feuerwache** (`inselwelt.js` art `feuerwehr`: Dorf = erstes Haus an der Zufahrt, Stadt = am anderen
+Ende des Vorfelds), dahinter ein Parkplatz mit **Feuerwehrauto** und **Porsche** (`auto.js`). Wegweiser „Feuerwehr“. Im Stadtleben
+fahren zusätzlich **Polizeiautos** Streife. Feuer haben eine Grenze (Flammenring). Einzelheiten in der README, Abschnitt Autos.
 
 ## 7. Was sich in der Engine ändert
 

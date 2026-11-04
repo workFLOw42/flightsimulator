@@ -7,6 +7,15 @@ Stand: 10.09.2026, nach der siebten Runde (Raketen).
 
 ## Offen
 
+**Stand 04.11.2026 (Autos, Surfen, Weltall):**
+- **Lizenzen prüfen:** Porsche 911 (Vyacheslav) und Police Car (S.Stecca) von Sketchfab – Namensnennung nötig? (in der README eingetragen).
+- **Surfen ins SFG übernehmen** (wartet auf den Test im Flugspiel): reinlaufen, paddeln, A = aufstehen, Waschgang → paddeln, im Finale
+  nach der Fallschirmlandung im Wasser paddeln. Zu klären: Statistik/Tricks im SFG behalten? Texte im SFG auch weg?
+- Surfbrett rollt nie ganz aus (mindestens ~1 m/s, schon immer so) – ganz anhalten können?
+- Weit draußen (700 m vom Strand) endet das Surfen wie bisher – passt das zum freien Fahren?
+- Fahrende Feuerwehrautos im Stadtleben warten beim Wenden, bis niemand mehr nah ist (stand einmal quer) – ggf. Zeitgrenze.
+- Modelldateien von Todesstern, Hangar, Sternenzerstörer, Razor, Serenity, Enterprise, Falcon liegen noch im Repo (nicht eingebunden) – löschen?
+
 **F-15 ersetzt den Alpha Jet** (Wunsch 20.10.2026). Modell: `3d Modelle\Spiele\low_poly_f-15_by_SIpriv.glb`
 (SIpriv, CC-BY-4.0 – in die Quellen). 1,0 MB, 13.628 Dreiecke, 32 Teile, KEIN Skelett (die Teile bewegen sich direkt –
 die Fallen des X-Wings T-65 mit Ruhepose, Culling und Grenze entfallen). Im Modell 13,4 m lang, 11,1 m Spannweite.
