@@ -3,6 +3,9 @@
 // Mechanik aus dem SFG-Finale (finale.js, "Surfen auf Brandungswellen"): eigenes, feines Wellenfeld, Wellenreihen laufen von der See
 // auf den Strand zu (hier: auf den runden Inselstrand zu, die Kaemme liegen als Ringe um die Insel), freie Fahrt mit Schwung im
 // Bezugssystem der Wellen, Tricks, Monsterwellen bis 30 m, die Engine-Duenung wird dabei abgesenkt.
+// - Seit 04.11.2026 wie im SFG (Live-Wunsch): mit dem Brett ins Wasser = ab Schwimmtiefe steht man darauf und faehrt frei (auch ohne Welle);
+//   kein Paddeln, keine Erklaertexte; Sturz = gleich wieder drauf; an den Strand gefahren = Brett in der Hand, Y = zurueck an seinen Platz.
+//   (Die Beschreibung darunter ist der fruehere Ablauf.)
 // - Surfstraende auf 4 Inseln (SURF): am Strand steckt ein Brett im Sand (gelbes Y = nehmen). Mit dem Brett ins Wasser laufen =
 //   lospaddeln (auf dem Brett liegen), auf der Front einer Welle A (oder B) = aufstehen und surfen.
 // - Brandung nur vor diesen Straenden und nur, solange dort jemand mit dem Brett im Wasser ist (Feld blendet weich ein und aus).
@@ -459,7 +462,7 @@ function hud(dt){
   if(!hudEl) hudEl = dom('position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
     + 'color:#fff;font:700 17px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;');
   let t = '';
-  if(sf.modus === 'tragen') t = '🏄 Mit dem Brett ins Wasser laufen = lospaddeln · Y: Brett ablegen';
+  if(false && sf.modus === 'tragen') t = '🏄 Mit dem Brett ins Wasser laufen = lospaddeln · Y: Brett ablegen';
   else if(sf.modus === 'paddeln') t = sf.aufFront ? '🌊 Jetzt <b style="color:#ffd84a">A</b>: aufstehen!' : '🏄 Paddeln: Stick · auf einer Welle A = aufstehen · Y: ins Wasser';
   else if(sf.modus === 'surfen') t = '🏄 ' + Math.round(ab.v * 3.6) + ' km/h · Stick lenken · A/B springen · LT/RT drehen · rechter Stick Flip';
   else if(sw() && sw().aktiv && sf.brett.ort === 'treibt' && brettNah()) t = '🏄 Y: wieder aufs Brett';
@@ -576,27 +579,40 @@ function paddelSchritt(dt){
   ab.v = Math.abs(ab.vp);
   if(aGedrueckt()) aufstehen();
 }
-function aufstehen(){
+function aufstehen(sofort){
   if(sf.modus !== 'paddeln') return;
-  if(!aufFrontJetzt(ab.x, ab.z)){ zeige('🌊 Erst eine Welle abwarten – dann A auf ihrer Front!', 2); return; }
+  if(!sofort && !aufFrontJetzt(ab.x, ab.z)) return;
   const F = rahmen(ab.x, ab.z), fx = -Math.sin(ab.yaw), fz = -Math.cos(ab.yaw);
   ab.a = Math.atan2(fx * F.tx + fz * F.tz, fx * F.ux + fz * F.uz);
-  ab.vb = Math.max(5, ab.vp + 4); ab.drift = -WEL.V * WEL.HALT;
+  ab.vb = Math.max(sofort ? 4 : 5, ab.vp + 4); ab.drift = sofort ? 0 : -WEL.V * WEL.HALT;
   ab.y = wellenY(ab.x, ab.z); ab.vy = 0; ab.luft = false; ab.spin = 0; ab.spin0 = 0; ab.flip = 0; ab.qv = 0; ab.kalT = 0; ab.wyJetzt = undefined;
   sf.modus = 'surfen';
   figurClip('skate', 1);
 }
+// sofort auf dem Brett stehen und fahren (SFG): Lage wie paddelnStart, dann aufstehen ohne Welle
+function losSurfen(x, z, yaw){
+  if(yaw !== undefined) eva.yaw = yaw;
+  if(!sf.strand && sf.heimKey) sf.strand = strandAus(sf.heimKey);
+  if(!sf.strand){ paddelnStart(x, z); return; }               // ohne Surfstrand (sollte nicht vorkommen): wie frueher
+  paddelnStart(x, z); aufstehen(true);
+}
 // am Strand angekommen: auf den Sand stellen, das Brett liegt daneben
 function absteigen(x, z){
   const P = amStrand(x, z, 0), Q = amStrand(x, z, 1.8);
-  figurFrei(); sf.modus = 'aus';
-  liegtAuf(Q.x, Q.z, P.yaw + Math.PI / 2);
+  figurFrei(); sf.modus = 'tragen'; sf.brett.ort = 'hand'; brettG.visible = true;   // seit 04.11.2026: das Brett wieder in der Hand (Y = zurueckstecken)
+  void Q;
   eva.group.quaternion.identity(); eva.yaw = P.yaw; eva.group.rotation.set(0, eva.yaw, 0);
   eva.group.position.set(P.x, typeof evaFootY === 'function' ? evaFootY(P.x, P.z) : ISLAND_Y, P.z); eva.vy = 0; eva.onGround = true;
   if(typeof flashFade === 'function') flashFade(0.4);
 }
 // vom Brett ins Wasser: das Brett treibt, man schwimmt (fgr.js)
 function abwerfen(sturz){
+  if(sturz && sf.modus === 'surfen'){                         // seit 04.11.2026: gleich wieder auf dem Brett (wie im SFG)
+    if(typeof rumble === 'function') try { rumble(450, 0.8, 0.6); } catch(e){}
+    if(typeof flashFade === 'function') flashFade(0.35);
+    const yaw = Math.atan2(-(ab.dirX || 0), -(ab.dirZ === undefined ? -1 : ab.dirZ));
+    figurFrei(); sf.modus = 'aus'; losSurfen(ab.x, ab.z, yaw); return;
+  }
   const B = sf.brett, y = wasserY(ab.x, ab.z);
   const yaw = sf.modus === 'surfen' ? Math.atan2(-(ab.dirX || 0), -(ab.dirZ === undefined ? -1 : ab.dirZ)) : ab.yaw;
   let ux = 0, uz = 0; if(sturz && sf.strand){ const F = rahmen(ab.x, ab.z); ux = F.ux; uz = F.uz; }
@@ -656,14 +672,14 @@ function surfSchritt(dt){
     ab.vb += (9.81 * WEL.G * hang * (front && hang < 0 ? WEL.TRAG : 1) - WEL.REIB * ab.vb - st.y * 2.5) * dt;
     if(front) ab.vb += WEL.SCHUB * dt;
     ab.vb = klemme(ab.vb, 1, WEL.VMAX);
-    const drift = front ? -WEL.V * WEL.HALT : -WEL.V;
+    const drift = (front ? -WEL.V * WEL.HALT : -WEL.V) * welle.amp;   // ohne Wellen keine Stroemung (frei fahren)
     ab.drift += (drift - ab.drift) * Math.min(1, (front ? 2.5 : 0.8) * dt);
     wx = dx * ab.vb + ab.drift; wz = dz * ab.vb;
   } else { wx = ab.lx; wz = ab.lz; }
   const vx = WEL.V * welle.amp + wx;
   const nx = ab.x + (ux * vx + tx * wz) * dt, nz = ab.z + (uz * vx + tz * wz) * dt;
-  if(!ab.luft && landBei(nx, nz)){ absteigen(nx, nz); return; }
-  if(FS.schwimmSperre && FS.schwimmSperre(eva.group.position, nx, nz)){ abwerfen(true); return; }
+  if(!ab.luft && landBei(nx, nz)){ if(ab.t > 1.5){ absteigen(nx, nz); return; } ab.vb = 1; return; }   // gerade erst drauf: nicht gleich wieder absteigen
+  if(FS.schwimmSperre && FS.schwimmSperre(eva.group.position, nx, nz)){ ab.vb = 1; return; }   // an der Sperre stehen bleiben (nicht stuerzen)
   ab.x = nx; ab.z = nz;
   ab.v = Math.hypot(vx, wz); ab.vz = wz;
   const wy = wellenY(ab.x, ab.z), aufFront = _wF >= 0; ab.wH = _wH;
@@ -686,7 +702,7 @@ function surfSchritt(dt){
   for(let n = nS; n <= nS + 1; n++){ const H = reiheH(n);
     if(H >= 10 && !welle.angesagt.has(n) && wellenZone(reiheX(n)) > 0.4){ welle.angesagt.add(n); zeige('🌊 Monsterwelle im Anmarsch: ' + Math.round(H) + ' m!', 3); } }
   // aus dem Feld hinaus (seitlich oder weit draussen): hinlegen und paddeln
-  if(!ab.luft && (seitZone(F.q) < 0.05 || F.d < WEL.C0 + 10)){ hinlegen(); return; }
+  // (frueher: aus dem Feld hinaus = hinlegen und paddeln; seit 04.11.2026 faehrt man einfach weiter)
   // Pose: Neigung und Schraeglage aus dem Wasser unter dem Brett
   const wxW = ux * dx + tx * dz, wzW = uz * dx + tz * dz, rxW = -ux * dz + tx * dx, rzW = -uz * dz + tz * dx;   // Fahrtrichtung, rechts
   const neig = Math.atan2(wellenY(ab.x - wxW * 0.7, ab.z - wzW * 0.7) - wellenY(ab.x + wxW * 0.7, ab.z + wzW * 0.7), 1.4);
@@ -741,7 +757,7 @@ const enterVorher = evaEnterDinghy;
 evaEnterDinghy = function(x, z){
   if(sf.modus === 'tragen' && eva && !eva.boat && locale === 'earth'){
     if(FS.watGrund && FS.watGrund(x, z) !== null) return;
-    paddelnStart(x, z); return;
+    losSurfen(x, z); return;                                     // ab Schwimmtiefe: auf dem Brett (wie im SFG)
   }
   if(sf.modus === 'paddeln' || sf.modus === 'surfen') return;
   return enterVorher.apply(this, arguments);
@@ -751,7 +767,7 @@ const evaBoardYSurf = evaBoardY;
 evaBoardY = function(){
   try {
     if(eva && locale === 'earth'){
-      if(sf.modus === 'tragen'){ ablegen(); return; }
+      if(sf.modus === 'tragen'){ zurueckAnSeinenPlatz(); return; }   // seit 04.11.2026: steckt wieder an seinem Platz
       if(sf.modus === 'paddeln'){ abwerfen(false); return; }
       if(sf.modus === 'surfen') return;
       const S = sw();
