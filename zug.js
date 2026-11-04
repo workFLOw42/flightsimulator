@@ -116,6 +116,7 @@ function eingabe(dt){
   if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = tast.vor ? 0.15 : 0.35; }
   tast.vor = !!stufe;
   if(voll) zug.schub = 1; if(aus) zug.schub = 0;
+  if(stufe || voll || aus || bremse) balkenZeit = 0;                     // Schub betaetigt: Balken wieder ganz sichtbar
   return { bremse, lenk };
 }
 // Lage zu den Weichen: -1 ausserhalb, sonst Index k des Express-Teils, wenn der Kopf im Wahlbereich (Bahnhof bis Weiche) steht
@@ -276,19 +277,22 @@ function paxSchritt(dt){
 // Bremspunkt, Tunnel und wer mitfaehrt.
 // Bremspunkt (Wunsch 04.11.2026): Bremsweg v^2 / (2 BREMS) bis zur Mitte des naechsten Halts; eine gelbe Tafel steht am Gleis genau
 // dort, wo man bei der aktuellen Fahrt bremsen muss, und wandert mit dem Tempo; die Anzeige zaehlt herunter und wird rot ("Jetzt bremsen!").
-let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null;
+let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null, balkenZeit = 0, balkenUhr = 0;
+const BALKEN_SICHT = 5, BALKEN_AUS = 1.5;   // wie der Standard-Schubbalken (flugspiel_neu.js SCHUB_SICHT, SCHUB_AUS)
 const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
 function balkenZeigen(an){
   if(!balken){ balken = document.createElement('div');
     balken.style.cssText = 'position:absolute;right:62px;top:292px;width:24px;height:240px;padding:3px;border-radius:7px;background:rgba(0,0,0,.45);display:none;flex-direction:column-reverse;gap:2px;pointer-events:none;z-index:15;';
     for(let i = 0; i < 10; i++){ const q = document.createElement('div'); q.style.cssText = 'flex:1;border-radius:3px;opacity:.15;' + SCHRIFT; balken.appendChild(q); balkenSeg.push(q); }
     document.body.appendChild(balken); }
-  if(!an){ balken.style.display = 'none'; return; }
+  const jetzt = performance.now() / 1000, dtB = balkenUhr ? Math.min(0.1, jetzt - balkenUhr) : 0; balkenUhr = jetzt;
+  if(!an){ balken.style.display = 'none'; balkenZeit = 0; return; }
+  balkenZeit += dtB;
   // Lage wie der Standard-Schubbalken im Flugzeug (flugspiel_neu.js schubWieJFG): rechts, unter dem Radar, so breit wie das Radar
   const ra = document.getElementById('radar'), rw = ra && ra.getBoundingClientRect ? Math.round((ra.getBoundingClientRect().width || 130) - 6) : 124;
   const stil = 'position:absolute;right:12px;top:162px;width:' + rw + 'px;height:293px;padding:3px;border-radius:9px;background:rgba(0,0,0,.45);display:flex;flex-direction:column-reverse;gap:3px;pointer-events:none;z-index:15;';
   if(balken.dataset.stil !== stil){ balken.dataset.stil = stil; balken.style.cssText = stil; }
-  balken.style.display = 'flex'; balken.style.opacity = '1';
+  balken.style.display = 'flex'; balken.style.opacity = Math.max(0, Math.min(1, 1 - (balkenZeit - BALKEN_SICHT) / BALKEN_AUS)).toFixed(2);
   const gap = parseFloat(balken.style.gap) || 2;
   if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.schub, gap);
   const st = Math.round(zug.schub * 10), kmh = Math.round(zug.v * 3.6) + ' km/h';
