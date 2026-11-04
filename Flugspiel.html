@@ -166,6 +166,7 @@ window.LADEBILD = { weg: false, updateLaedt: false,
 <script src="godzilla_snd.js"></script>
 <script src="zug_glb.js"></script>
 <script src="zug_snd.js"></script>
+<script src="schiff_snd.js"></script>
 <script src="hafen_glb.js"></script>
 <script src="hafen_voll_glb.js"></script>
 <script src="surfboard_glb.js"></script>
@@ -12595,6 +12596,7 @@ function sonarPing(){
 function updateSonar(dt){
   if(sonarCool > 0) sonarCool -= dt;
 }
+let feuerbootBuf = null, feuerbootLaedt = false;          // Motor des Feuerwehrboots (schiff_snd.js)
 function updateEngineSound() {
   if (!audioCtx) return;
   // AudioContext jeden Frame aufwecken, falls (noch) suspendiert (Browser-Autoplay-Sperre).
@@ -12606,8 +12608,14 @@ function updateEngineSound() {
   // Das U-BOOT hat seit dieser Runde einen EIGENEN Motor ('Sub'). Vorher lief dort der
   // Aussenborder, und das klang falsch: ein Aussenborder blubbert und schlaegt, ein U-Boot summt.
   const model = (eva && eva.boat) ? 'Boat' : (isSub() ? 'Sub' : MODEL_NAMES[currentModel]);
+  // Feuerwehrboot (seit 04.11.2026, Wunsch: "Ship Engine", etwas dezenter, mit Gas): eigene Aufnahme aus schiff_snd.js – Schlauch- und
+  // Segelboot (eva.boat) behalten den Aussenborder
+  if (model === 'Boat' && !(eva && eva.boat) && window.SCHIFF_SND && window.SCHIFF_SND.feuerboot) {
+    if (!feuerbootBuf && !feuerbootLaedt){ feuerbootLaedt = true; decodeSound(window.SCHIFF_SND.feuerboot).then(b => { feuerbootBuf = b; }).catch(() => {}); }
+    if (feuerbootBuf && engineFor !== 'Feuerboot') { engineBufCurrent = feuerbootBuf; engineFor = 'Feuerboot'; }
+  }
   // Boot: die Motorboot-Aufnahme (sounds.js FMS_SND.Boat, seit 23.10.2026); fehlt sie, der synthetische Motorloop
-  if (model === 'Boat') {
+  else if (model === 'Boat') {
     if (!boatEngineBuf && window.FMS_SND && window.FMS_SND.Boat){ if(!boatSampleLaedt){ boatSampleLaedt = true;
         decodeSound(window.FMS_SND.Boat).then(b => { boatEngineBuf = b; engineFor = null; }).catch(() => { boatEngineBuf = makeBoatEngineBuffer(); }); } }
     else if (!boatEngineBuf) boatEngineBuf = makeBoatEngineBuffer();
@@ -12644,6 +12652,7 @@ function updateEngineSound() {
     // und die Drehzahl steigt weniger steil als bei einem Flugzeug. Umkehrschub (negativer Wert)
     // klingt genauso wie Vorwärtsfahrt — die Schraube dreht ja nur andersherum.
     const a = Math.abs(t);
+    if (engineFor === 'Feuerboot') { engineGain.gain.value = 0.06 + a * 0.11; engineSrc.playbackRate.value = 0.8 + a * 0.4; return; }   // dezenter
     engineGain.gain.value = 0.09 + a * 0.16;
     engineSrc.playbackRate.value = 0.72 + a * 0.55;
     return;

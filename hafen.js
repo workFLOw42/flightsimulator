@@ -811,7 +811,7 @@ function anstoesse(x, z, psi){
   return n;
 }
 // Standard-Schubkontrolle (Live-Wunsch 04.11.2026, wie Flugzeug und Zug): W/S bzw. rechter Stick 10-%-Stufen (sofort, gehalten alle 350 ms),
-// Leertaste Vollgas, Taste X Schub aus, Shift bzw. X (Controller) Boost (halten 100 %, loslassen 50 %), A/C halten = Bremse und nach dem
+// Leertaste Vollgas, Shift Boost (halten 100 %, loslassen 50 %), X (Taste und Controller) Horn, A/C halten = Bremse und nach dem
 // Stillstand rueckwaerts (Umkehrschub -20 % wie bei den Booten der Engine), loslassen: weiter mit der jetzigen Fahrt.
 const schubTast = { t: 0, vor: false, bremse: false, boost: false };
 function fahrtEingabe(dt){
@@ -820,12 +820,13 @@ function fahrtEingabe(dt){
   if(keys['KeyS'] || keys['ArrowDown']) stufe = -1;
   if(keys['Space']) voll = true;
   if(keys['KeyC']) bremse = true;
-  if(keys['KeyX']) aus = true;
+  let hupe = !!keys['KeyX'];                                              // X = Horn (Live-Wunsch 04.11.2026)
   if(keys['ArrowLeft'] || keys['KeyA']) lenk -= 1;
   if(keys['ArrowRight'] || keys['KeyD']) lenk += 1;
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1; const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.2) lenk = lx;
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) boost = true; }
+    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) hupe = true; }
+  if(hupe && !schubTast.hupe) horn(); schubTast.hupe = hupe;
   const T = schubTast; T.t -= dt || 0;
   if(stufe && (!T.vor || T.t <= 0)){ fahrt.schub = Math.round(Math.max(0, Math.min(1, fahrt.schub + stufe * 0.1)) * 10) / 10; T.t = 0.35; }
   T.vor = !!stufe;
@@ -934,7 +935,22 @@ function fahrtKamera(dt){
   camera.position.copy(fahrt.kam); camera.up.set(0, 1, 0); camera.lookAt(_fz);
 }
 const STIL_NAME = { europa: 'Europa-Stadt', asien: 'Asien-Stadt', wueste: 'Wüsten-Stadt', amerika: 'Amerika-Stadt' };
+// Fahrgeraeusch ("Big Ship Stationary 2", schiff_snd.js): im Stand leise, mit der Fahrt lauter und etwas hoeher (Live-Wunsch 04.11.2026)
+const SCHIFF_VOL = 0.5;
+let schiffQuelle = null, schiffGain = null, schiffLaedt = false;
+function schiffTon(){
+  if(typeof audioCtx === 'undefined' || !audioCtx || !window.SCHIFF_SND || !window.SCHIFF_SND.fahrt) return;
+  const an = soundOn && fahrt.aktiv && locale === 'earth' && audioCtx.state === 'running';
+  if(an && !schiffQuelle && !schiffLaedt){ schiffLaedt = true;
+    decodeSound(window.SCHIFF_SND.fahrt).then(buf => { schiffLaedt = false; if(schiffQuelle) return; schiffGain = audioCtx.createGain(); schiffGain.gain.value = 0; schiffGain.connect(audioCtx.destination);
+      schiffQuelle = audioCtx.createBufferSource(); schiffQuelle.buffer = buf; schiffQuelle.loop = true; schiffQuelle.connect(schiffGain); schiffQuelle.start(); }).catch(() => { schiffLaedt = false; }); }
+  if(!schiffQuelle) return;
+  const f = Math.min(1, Math.abs(fahrt.v) / V_MAX), t = audioCtx.currentTime;
+  schiffGain.gain.setTargetAtTime(an ? SCHIFF_VOL * (0.25 + 0.75 * f) : 0, t, 0.4);
+  schiffQuelle.playbackRate.setTargetAtTime(0.85 + 0.3 * f, t, 0.5);
+}
 function fahrtAnzeige(){
+  schiffTon();
   if(fahrt.aktiv && FS.fahrBalken) FS.fahrBalken({ schub: fahrt.schub, bremst: !!fahrt.bremst, v: fahrt.v }, fahrt.eingabe);   // Standard-Schubbalken
   if(!HINWEISE_AN){ if(fahrt.anzeige) fahrt.anzeige.style.display = 'none'; return; }   // keine Fahrtzeile unten
   if(!fahrt.anzeige){ fahrt.anzeige = document.createElement('div');
@@ -958,8 +974,15 @@ function fahrtAnzeige(){
   fahrt.anzeige.style.display = 'block';
 }
 // Schiffshorn (zwei tiefe Toene), nur mit Ton
+let hornBuf = null, hornLaedt = false, hornBis = 0;
 function horn(){
   if(typeof soundOn === 'undefined' || !soundOn || typeof audioCtx === 'undefined' || !audioCtx) return;
+  if(window.SCHIFF_SND && window.SCHIFF_SND.horn){                        // Aufnahme "Big Ship Horn Blast" (04.11.2026)
+    if(!hornBuf){ if(!hornLaedt){ hornLaedt = true; decodeSound(window.SCHIFF_SND.horn).then(b => { hornBuf = b; horn(); }).catch(() => {}); } return; }
+    if(audioCtx.currentTime < hornBis) return;                              // nicht ueber sich selbst
+    const q = audioCtx.createBufferSource(), g = audioCtx.createGain(); g.gain.value = 0.55; q.buffer = hornBuf; q.connect(g); g.connect(audioCtx.destination); q.start();
+    hornBis = audioCtx.currentTime + hornBuf.duration * 0.9; return;
+  }
   try {
     const t = audioCtx.currentTime, lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700; lp.connect(audioCtx.destination);
     for(const f of [98, 147]){ const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sawtooth'; o.frequency.value = f;
