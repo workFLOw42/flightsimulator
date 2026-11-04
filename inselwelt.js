@@ -1690,6 +1690,48 @@ buildIsland = function(cx, cz){
 for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
 _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear();
 refreshIslands();
+// Meeres-Kulisse nach dem Abstand zum Strand (Live-Wunsch 04.11.2026: "in der Inselmitte keine Wellen und nur leise die Moewen, vor allem in
+// den Wolkenkratzerstaedten"; im Zug weder Moewen noch Wellen). Ersetzt updateAmbient der Engine: draussen wie bisher (Moewen bis
+// AMB_GULL_R vom Ufer, Wellen draussen laut); an Land laufen die Wellen bis KUL_WELLE m hinter der Strandkante aus, die Moewen sinken bis
+// KUL_MOEWE m auf KUL_MOEWE_REST (Stadt KUL_MOEWE_STADT).
+const KUL_WELLE = 70, KUL_MOEWE = 140, KUL_MOEWE_REST = 0.25, KUL_MOEWE_STADT = 0.08;
+const glatt = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+updateAmbient = function(dt){
+  if(!audioCtx || audioCtx.state !== 'running' || !window.FMS_AMB) return;
+  if(!ambStarted){
+    ambStarted = true;
+    ambStart(window.FMS_AMB.gulls, (q, g) => { ambGullSrc = q; ambGullGain = g; });
+    ambStart(window.FMS_AMB.ocean, (q, g) => { ambOceanSrc = q; ambOceanGain = g; });
+  }
+  if(!ambGullGain || !ambOceanGain) return;
+  let gull = 0, ocean = 0;
+  const imZug = !!(FS.zugFahrt && FS.zugFahrt());
+  if(soundOn && locale === 'earth' && uwCamBlend < 0.3 && !imZug){
+    const F = worldFocus(), y = eva ? eva.group.position.y : state.pos.y;
+    if(y < AMB_MAX_Y){
+      const hoehe = 1 - Math.max(0, Math.min(1, y / AMB_MAX_Y));
+      let nah = 1e9, stadt = false;                                       // Abstand zur Strandkante (innen negativ)
+      const pcx = Math.round(F.x / CELL), pcz = Math.round(F.z / CELL);
+      for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+        const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
+        const d = Math.hypot(F.x - info.wx, F.z - info.wz) - info.radius * 1.12;
+        if(d < nah){ nah = d; const e = A.inselAn(pcx + dx, pcz + dz); stadt = !!(e && e.stadt); }
+      }
+      if(nah >= 0){                                                       // auf dem Wasser: wie bisher
+        const gRoh = 1 - Math.max(0, Math.min(1, nah / AMB_GULL_R));
+        gull = glatt(gRoh) * AMB_GULL_VOL * hoehe;
+        ocean = (0.33 + 0.67 * (1 - gRoh)) * AMB_MEER_VOL * hoehe;
+      } else {                                                            // an Land: nach innen leiser
+        const innen = -nah, rest = stadt ? KUL_MOEWE_STADT : KUL_MOEWE_REST;
+        gull = (1 - (1 - rest) * glatt(innen / KUL_MOEWE)) * AMB_GULL_VOL * hoehe;
+        ocean = 0.33 * (1 - glatt(innen / KUL_WELLE)) * AMB_MEER_VOL * hoehe;
+      }
+    }
+  }
+  const k = Math.min(1, AMB_RATE * dt);
+  ambGullGain.gain.value += (gull - ambGullGain.gain.value) * k;
+  ambOceanGain.gain.value += (ocean - ambOceanGain.gain.value) * k;
+};
 FS.inselwelt = { wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
   seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE };
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
