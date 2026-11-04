@@ -7,7 +7,11 @@
 // passen die Schiffe), Glastunnel am Meeresgrund, oder Oeresund (Bruecke -> kuenstliche Insel -> Tunnel). Steigung hoechstens STEIG.
 // Gebaut wird stueckweise (STUECK Punkte) nur in der Naehe der Kamera, jeweils in der naechsten Kachelkopie (die Welt wiederholt sich).
 // Grenzen: Bruecke, Pfeiler, Pylonen und Bahnsteige sind hart (hitsBuilding); inselwelt.js haelt Haeuser, Baeume, See usw. vom Gleis
-// fern (FS.aufGleis). Die Fahrt selbst (Zug, Weichen, Ein-/Aussteigen) kommt in Phase 6.
+// fern (FS.aufGleis). Die Fahrt selbst steht in zug.js.
+// 04.11.2026 (Live-Befund): Glastunnel liegen auf dem Meeresgrund (seabedY, mindestens 6 m tief) samt Pflanzen und Steinen, die Pfeiler
+// reichen bis zum Grund; die Tunneleingaenge an der Kueste liegen auf dem Strand (das Gleis geht schon auf der Insel in die Erde); jedes
+// Portal steckt in einem kleinen Erdhuegel (vorher: Mauer, auf die man zufuhr), das Gleis taucht erst darin steil ab; Bruecken und
+// Pylonen gedaempft (ueberstrahlten); Weichen an den Express-Abzweigen (Ueberleitung schraeg, Zunge, Stellantrieb, Signal).
 (function(){
 'use strict';
 const FS = window.FS_NEU; if(!FS || !FS.archipel){ console.warn('bahn.js: FS_NEU.archipel fehlt'); return; }
@@ -18,6 +22,7 @@ const RING_ART = ['bruecke', 'glas', 'oeresund', 'glas', 'bruecke', 'oeresund', 
 const EXPRESS_ART = ['bruecke', 'glas', 'oeresund'];
 const DS = 5, STUECK = 80, SICHT = 2600;                      // m je Punkt · Punkte je Baustueck (400 m) · Bauweite
 const Y_BODEN = ISLAND_Y + 0.35, Y_ERDE = -14, Y_GLAS = -24, BR_H = 62, STEIG = 0.11, KORRIDOR = 72, BAHNSTEIG = 150;
+const STEIG_ERDE = 0.3, STEIG_GLAS = 0.16, KUESTE_ERDE = 6;   // Landtunnel unter dem Huegel steil · unter Wasser · Punkte vor dem Strand im Tunnel
 const inselNr = (nr) => { const e = AR.ARCHIPEL[nr - 1]; return { nr, e, x: (e.zelle[0] + e.d[0]) * CELL, z: (e.zelle[1] + e.d[1]) * CELL, r: e.r }; };
 const ALLE = AR.ARCHIPEL.map((e, i) => inselNr(i + 1));
 // Insel unter einem Punkt (Kachel 0): { I, lx, lz } oder null (mit Strand)
@@ -50,8 +55,17 @@ function linieBauen(folge, arten){
   }
   runden(P, true);
   for(const p of P) einordnen(p);
+  kuestenTunnel(P, true);
   hoehen(P, true, () => false);
   return P;
+}
+// vor (und hinter) jedem Glastunnel geht das Gleis schon auf der Insel in die Erde: der Eingang liegt auf dem Strand, nicht im Wasser
+function kuestenTunnel(P, zu){
+  const n = P.length;
+  for(let i = 0; i < n; i++){ if(P[i].typ !== 'glas') continue;
+    for(const s of [-1, 1]){ const j0 = zu ? (i + s + n) % n : i + s; if(j0 < 0 || j0 >= n || P[j0].typ === 'glas') continue;
+      for(let k = 1; k <= KUESTE_ERDE; k++){ const j = zu ? (i + s * k + n * 4) % n : i + s * k; if(j < 0 || j >= n) break; const q = P[j];
+        if(q.typ === 'glas' || q.fest) break; if(!inselBei(q.x, q.z)) continue; if(q.typ === 'boden'){ q.typ = 'erde'; q.soll = Y_ERDE; q.nr = 0; } } } }
 }
 function norm(x, z){ const l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; }
 function strecke(P, ax, az, bx, bz, art, eigene){
@@ -72,23 +86,28 @@ function richtungen(P, zu){
   const n = P.length;
   for(let i = 0; i < n; i++){ const a = P[zu ? (i - 1 + n) % n : Math.max(0, i - 1)], b = P[zu ? (i + 1) % n : Math.min(n - 1, i + 1)], u = norm(b.x - a.x, b.z - a.z); P[i].ux = u.x; P[i].uz = u.z; }
 }
+// Glastunnel: Boden der Roehre 1,2 m ueber dem Meeresgrund, aber mindestens 6 m unter dem Meer (am flachen Strand im Grund vergraben)
+function grundTunnel(x, z){ const g = typeof seabedY === 'function' ? seabedY(x, z) : Y_GLAS; return Math.min(g + 1.2, -6); }
 function einordnen(p){
   const h = inselBei(p.x, p.z);
   if(h){ if(gesperrt(h, p.eigene)){ p.soll = Y_ERDE; p.typ = 'erde'; p.nr = 0; } else { p.soll = Y_BODEN; p.typ = 'boden'; p.nr = h.I.nr; } return; }
   p.nr = 0;
   if(p.art === 'bruecke'){ p.soll = BR_H; p.typ = 'bruecke'; }
-  else if(p.art === 'glas'){ p.soll = Y_GLAS; p.typ = 'glas'; }
-  else if(p.art === 'oeresund'){ p.soll = p.t < 0.47 ? BR_H : p.t > 0.53 ? Y_GLAS : Y_BODEN; p.typ = p.t < 0.47 ? 'bruecke' : p.t > 0.53 ? 'glas' : 'kunst'; p.kunst = p.typ === 'kunst'; }
+  else if(p.art === 'glas'){ p.soll = grundTunnel(p.x, p.z); p.typ = 'glas'; }
+  else if(p.art === 'oeresund'){ p.soll = p.t < 0.47 ? BR_H : p.t > 0.53 ? grundTunnel(p.x, p.z) : Y_BODEN; p.typ = p.t < 0.47 ? 'bruecke' : p.t > 0.53 ? 'glas' : 'kunst'; p.kunst = p.typ === 'kunst'; }
   else { p.soll = BR_H; p.typ = 'bruecke'; }
 }
 // Hoehenverlauf: Ziele mit begrenzter Steigung verbinden (vor- und rueckwaerts); Bodenpunkte und feste Punkte bleiben
 function hoehen(P, zu, fest){
-  const n = P.length, y = P.map(p => p.y !== undefined && fest(p) ? p.y : p.soll), d = STEIG * DS, frei = (i) => P[i].typ !== 'boden' && !fest(P[i]);
+  for(const p of P) p.land = !!inselBei(p.x, p.z);
+  const n = P.length, y = P.map(p => p.y !== undefined && fest(p) ? p.y : p.soll), frei = (i) => P[i].typ !== 'boden' && !fest(P[i]);
+  const stg = (a, b) => (P[a].land && P[b].land && (P[a].typ === 'erde' || P[b].typ === 'erde')) ? STEIG_ERDE : (P[a].typ === 'glas' || P[b].typ === 'glas') ? STEIG_GLAS : STEIG;
+  const klemm = (b, a) => { const d = stg(a, b) * DS; y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); };
   for(let r = 0; r < 2; r++){
-    if(zu){ for(let i = 1; i < 2 * n; i++){ const a = (i - 1) % n, b = i % n; if(frei(b)) y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); }
-            for(let i = 2 * n - 2; i >= 0; i--){ const a = (i + 1) % n, b = i % n; if(frei(b)) y[b] = Math.min(Math.max(y[b], y[a] - d), y[a] + d); } }
-    else { for(let i = 1; i < n; i++) if(frei(i)) y[i] = Math.min(Math.max(y[i], y[i - 1] - d), y[i - 1] + d);
-           for(let i = n - 2; i >= 0; i--) if(frei(i)) y[i] = Math.min(Math.max(y[i], y[i + 1] - d), y[i + 1] + d); }
+    if(zu){ for(let i = 1; i < 2 * n; i++){ const a = (i - 1) % n, b = i % n; if(frei(b)) klemm(b, a); }
+            for(let i = 2 * n - 2; i >= 0; i--){ const a = (i + 1) % n, b = i % n; if(frei(b)) klemm(b, a); } }
+    else { for(let i = 1; i < n; i++) if(frei(i)) klemm(i, i - 1);
+           for(let i = n - 2; i >= 0; i--) if(frei(i)) klemm(i, i + 1); }
   }
   for(let i = 0; i < n; i++) P[i].y = y[i];
 }
@@ -111,7 +130,7 @@ const BAHNHOF = bahnhoefe(RING_P, 'ring');
 // Express (Konzept: Weichen wie in SFG): nach dem Bahnhof einer Stadt laeuft das Express-Gleis WECHSEL Punkte (600 m) parallel neben dem
 // Ring (rechts, EX_VERSATZ m) – dort waehlt man das Gleis –, dann quer zur naechsten Stadt, dort wieder WECHSEL Punkte parallel bis kurz
 // vor deren Bahnhof, wo es von selbst aufs Hauptgleis zurueckfuehrt. Je Stadtpaar ein offenes Stueck: { P, vonRing, bisRing }.
-const WECHSEL = 120, EX_VERSATZ = 9, VOR_BF = 14;
+const WECHSEL = 120, EX_VERSATZ = 9, VOR_BF = 32, WEICHE = 14;   // VOR_BF: hinter dem Bahnsteig (75 m) plus Weiche
 function expressBauen(){
   const S = EXPRESS.map(nr => BAHNHOF.find(b => b.nr === nr)).filter(Boolean), n = RING_P.length, out = [];
   if(S.length < 2) return out;
@@ -129,17 +148,34 @@ function expressBauen(){
     const X = P.map(p => p.x), Z = P.map(p => p.z);
     for(let r = 0; r < 3; r++) for(let i = 6; i < P.length - 6; i++){ if(P[i].fest) continue; let sx = 0, sz = 0;
       for(let j = -6; j <= 6; j++){ sx += X[i + j]; sz += Z[i + j]; } P[i].x = sx / 13; P[i].z = sz / 13; X[i] = P[i].x; Z[i] = P[i].z; }
+    neuVerteilen(P);
     richtungen(P, false);
     for(const p of P) if(!p.fest) einordnen(p);
+    kuestenTunnel(P, false);
     hoehen(P, false, (p) => !!p.fest);
     out.push({ P, von: A.nr, nach: B.nr, vonRing: a0, bisRing: (b0 + WECHSEL - 1) % n });
   }
   return out;
 }
+// Querstueck nach dem Runden gleichmaessig neu verteilen (alle DS m): das Runden zog die Ecken an den Uebergaengen zum Parallelstueck
+// zusammen, dort lagen 8 bis 14 m zwischen zwei Punkten (der Zug sprang). Die Parallelstuecke (fest) bleiben Punkt fuer Punkt erhalten.
+function neuVerteilen(P){
+  const a = P.findIndex(p => !p.fest), e = P.length - 1 - [...P].reverse().findIndex(p => !p.fest);
+  if(a < 1 || e >= P.length - 1 || e <= a) return;
+  const zug = P.slice(a - 1, e + 2), L = [0];
+  for(let i = 1; i < zug.length; i++) L.push(L[i - 1] + Math.hypot(zug[i].x - zug[i - 1].x, zug[i].z - zug[i - 1].z));
+  const gesamt = L[L.length - 1], n = Math.max(1, Math.round(gesamt / DS)), neu = [];
+  for(let k = 1; k < n; k++){
+    const w = gesamt * k / n; let i = 1; while(i < L.length - 1 && L[i] < w) i++;
+    const f = (w - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]), p = zug[i - 1], q = zug[i];
+    neu.push(Object.assign({}, f < 0.5 ? p : q, { x: p.x + (q.x - p.x) * f, z: p.z + (q.z - p.z) * f, fest: false, ring: undefined }));
+  }
+  P.splice(a, e - a + 1, ...neu);
+}
 const EXPRESS_TEILE = expressBauen();
 const LINIEN = { ring: RING_P };
 EXPRESS_TEILE.forEach((t, k) => { LINIEN['express' + k] = t.P; });
-FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN };
+FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN, WEICHE };
 // (FS.aufGleis steht weiter unten; danach rechnet inselwelt.js seine Inseln neu: FS.inselwelt.neuRechnen)
 
 // ---- Freihalten (fuer inselwelt.js) und Grenzen -----------------------------------------------------------------------------
@@ -151,7 +187,12 @@ function eintragen(p, art, r){ const x = inKachel(p.x), z = inKachel(p.z), k = r
 for(const L of Object.values(LINIEN)) L.forEach((p, i) => {
   if(p.typ === 'boden') eintragen(p, 'boden', 3);
   else if(p.y > ISLAND_Y + 3 && !inselBei(p.x, p.z)){ eintragen(p, 'bruecke', 5); if(i % 12 === 0 && p.typ === 'bruecke' && p.y > ISLAND_Y + 6) eintragen(p, 'pfeiler', 2.6); }
+  if(p.typ === 'bruecke' && p.y >= BR_H - 1 && i % 60 === 30) eintragen(p, 'pylon', 8);              // A-Pylon (92 m ueber der Fahrbahn)
+  if(p.typ === 'glas' && p.y < ISLAND_Y) eintragen(p, 'glas', 5);                                     // Glasroehre (Radius 4,6 m)
 });
+for(const L of Object.values(LINIEN)) L.forEach((p, i) => { const q = L[i + 1]; if(!q) return; const unten = (r) => r.y < ISLAND_Y - 1.5;
+  if(unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z))){ const ux = unten(q) ? p.ux : -p.ux, uz = unten(q) ? p.uz : -p.uz, o = unten(q) ? p : q;
+    for(const t of [10, 25, 40, 55]) eintragen({ x: o.x + ux * t, z: o.z + uz * t, y: ISLAND_Y + 9 }, 'huegel', 14); } });
 for(const b of BAHNHOF) for(let s = -b.lang / 2; s <= b.lang / 2; s += 5) for(const q of [-6, 6]) eintragen({ x: b.x + b.ux * s - b.uz * q, z: b.z + b.uz * s + b.ux * q, y: Y_BODEN }, 'steig', 4.5);
 function nahe(x, z, f){
   const X = inKachel(x), Z = inKachel(z), gx = Math.floor(X / RZ), gz = Math.floor(Z / RZ);
@@ -162,14 +203,17 @@ function nahe(x, z, f){
   return false;
 }
 // Liegt ein Punkt (Weltkoordinaten) naeher als rand am Gleis an der Oberflaeche oder am Bahnsteig?
-FS.aufGleis = (x, z, rand) => nahe(x, z, (q, X, Z) => (q.art === 'boden' || q.art === 'steig') && Math.hypot(X - q.x, Z - q.z) < q.r + (rand || 0));
+FS.aufGleis = (x, z, rand) => nahe(x, z, (q, X, Z) => (q.art === 'boden' || q.art === 'steig' || q.art === 'huegel') && Math.hypot(X - q.x, Z - q.z) < q.r + (rand || 0));
 if(FS.inselwelt && FS.inselwelt.neuRechnen) FS.inselwelt.neuRechnen();
-// harte Grenze: Bruecke (Fahrbahn und Pfeiler), Pylonen
+// harte Grenze: Bruecke (Fahrbahn, Pfeiler, Pylonen ueber die ganze Hoehe), Glasroehren (U-Boot, Boote), Tunnelhuegel
 function trifftBahn(x, y, z){
   return nahe(x, z, (q, X, Z) => {
     const d = Math.hypot(X - q.x, Z - q.z);
     if(q.art === 'bruecke') return d < q.r && y < q.y + 2 && y > q.y - 3;
     if(q.art === 'pfeiler') return d < q.r && y < q.y;
+    if(q.art === 'huegel') return d < q.r && y < q.y;
+    if(q.art === 'pylon') return d < q.r && y > q.y - 1 && y < q.y + 93;
+    if(q.art === 'glas') return d < q.r && y > q.y - 2.6 && y < q.y + 7;
     return false;
   });
 }
@@ -183,12 +227,13 @@ hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) retu
 // ---- Bauen ------------------------------------------------------------------------------------------------------------------
 const MAT = {
   schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
-  bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0xc9cbcd }),
-  pylon: new THREE.MeshLambertMaterial({ color: 0xe8e9ea }), seil: new THREE.LineBasicMaterial({ color: 0xdddddd }),
+  bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x8f9296 }),
+  pylon: new THREE.MeshLambertMaterial({ color: 0xa4a8ad }), seil: new THREE.LineBasicMaterial({ color: 0x9aa0a6 }),
   glas: new THREE.MeshLambertMaterial({ color: 0x9fd8f0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
   glasRing: new THREE.MeshLambertMaterial({ color: 0xd0d6dc }), portal: new THREE.MeshLambertMaterial({ color: 0x8f9398 }),
   sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
-  steig: new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }) };
+  steig: new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }),
+  bettExpress: new THREE.MeshLambertMaterial({ color: 0x3f6fa8 }), gelb: new THREE.MeshLambertMaterial({ color: 0xf2c230 }), mast: new THREE.MeshLambertMaterial({ color: 0x444a50 }) };
 // Band entlang der Punkte (Breite b, Hoehe ueber den Punkten dy): ein Streifen mit Stuetzpunkten an jedem Punkt (gekruemmter Horizont)
 function band(Q, b, dy, nurTyp){
   const P = [], I = [];
@@ -219,14 +264,15 @@ const FISCH = [0xffb300, 0x29b6f6, 0xef5350, 0xffee58, 0x66bb6a];
 const schwaerme = [];
 let zufallS = 1; const rnd = () => (zufallS = (zufallS * 16807) % 2147483647) / 2147483647;
 function floraBauen(g, Q, a){
-  const punkte = Q.filter((p, i) => p.typ === 'glas' && p.y < -6 && (a + i) % 3 === 0); if(!punkte.length) return;
+  const punkte = Q.filter((p, i) => p.typ === 'glas' && p.y < -5 && (a + i) % 3 === 0); if(!punkte.length) return;
   zufallS = 1 + a * 7919;
   const je = { gras: [], koralle: [], stein: [] };
   for(const p of punkte) for(const seite of [-1, 1]){
     const n = 2 + Math.floor(rnd() * 3);
     for(let k = 0; k < n; k++){
       const q = seite * (6 + rnd() * 10), l = (rnd() - 0.5) * 12, w = rnd(), art = w < 0.5 ? 'gras' : w < 0.82 ? 'koralle' : 'stein';
-      je[art].push({ x: p.x - p.uz * q + p.ux * l, y: p.y - 1.6, z: p.z + p.ux * q + p.uz * l, s: art === 'gras' ? 0.7 + rnd() * 0.8 : 0.6 + rnd() * 1.4, d: rnd() * 6.28,
+      const fx = p.x - p.uz * q + p.ux * l, fz = p.z + p.ux * q + p.uz * l;
+      je[art].push({ x: fx, y: (typeof seabedY === 'function' ? seabedY(fx, fz) : p.y - 1.6) - 0.2, z: fz, s: art === 'gras' ? 0.7 + rnd() * 0.8 : 0.6 + rnd() * 1.4, d: rnd() * 6.28,
         f: (art === 'gras' ? GRAS : art === 'koralle' ? KORALLE : STEIN)[Math.floor(rnd() * 5) % (art === 'gras' ? 3 : art === 'koralle' ? 5 : 3)] });
     }
   }
@@ -252,12 +298,24 @@ function floraBauen(g, Q, a){
   });
 }
 const SCHWELLE = new THREE.BoxGeometry(2.6, 0.18, 0.3), PFEILER = new THREE.CylinderGeometry(1.6, 2.0, 1, 10), PORTAL = new THREE.BoxGeometry(9, 8, 2);
+// Tunnelportal: kleiner Erdhuegel ueber dem Gleis (laenglich, 60 m), vorn ein Betonrahmen mit dunkler Oeffnung; das Gleis taucht darin ab
+const HUEGEL = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), RAHMEN = new THREE.BoxGeometry(1, 1, 1), OEFFNUNG = new THREE.PlaneGeometry(6.4, 6.2);
+MAT.huegel = new THREE.MeshLambertMaterial({ color: 0x5c8a3e }); MAT.loch = new THREE.MeshBasicMaterial({ color: 0x07090b });
+function huegelPortal(p, q, hinein){
+  const ux = hinein ? p.ux : -p.ux, uz = hinein ? p.uz : -p.uz, o = hinein ? p : q;      // Blick in den Tunnel hinein
+  const pg = new THREE.Group(); pg.position.set(o.x, ISLAND_Y, o.z); pg.rotation.y = Math.atan2(ux, uz);
+  const h = new THREE.Mesh(HUEGEL, MAT.huegel); h.scale.set(15, 10, 34); h.position.z = 32; h.castShadow = true; h.receiveShadow = true; pg.add(h);
+  for(const [sx, sy, sz, x, y] of [[1.2, 7.4, 2.2, -3.8, 3.7], [1.2, 7.4, 2.2, 3.8, 3.7], [8.8, 1.4, 2.2, 0, 7.2]]){ const r = new THREE.Mesh(RAHMEN, MAT.portal); r.scale.set(sx, sy, sz); r.position.set(x, y, 0.6); pg.add(r); }
+  const l = new THREE.Mesh(OEFFNUNG, MAT.loch); l.position.set(0, 3.1, 1.2); pg.add(l);
+  return pg;
+}
 function stueckBauen(L, a, linie){
   const Q = L.slice(a, a + STUECK + 1); if(linie === 'ring' && a + STUECK >= L.length) Q.push(L[0]); if(Q.length < 2) return null;
   const g = new THREE.Group();
   const sicht = (p) => p.typ !== 'erde';
   const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
-  auf(band(Q, 3.4, 0.0, (p) => p.typ === 'boden' || p.typ === 'kunst'), MAT.bett);                  // Schotterbett
+  auf(band(Q, 3.4, 0.0, (p) => p.typ === 'boden' || p.typ === 'kunst'), linie.startsWith('express') ? MAT.bettExpress : MAT.bett);   // Schotterbett (Express blau)
+  if(linie.startsWith('express')) auf(band(Q, 1.2, -0.45, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.bettExpress);   // blauer Streifen auf der Bruecke
   auf(band(Q, 9, -0.6, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.beton);   // Bruecken-Fahrbahn
   for(const s of [-0.75, 0.75]){                                                                     // Schienen
     const R = Q.map(p => ({ x: p.x - p.uz * s, z: p.z + p.ux * s, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ }));
@@ -272,10 +330,10 @@ function stueckBauen(L, a, linie){
   Q.forEach((p, i) => {
     const glob = a + i;
     if(p.typ === 'glas' && p.y < -2 && glob % 4 === 0){ const r = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.25, 6, 14), MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
-    if(p.typ === 'bruecke' && p.y > ISLAND_Y + 6 && glob % 12 === 0){ const h = p.y + 30; const pf = new THREE.Mesh(PFEILER, MAT.beton); pf.scale.set(1, h, 1); pf.position.set(p.x, p.y - 0.8 - h / 2, p.z); g.add(pf); p.pfeiler = true; }
+    if(p.typ === 'bruecke' && p.y > ISLAND_Y + 6 && glob % 12 === 0){ const h = p.y - (typeof seabedY === 'function' ? seabedY(p.x, p.z) : -30); const pf = new THREE.Mesh(PFEILER, MAT.beton); pf.scale.set(1, h, 1); pf.position.set(p.x, p.y - 0.8 - h / 2, p.z); g.add(pf); p.pfeiler = true; }
     const q = Q[i + 1], unten = (r) => r.y < ISLAND_Y - 1.5;
     if(q && unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z))){
-      const po = new THREE.Mesh(PORTAL, MAT.portal); po.position.set((p.x + q.x) / 2, ISLAND_Y + 3.5, (p.z + q.z) / 2); po.rotation.y = Math.atan2(p.ux, p.uz); g.add(po); }
+      g.add(huegelPortal(p, q, unten(q))); }
     if(p.kunst && glob % 20 === 0){ const k = new THREE.Mesh(new THREE.CircleGeometry(70, 24), MAT.sand); k.rotation.x = -Math.PI / 2; k.position.set(p.x, ISLAND_Y - 0.1, p.z); g.add(k); }
   });
   floraBauen(g, Q, a);
@@ -289,8 +347,42 @@ function stueckBauen(L, a, linie){
     for(let k = 1; k <= 8; k++) for(const v of [-1, 1]) for(const s of [-1, 1]) S.push(s * 2.2, 70 - k * 2, 0, s * 4.4, 0, v * k * 16);
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(S, 3)); pg.add(new THREE.LineSegments(sg, MAT.seil));
     g.add(pg);
-    eintragen({ x: p.x, z: p.z, y: p.y + 70 }, 'bruecke', 8);
   }
+  return g;
+}
+// Weichen (wie SFG etappe6c: schraege Ueberleitung mit beiden Schienen, Weichenzunge, dazu Stellantrieb und Signal):
+// Abzweig hinter dem Stadtbahnhof (Ring -> Express, WEICHE Punkte vor dem Parallelstueck), Einmuendung vor dem naechsten (Express -> Ring).
+// Das Signal am Abzweig zeigt, welches Gleis gestellt ist (gruen = Express, rot = Ring; zug.js setzt FS.bahn.weichenStellung).
+const WEICHEN = [];
+for(const T of EXPRESS_TEILE){
+  WEICHEN.push({ art: 'ab', von: T.vonRing - WEICHE, q0: 0, q1: EX_VERSATZ, nach: T.nach, ex: EXPRESS_TEILE.indexOf(T) });
+  WEICHEN.push({ art: 'ein', von: T.bisRing, q0: EX_VERSATZ, q1: 0, nach: T.nach, ex: EXPRESS_TEILE.indexOf(T) });
+}
+const weichenLampen = [];
+FS.bahn.WEICHEN = WEICHEN; FS.bahn.weichenStellung = {};
+function schild(text, farbe){
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d');
+  if(x && x.fillRect){ x.fillStyle = farbe; x.fillRect(0, 0, 256, 96); x.fillStyle = '#fff'; x.font = 'bold 44px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 50); }
+  return new THREE.Mesh(new THREE.PlaneGeometry(4, 1.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.DoubleSide }));
+}
+function weicheBauen(W){
+  const n = RING_P.length, g = new THREE.Group(), Q = [];
+  for(let k = 0; k <= WEICHE; k++){ const r = RING_P[(W.von + k + n) % n], q = W.q0 + (W.q1 - W.q0) * k / WEICHE;
+    Q.push({ x: r.x - r.uz * q, z: r.z + r.ux * q, y: r.y, ux: r.ux, uz: r.uz, typ: r.typ }); }
+  richtungen(Q, false);
+  const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
+  const sicht = (p) => p.typ !== 'erde';
+  auf(band(Q, 3.4, 0.01, sicht), MAT.bettExpress);
+  for(const sv of [-0.75, 0.75]) auf(band(Q.map(p => ({ x: p.x - p.uz * sv, z: p.z + p.ux * sv, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ })), 0.12, 0.33, sicht), MAT.schiene);
+  // Weichenzunge, Stellantrieb (gelb), Signal und Schild am Weichenanfang
+  const a = Q[0], seite = W.q1 > W.q0 ? -1 : 1, rx = -a.uz, rz = a.ux, rot = Math.atan2(a.ux, a.uz);
+  const zunge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 9), MAT.schiene); zunge.position.set(a.x + a.ux * 4.5 + rx * 0.4, a.y + 0.4, a.z + a.uz * 4.5 + rz * 0.4); zunge.rotation.y = rot + 0.05; g.add(zunge);
+  const antrieb = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 1.4), MAT.gelb); antrieb.position.set(a.x + rx * seite * 2.4, a.y + 0.6, a.z + rz * seite * 2.4); antrieb.rotation.y = rot; g.add(antrieb);
+  const mx = a.x - a.ux * 25 + rx * seite * 3.2, mz = a.z - a.uz * 25 + rz * seite * 3.2;
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5, 0.22), MAT.mast); mast.position.set(mx, a.y + 2.8, mz); g.add(mast);
+  const lampe = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3030 })); lampe.position.set(mx, a.y + 5.4, mz); g.add(lampe);
+  if(W.art === 'ab'){ weichenLampen.push({ lampe, W }); const sch = schild('EXPRESS ➜', '#2f5f9f'); sch.position.set(mx, a.y + 3.6, mz); sch.rotation.y = rot + Math.PI; g.add(sch); }
+  else lampe.material.color.setHex(0xffd030);           // Einmuendung: gelb (fuehrt von selbst zurueck)
   return g;
 }
 function bahnhofBauen(b){
@@ -321,7 +413,13 @@ function bahnSchritt(){
     if(Math.hypot(b.x + o.ox - cp.x, b.z + o.oz - cp.z) > SICHT) continue;
     const key = 'bf' + b.nr + '|' + o.ox + '|' + o.oz; soll.add(key);
     if(!gebaut.has(key)){ const g = bahnhofBauen(b); g.position.x += o.ox; g.position.z += o.oz; scene.add(g); gebaut.set(key, g); } }
-  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && o.geometry !== SCHWELLE && o.geometry !== PFEILER && o.geometry !== PORTAL && !Object.values(FLORA).includes(o.geometry)) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
+  WEICHEN.forEach((W, wi) => { const r = RING_P[(W.von + RING_P.length) % RING_P.length], o = naechsteKopie(r.x, r.z, cp.x, cp.z);
+    if(Math.hypot(r.x + o.ox - cp.x, r.z + o.oz - cp.z) > SICHT) return;
+    const key = 'w' + wi + '|' + o.ox + '|' + o.oz; soll.add(key);
+    if(!gebaut.has(key)){ const g = weicheBauen(W); g.position.set(o.ox, 0, o.oz); scene.add(g); gebaut.set(key, g); } });
+  for(let i = weichenLampen.length - 1; i >= 0; i--){ const L = weichenLampen[i]; let o = L.lampe; while(o.parent) o = o.parent; if(o !== scene){ weichenLampen.splice(i, 1); continue; }
+    L.lampe.material.color.setHex(FS.bahn.weichenStellung[L.W.ex] ? 0x30ff60 : 0xff3030); }
+  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && ![SCHWELLE, PFEILER, PORTAL, HUEGEL, RAHMEN, OEFFNUNG].includes(o.geometry) && !Object.values(FLORA).includes(o.geometry)) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
 }
 let takt = 0;
 const camVorher = updateCamera;

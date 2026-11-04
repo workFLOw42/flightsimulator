@@ -6,18 +6,19 @@
 // - Einsteigen: Y auf dem Bahnsteig, wenn der Zug dort steht (ganzer Bahnsteig). Aussteigen: Y, wenn er am Bahnsteig steht (+-30 m um
 //   den Bahnsteig, langsamer als 5 km/h). Das gelbe Y erscheint, sobald es geht.
 // - Fahren (nur vorwaerts, im Uhrzeigersinn): rechter Stick vor/zurueck bzw. W/S = Schub, A (Controller) bzw. Leertaste/C = Bremse,
-//   bis 300 km/h. Im Wechselbereich nach einem Stadtbahnhof waehlt der linke Stick links/rechts (Tastatur <-/->) Ring oder Express;
-//   vor dem naechsten Stadtbahnhof fuehrt das Express-Gleis von selbst zurueck aufs Hauptgleis.
+//   bis 300 km/h. Schub seit 04.11.2026 wie im Flugzeug (10-%-Schritte, Schubbalken an seinem Platz). Im Stadtbahnhof bis zur Weiche
+//   waehlt der linke Stick links/rechts (Tastatur <-/->) Ring oder Express (blaues Gleis); der Zug faehrt ueber die Weiche hinueber,
+//   vor dem naechsten Stadtbahnhof fuehrt die Einmuendung von selbst zurueck. Bremspunkt: gelbe Tafel am Gleis + Anzeige.
 // - Passagiere steigen an den Bahnhoefen aus und ein (paxSchritt).
 // - Kamera von hinten; im Tunnel unter einer Insel bleibt sie ueber dem Boden ("Tunnel"). Anzeige: Fahrt in km/h, im Wechselbereich das
 //   gewaehlte Gleis.
 (function(){
 'use strict';
 const FS = window.FS_NEU, B = FS && FS.bahn; if(!B){ console.warn('zug.js: FS_NEU.bahn fehlt'); return; }
-const { LINIEN, BAHNHOF, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN } = B;
+const { LINIEN, BAHNHOF, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN } = B, WEICHE = B.WEICHE || 14;
 const RING = LINIEN.ring, NR = RING.length;
 const V_MAX = 300 / 3.6, BESCHL = 1.6, BREMS = 3.5, ROLL = 0.12, WAGEN = 25, ZUG_K = 25 / 8.9;
-const zug = { g: null, wagen: [], linie: 'ring', ex: -1, s: 0, v: 0, schub: 0, spur: 0, spurZiel: 0, kopie: { ox: 0, oz: 0 }, bf: null };
+const zug = { g: null, wagen: [], linie: 'ring', ex: -1, s: 0, v: 0, schub: 0, spurZiel: 0, gestellt: -1, kommtVon: -1, kopie: { ox: 0, oz: 0 }, bf: null };
 FS.zug = zug;
 let fahrt = false;                                           // sitzt man drin?
 
@@ -31,7 +32,10 @@ function laden(){
       const o = obj.clone(true); o.scale.setScalar(ZUG_K); o.updateMatrixWorld(true);
       const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(new THREE.Vector3());
       o.position.set(-c.x, -bb.min.y, -c.z);
-      o.traverse(m => { if(m.isMesh){ m.castShadow = true; m.frustumCulled = false; } });
+      o.traverse(m => { if(!m.isMesh) return; m.castShadow = true; m.frustumCulled = false;
+        const mats = Array.isArray(m.material) ? m.material : [m.material];   // 04.11.2026: der weisse Zug ueberstrahlte -> Farben auf 72 %, kein Glanz
+        m.material = mats.map(x => { const c = x.clone(); if(c.color) c.color.multiplyScalar(0.72); if(c.emissive) c.emissive.setRGB(0, 0, 0); if('metalness' in c) c.metalness = Math.min(c.metalness, 0.2); if('roughness' in c) c.roughness = Math.max(c.roughness, 0.6); return c; });
+        if(m.material.length === 1) m.material = m.material[0]; });
       const w = new THREE.Group(), innen = new THREE.Group(); innen.add(o); if(gedreht) innen.rotation.y = Math.PI; w.add(innen); return w;
     };
     zug.g = new THREE.Group();
@@ -50,12 +54,21 @@ function punkt(L, s, zu){
   const a = L[i], b = L[zu ? (i + 1) % n : i + 1];
   return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, ux: a.ux + (b.ux - a.ux) * f, uz: a.uz + (b.uz - a.uz) * f, typ: f < 0.5 ? a.typ : b.typ };
 }
-// Lage eines Punkts "zurueck" m hinter dem Kopf (Wagen): auf dem Express vor seinem Anfang -> auf dem Ring daneben
+// Lage eines Punkts "zurueck" m hinter dem Kopf (Wagen). Seitlicher Versatz nur auf den Weichen: am Abzweig (Ring -> Express) waehrend
+// der WEICHE Punkte vor dem Parallelstueck, an der Einmuendung (Express -> Ring) waehrend der WEICHE Punkte danach.
 function lage(zurueck){
   const d = zurueck / DS;
-  if(zug.linie === 'ring'){ const p = punkt(RING, zug.s - d, true); return seit(p, zug.spur); }
+  if(zug.linie === 'ring'){
+    const t = zug.s - d;
+    if(zug.kommtVon >= 0){ const T = EXPRESS_TEILE[zug.kommtVon]; let j = t - T.bisRing; j -= Math.round(j / NR) * NR;
+      if(j < 0) return punkt(T.P, T.P.length - 1 + j, false);                                   // noch auf dem Express
+      if(j < WEICHE) return seit(punkt(RING, t, true), EX_VERSATZ * (1 - j / WEICHE)); }        // auf der Einmuendung
+    if(zug.gestellt >= 0){ const T = EXPRESS_TEILE[zug.gestellt]; let j = t - (T.vonRing - WEICHE); j -= Math.round(j / NR) * NR;
+      if(j >= 0 && j < WEICHE) return seit(punkt(RING, t, true), EX_VERSATZ * j / WEICHE); }    // auf dem Abzweig
+    return punkt(RING, t, true);
+  }
   const T = EXPRESS_TEILE[zug.ex], j = zug.s - d;
-  if(j < 0) return seit(punkt(RING, T.vonRing + j, true), EX_VERSATZ);
+  if(j < 0){ const w = j + WEICHE; return seit(punkt(RING, T.vonRing + j, true), EX_VERSATZ * Math.max(0, Math.min(1, w / WEICHE))); }
   return punkt(T.P, j, false);
 }
 function seit(p, q){ if(q){ p.x -= p.uz * q; p.z += p.ux * q; } return p; }
@@ -77,42 +90,69 @@ function bahnhofAm(){
   return null;
 }
 
-// ---- Steuerung ----------------------------------------------------------------------------------------------------------------
-function eingabe(){
-  let gas = 0, bremse = false, lenk = 0;
-  if(keys['KeyW'] || keys['ArrowUp']) gas += 1;
-  if(keys['KeyS'] || keys['ArrowDown']) gas -= 1;
-  if(keys['Space'] || keys['KeyC']) bremse = true;
+// ---- Steuerung ---------------------------------------------------------------------------------------------------------------
+// Schub wie im Flugzeug (Wunsch 04.11.2026: "die Standard-Schubkontrolle"): rechter Stick vor/zurueck bzw. W/S in 10-%-Schritten (gehalten
+// wiederholt), Leertaste = Vollgas, A (Controller) bzw. C = Bremse (halten), X bzw. Taste X = Schub aus. Linker Stick bzw. <-/-> = Gleis.
+const tast = { t: 0, vor: false };
+function eingabe(dt){
+  let stufe = 0, bremse = false, lenk = 0, voll = false, aus = false;
+  if(keys['KeyW'] || keys['ArrowUp']) stufe = 1;
+  if(keys['KeyS'] || keys['ArrowDown']) stufe = -1;
+  if(keys['Space']) voll = true;
+  if(keys['KeyC']) bremse = true;
+  if(keys['KeyX']) aus = true;
   if(keys['ArrowLeft'] || keys['KeyA']) lenk -= 1;
   if(keys['ArrowRight'] || keys['KeyD']) lenk += 1;
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
-  if(gp){ const ry = gp.axes[3] || 0; if(Math.abs(ry) > 0.2) gas -= ry; const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.5) lenk = Math.sign(lx);
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; }
-  return { gas: Math.max(-1, Math.min(1, gas)), bremse, lenk };
+  if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1;
+    const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.5) lenk = Math.sign(lx);
+    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) aus = true; }
+  // 10-%-Schritte: sofort beim Druecken, gehalten alle 0,15 s
+  tast.t -= dt;
+  if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = tast.vor ? 0.15 : 0.35; }
+  tast.vor = !!stufe;
+  if(voll) zug.schub = 1; if(aus) zug.schub = 0;
+  return { bremse, lenk };
+}
+// Lage zu den Weichen: -1 ausserhalb, sonst Index k des Express-Teils, wenn der Kopf im Wahlbereich (Bahnhof bis Weiche) steht
+function wahlbereich(){
+  for(let k = 0; k < EXPRESS_TEILE.length; k++){ const T = EXPRESS_TEILE[k], A = BAHNHOF.find(b => b.nr === T.von); if(!A) continue;
+    let j = zug.s - (A.i - A.lang / 2 / DS); j -= Math.floor(j / NR) * NR;
+    if(j < (T.vonRing - WEICHE) - (A.i - A.lang / 2 / DS)) return k; }
+  return -1;
 }
 function fahren(dt){
-  const e = eingabe();
-  zug.schub = Math.max(0, Math.min(1, zug.schub + e.gas * dt * 0.6));
+  const e = eingabe(dt);
   const ziel = zug.schub * V_MAX;
-  if(e.bremse){ zug.v = Math.max(0, zug.v - BREMS * dt); zug.schub = Math.min(zug.schub, zug.v / V_MAX); }
+  if(e.bremse) zug.v = Math.max(0, zug.v - BREMS * dt);
   else if(zug.v < ziel) zug.v = Math.min(ziel, zug.v + BESCHL * dt);
   else zug.v = Math.max(ziel, zug.v - ROLL * dt - (zug.v - ziel) * 0.05 * dt);
   zug.s += zug.v * dt / DS;
-  // Weichen: im Wechselbereich nach einem Stadtbahnhof das Gleis waehlen, an seinem Ende abzweigen; am Ende des Express zurueck
   zug.wechsel = null;
   if(zug.linie === 'ring'){
     zug.s = ((zug.s % NR) + NR) % NR;
-    for(let k = 0; k < EXPRESS_TEILE.length; k++){
-      const T = EXPRESS_TEILE[k]; let j = zug.s - T.vonRing; j -= Math.floor(j / NR) * NR;
-      if(j < WECHSEL - 1){ zug.wechsel = k; if(e.lenk) zug.spurZiel = e.lenk > 0 ? 1 : 0; }
-      else if(j < WECHSEL + 2 && zug.spurZiel === 1 && zug.spur > EX_VERSATZ - 0.5){ zug.linie = 'express'; zug.ex = k; zug.s = WECHSEL - 1 + (j - (WECHSEL - 1)); zug.spur = 0; break; }
-    }
-    if(zug.wechsel === null && zug.linie === 'ring') zug.spurZiel = 0;
+    const k = wahlbereich();
+    if(k >= 0){ zug.wechsel = k; if(e.lenk) zug.spurZiel = e.lenk > 0 ? 1 : 0; zug.gestellt = zug.spurZiel ? k : -1; }
+    // auf der Weiche (gestellt) und an ihrem Ende abzweigen
+    if(zug.gestellt >= 0 && k < 0){ const T = EXPRESS_TEILE[zug.gestellt]; let j = zug.s - T.vonRing; j -= Math.round(j / NR) * NR;
+      if(j >= 0){ zug.linie = 'express'; zug.ex = zug.gestellt; zug.s = j; zug.gestellt = -1; zug.spurZiel = 0; }
+      else if(j < -WEICHE - 2){ zug.gestellt = -1; zug.spurZiel = 0; } }
+    if(zug.kommtVon >= 0){ const T = EXPRESS_TEILE[zug.kommtVon]; let j = zug.s - T.bisRing; j -= Math.round(j / NR) * NR; if(j > WEICHE + 3 * WAGEN / DS + 2) zug.kommtVon = -1; }
   } else {
     const T = EXPRESS_TEILE[zug.ex];
-    if(zug.s >= T.P.length - 1){ zug.linie = 'ring'; zug.s = T.bisRing + (zug.s - (T.P.length - 1)); zug.spur = EX_VERSATZ; zug.spurZiel = 0; zug.ex = -1; }
+    if(zug.s >= T.P.length - 1){ zug.linie = 'ring'; zug.s = T.bisRing + (zug.s - (T.P.length - 1)); zug.kommtVon = zug.ex; zug.ex = -1; }
   }
-  if(zug.linie === 'ring') zug.spur += ((zug.spurZiel ? EX_VERSATZ : 0) - zug.spur) * Math.min(1, dt * (zug.spurZiel ? 1.2 : 2.5));   // zurueck schneller (vor dem Bahnsteig)
+  B.weichenStellung = {}; if(zug.gestellt >= 0) B.weichenStellung[zug.gestellt] = true;
+}
+// Naechster Halt auf dem Weg: Ring -> der naechste Bahnhof voraus; Express -> der Bahnhof der Zielstadt. Abstand in m bis zur Bahnhofsmitte.
+function naechsterHalt(){
+  if(zug.linie === 'express'){ const T = EXPRESS_TEILE[zug.ex], Bz = BAHNHOF.find(b => b.nr === T.nach); if(!Bz) return null;
+    let r = Bz.i - T.bisRing; r -= Math.floor(r / NR) * NR; return { b: Bz, m: ((T.P.length - 1 - zug.s) + r) * DS }; }
+  let best = null;
+  for(const b of BAHNHOF){ let d = b.i - zug.s; d -= Math.floor(d / NR) * NR; if(d * DS < 20) continue; if(!best || d < best.d) best = { b, d }; }
+  if(zug.gestellt >= 0){ const T = EXPRESS_TEILE[zug.gestellt], Bz = BAHNHOF.find(b => b.nr === T.nach);      // Express gestellt: dorthin
+    if(Bz){ let a = T.vonRing - zug.s; a -= Math.floor(a / NR) * NR; let r = Bz.i - T.bisRing; r -= Math.floor(r / NR) * NR; return { b: Bz, m: (a + T.P.length - 1 + r) * DS }; } }
+  return best ? { b: best.b, m: best.d * DS } : null;
 }
 
 // ---- Ein- und Aussteigen ----------------------------------------------------------------------------------------------------
@@ -177,7 +217,7 @@ function warten(){
   if(!best) return;
   const k = lage(WAGEN), dz = Math.hypot(umlauf(X - inKachel(k.x)), umlauf(Z - inKachel(k.z)));
   if(dz > 1500 || (zug.v === 0 && bahnhofAm() !== best && dz > 900)){
-    zug.linie = 'ring'; zug.ex = -1; zug.s = best.i + (best.lang / 2 - 10) / DS; zug.v = 0; zug.schub = 0; zug.spur = 0; zug.spurZiel = 0;
+    zug.linie = 'ring'; zug.ex = -1; zug.s = best.i + (best.lang / 2 - 10) / DS; zug.v = 0; zug.schub = 0; zug.spurZiel = 0; zug.gestellt = -1; zug.kommtVon = -1;
   }
 }
 
@@ -224,19 +264,65 @@ function paxSchritt(dt){
   }
 }
 
-// ---- Kamera und Anzeige ------------------------------------------------------------------------------------------------------------
-let anzeige = null;
+// ---- Kamera und Anzeige -------------------------------------------------------------------------------------------------------
+// Schubbalken: dieselben Segmente und Farben wie im Flugzeug (schubSegmente der Engine), an derselben Stelle (die letzte Lage des
+// Engine-Balkens wird gemerkt), oberstes leuchtendes Segment mit der Fahrt in km/h. Darunter (unten in der Mitte) nur noch Gleis,
+// Bremspunkt, Tunnel und wer mitfaehrt.
+// Bremspunkt (Wunsch 04.11.2026): Bremsweg v^2 / (2 BREMS) bis zur Mitte des naechsten Halts; eine gelbe Tafel steht am Gleis genau
+// dort, wo man bei der aktuellen Fahrt bremsen muss, und wandert mit dem Tempo; die Anzeige zaehlt herunter und wird rot ("Jetzt bremsen!").
+let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null;
+const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
+function balkenZeigen(an){
+  if(typeof schubEl !== 'undefined' && schubEl && schubEl.style.display !== 'none') balkenStil = schubEl.style.cssText;   // Lage des Flugzeug-Balkens merken
+  if(!balken){ balken = document.createElement('div');
+    balken.style.cssText = 'position:absolute;right:62px;top:292px;width:24px;height:240px;padding:3px;border-radius:7px;background:rgba(0,0,0,.45);display:none;flex-direction:column-reverse;gap:2px;pointer-events:none;z-index:15;';
+    for(let i = 0; i < 10; i++){ const q = document.createElement('div'); q.style.cssText = 'flex:1;border-radius:3px;opacity:.15;' + SCHRIFT; balken.appendChild(q); balkenSeg.push(q); }
+    document.body.appendChild(balken); }
+  if(!an){ balken.style.display = 'none'; return; }
+  if(balkenStil && balken.dataset.stil !== balkenStil){ balken.dataset.stil = balkenStil; balken.style.cssText = balkenStil; }
+  balken.style.display = 'flex'; balken.style.opacity = '1';
+  const gap = parseFloat(balken.style.gap) || 2;
+  if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.schub, gap);
+  const st = Math.round(zug.schub * 10), kmh = Math.round(zug.v * 3.6) + ' km/h';
+  balkenSeg.forEach((q, i) => { const t = (st >= 1 ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
+}
+function tafelStellen(H){
+  if(!tafel){ const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    if(x && x.fillRect){ x.fillStyle = '#f5c518'; x.beginPath(); x.moveTo(64, 4); x.lineTo(124, 64); x.lineTo(64, 124); x.lineTo(4, 64); x.closePath(); x.fill();
+      x.lineWidth = 8; x.strokeStyle = '#1a1a1a'; x.stroke(); x.fillStyle = '#1a1a1a'; x.font = 'bold 64px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('B', 64, 68); }
+    tafel = new THREE.Group();
+    const brett = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.DoubleSide }));
+    brett.position.y = 4.6; tafel.add(brett); tafel.brett = brett;
+    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.4, 0.16), new THREE.MeshLambertMaterial({ color: 0x333333 })); mast.position.y = 1.7; tafel.add(mast);
+    scene.add(tafel); }
+  if(!H || !fahrt || zug.v < 3){ tafel.visible = false; return; }
+  const brems = zug.v * zug.v / (2 * BREMS), vor = H.m - brems;                       // Meter vom Kopf bis zum Bremspunkt
+  if(vor < 0 || vor > 2500){ tafel.visible = false; return; }
+  const p = lage(-vor), x = p.x - p.uz * 4.2 + zug.kopie.ox, z = p.z + p.ux * 4.2 + zug.kopie.oz;
+  tafel.position.set(x, p.y + 0.2, z); tafel.visible = true;
+  tafel.brett.lookAt(camera.position.x, tafel.position.y + 4.6, camera.position.z);
+}
 function anzeigen(){
   if(!anzeige){ anzeige = document.createElement('div');
     anzeige.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
       + 'color:#fff;font:700 18px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;';
     document.body.appendChild(anzeige); }
+  balkenZeigen(fahrt);
+  const H = fahrt ? naechsterHalt() : null;
+  tafelStellen(H);
   if(!fahrt){ anzeige.style.display = 'none'; return; }
-  const kmh = Math.round(zug.v * 3.6), k = lage(0), tunnel = k.typ === 'erde';
-  let t = '🚄 ' + kmh + ' km/h · Schub ' + Math.round(zug.schub * 100) + ' %' + (tunnel ? ' · Tunnel' : '') + (zug.pax ? ' · ' + ['🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join('') : '');
-  if(zug.wechsel !== null && zug.linie === 'ring') t += ' · Gleis: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:#ffd84a">Express ➡</b>' : '<b style="color:#ffd84a">⬅ Ring</b>  Express ➡');
-  if(zug.linie === 'express') t += ' · Express';
-  anzeige.innerHTML = t; anzeige.style.display = 'block';
+  const k = lage(0), tunnel = k.typ === 'erde', teile = [];
+  if(H && zug.v > 1){ const brems = zug.v * zug.v / (2 * BREMS), vor = H.m - brems, name = 'Bahnhof Insel ' + H.b.nr + (H.b.stadt ? ' (Stadt)' : '');
+    if(vor <= 0) teile.push('<b style="color:#ff5a3c">🛑 Jetzt bremsen! ' + name + ' in ' + Math.round(H.m) + ' m</b>');
+    else if(vor < 1500) teile.push('<span style="color:#f5c518">◆ Bremspunkt in ' + Math.round(vor) + ' m</span> · ' + name);
+    else teile.push('🚉 ' + name + ' in ' + (H.m / 1000).toFixed(1) + ' km'); }
+  else if(H) teile.push('🚉 Bahnhof Insel ' + H.b.nr);
+  if(zug.wechsel !== null && zug.linie === 'ring'){ const T = EXPRESS_TEILE[zug.wechsel];
+    teile.push('Weiche: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:#5fa8ff">EXPRESS ➡ Insel ' + T.nach + '</b>' : '<b style="color:#ffd84a">⬅ RING</b>  Express ➡ Insel ' + T.nach)); }
+  if(zug.linie === 'express') teile.push('<b style="color:#5fa8ff">EXPRESS ➡ Insel ' + EXPRESS_TEILE[zug.ex].nach + '</b>');
+  if(tunnel) teile.push('Tunnel');
+  if(zug.pax) teile.push(['🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join(''));
+  anzeige.innerHTML = teile.join(' · '); anzeige.style.display = teile.length ? 'block' : 'none';
 }
 const _ck = new THREE.Vector3(), _cz = new THREE.Vector3();
 let kamWeich = null;

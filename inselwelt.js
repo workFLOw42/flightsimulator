@@ -1344,8 +1344,8 @@ const tiere = [];                                         // { art, g, mx, acts,
 function tierFrei(cx, cz, info, x, z, ort){
   const r = Math.hypot(x, z), R = info.radius;
   if(ort === 'strand') return r > R * 1.01 && r < R * 1.09;
-  if(r > R * 0.88 || Math.abs(x) < 26) return false;
-  const pk = parkLocal(cx, cz); if(pk && inParkLocal(pk, x, z, 4)) return false;
+  if(r > R * 0.88 || Math.abs(x) < 40) return false;                             // nicht auf Bahn, Rollweg und Anflug (04.11.2026)
+  const pk = parkLocal(cx, cz); if(pk && inParkLocal(pk, x, z, 12)) return false;
   const s = seeVon(cx, cz); if(s && Math.hypot(x - s.x, z - s.z) < s.r + 1) return false;
   if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, 1)) return false;
   return !hitsBuilding(info.wx + x, ISLAND_Y + 0.6, info.wz + z, false);

@@ -6037,6 +6037,8 @@ function makeFire(x, z){
   return { group:g, x, z, r:60, flames };   // großzügiger Löschradius (60 m)
 }
 const FIRE_MAX_DIST = 1100;  // Feuer nur auf Inseln, die näher als das sind
+// Brandstelle frei von Landebahn (samt Rollweg und Anflug: |x| < 45 m) und Vorfeld (15 m Rand) – "auf den Rollfeldern keine Feuer"
+function feuerPlatzFrei(cx, cz, lx, lz){ if(Math.abs(lx) < 45) return false; const pk = parkLocal(cx, cz); return !(pk && inParkLocal(pk, lx, lz, 15)); }
 function spawnFire(){
   clearFire();
   const pcx = Math.round(state.pos.x/CELL), pcz = Math.round(state.pos.z/CELL);
@@ -6074,6 +6076,7 @@ function spawnFire(){
     for(const b of buildings){
       if(Math.hypot(lx-b.x, lz-b.z) < 40){ ok=false; break; }   // zu nah an Bauwerk
     }
+    if(ok && !feuerPlatzFrei(bestCx, bestCz, lx, lz)) ok=false;   // nicht auf Bahn und Vorfeld (Wunsch 04.11.2026)
     if(ok){ fx=best.wx+lx; fz=best.wz+lz; }
   }
   if(!ok) return false;                               // kein freier Wiesenfleck gefunden
@@ -8399,7 +8402,7 @@ function preloadTruck(){
     const obj = gltf.scene;
     const box = new THREE.Box3().setFromObject(obj);
     const size = new THREE.Vector3(); box.getSize(size);
-    obj.scale.setScalar(12 / Math.max(size.x, size.z));   // ~12 m lang
+    obj.scale.setScalar(8 / Math.max(size.x, size.z));    // ~8 m lang (04.11.2026, vorher 12: passt so auf die 6 m breiten Dorfstrassen)
     const box2 = new THREE.Box3().setFromObject(obj);
     const c = new THREE.Vector3(); box2.getCenter(c);
     obj.position.x -= c.x; obj.position.z -= c.z; obj.position.y -= box2.min.y;
@@ -15227,6 +15230,7 @@ function aiFindFireIsland(e){
     const a=Math.random()*Math.PI*2, rr=hit.info.radius*(0.35+Math.random()*0.4);
     const lx=Math.cos(a)*rr, lz=Math.sin(a)*rr; ok=true;
     for(const b of buildings){ if(Math.hypot(lx-b.x, lz-b.z)<40){ ok=false; break; } }
+    if(ok && !feuerPlatzFrei(hit.cx, hit.cz, lx, lz)) ok=false;   // nicht auf Bahn und Vorfeld (Wunsch 04.11.2026)
     if(ok){ fx=hit.info.wx+lx; fz=hit.info.wz+lz; }
   }
   if(!ok) return null;
