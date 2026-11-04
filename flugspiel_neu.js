@@ -1420,34 +1420,40 @@ stepPhysics = function(dt){ const r = stepPhysicsRaum.apply(this, arguments); ra
 //             und ausgestiegen wird weiter auf JEDER Bahn (updatePax der Engine), das Ziel ist nur ein Vorschlag.
 //   andere Flugzeuge: kein Ziel.
 // Die Zielsuche ist die des frueheren Minispiels (spawnCargoTarget / spawnPaxTarget), aber ohne Ring, Zielmast, Pfeile und Daumen.
-const ZIEL_LEER = '#cc4444', ZIEL_VOLL = '#e8c020';
-function frachtZielSuchen(){
-  const cur = currentIslandCell();
-  const pred = (info, cx, cz) => info.radius < 230 && cellRnd(cx, cz, 99) >= 0.10 && !(cur && cx === cur.cx && cz === cur.cz);   // kleine Insel, keine Stadt
-  const hit = findIslandInCone(pred) || findNearestIsland(pred); if(!hit) return;
-  cargoTarget = { x: hit.info.wx, z: hit.info.wz, r: Math.min(90, hit.info.radius * 0.55), cx: hit.cx, cz: hit.cz, group: null, delivered: 0 };
+// Seit 04.11.2026 (Live-Wunsch): weisser Punkt, Ziel zufaellig. Airbus: steigt der erste Passagier ein, ist ein Zielflughafen geplant (jede
+// andere Insel ausser der Godzilla-Insel); steigen alle aus – egal wo –, ist er weg, mit den naechsten kommt ein neues Ziel. Transall:
+// mit dem Laden der Kisten eine Abwurf-Insel (keine Stadt); sind alle abgeworfen – egal wo –, ist sie weg, eine neue erst mit neuer Fracht.
+const ZIEL_FARBE = '#ffffff';
+function zufallsInsel(ausser, auchStadt){ const L = ARCHIPEL.filter(e => !e.godzilla && e.nr !== ausser && (auchStadt || !e.stadt)); return L.length ? L[Math.floor(Math.random() * L.length)].nr : null; }
+function hierNr(){ const c = currentIslandCell(), e = c && FS.archipel.inselAn(c.cx, c.cz); return e ? e.nr : 0; }
+function naechsteKopie(nr){                                    // Zelle und Lage der naechsten Kopie der Insel nr (Kacheln wiederholen sich)
+  const e = ARCHIPEL[nr - 1], cx = e.zelle[0] + Math.round((state.pos.x / CELL - e.zelle[0]) / KACHEL) * KACHEL, cz = e.zelle[1] + Math.round((state.pos.z / CELL - e.zelle[1]) / KACHEL) * KACHEL;
+  const info = islandInfo(cx, cz); return info ? { info, cx, cz, x: info.wx, z: info.wz } : null;
 }
-function paxZielSuchen(){
-  const cur = currentIslandCell();
-  const hit = findDistantIsland((info, cx, cz) => !(cur && cx === cur.cx && cz === cur.cz), 5); if(!hit) return;
-  paxTarget = { info: hit.info, cx: hit.cx, cz: hit.cz, x: hit.info.wx, z: hit.info.wz };
-}
+let paxZielNr = null, paxVorher = 0, frachtZielNr = null, kistenVorher = 0;
 updateTransallMission = function(){
   if(!isTransall() || eva || locale !== 'earth') return;
-  if(cargoTarget && cargoTarget.delivered > 0 && crateQueue <= 0) cargoTarget = null;   // geliefert: naechstes Ziel
-  if(!cargoTarget) frachtZielSuchen();
+  if(crateLoad > 0 && kistenVorher === 0) frachtZielNr = zufallsInsel(hierNr(), false);   // neue Fracht: neues Ziel
+  if(crateLoad === 0 && crateQueue <= 0) frachtZielNr = null;                              // alles abgeworfen (egal wo): Ziel weg
+  kistenVorher = crateLoad;
+  const k = frachtZielNr && naechsteKopie(frachtZielNr);
+  if(!k){ cargoTarget = null; return; }
+  if(!cargoTarget || cargoTarget.nr !== frachtZielNr) cargoTarget = { nr: frachtZielNr, group: null, delivered: 0 };
+  Object.assign(cargoTarget, { x: k.x, z: k.z, cx: k.cx, cz: k.cz, r: Math.min(90, k.info.radius * 0.55) });   // Engine zaehlt Treffer damit
 };
 updateAirbusMission = function(){
   if(!isAirbus() || eva || locale !== 'earth') return;
-  if(paxTarget && airbusStanding() && Math.hypot(state.pos.x - paxTarget.x, state.pos.z - paxTarget.z) < paxTarget.info.radius) paxTarget = null;   // angekommen
-  if(!paxTarget) paxZielSuchen();
+  if(paxLoad > 0 && paxVorher === 0) paxZielNr = zufallsInsel(hierNr(), true);            // erster Passagier an Bord: Ziel geplant
+  if(paxLoad === 0) paxZielNr = null;                                                     // alle ausgestiegen (egal wo): Ziel weg
+  paxVorher = paxLoad;
+  paxTarget = paxZielNr ? naechsteKopie(paxZielNr) : null;
 };
 const activeTargetOrig = activeTarget;
 activeTarget = function(){
   if(eva || locale !== 'earth') return activeTargetOrig.apply(this, arguments);
   if(isCanadair() || isBoat()) return activeTargetOrig.apply(this, arguments);
-  if(isTransall()) return cargoTarget ? { x: cargoTarget.x, z: cargoTarget.z, col: crateLoad > 0 ? ZIEL_VOLL : ZIEL_LEER } : null;
-  if(isAirbus()) return paxTarget ? { x: paxTarget.x, z: paxTarget.z, col: paxLoad >= PAX_MAX ? ZIEL_VOLL : ZIEL_LEER } : null;
+  if(isTransall()) return cargoTarget && cargoTarget.x !== undefined ? { x: cargoTarget.x, z: cargoTarget.z, col: ZIEL_FARBE } : null;
+  if(isAirbus()) return paxTarget ? { x: paxTarget.x, z: paxTarget.z, col: ZIEL_FARBE } : null;
   return null;
 };
 
@@ -1650,8 +1656,7 @@ function updateLeuchttuerme(dt){
   }
 }
 // Radar (Live-Wunsch 04.11.2026): zu Fuss ist es aus (CSS body.zufuss, hudKlassen); im Boot/Segelboot/auf dem Brett kein Flugzeug-Symbol mehr (man hat das Fahrzeug
-// gewechselt, das abgestellte Flugzeug war nur noch ein Punkt, von dem man wegfuhr); statt des Hauses zur Heimatinsel ein weisser Punkt
-// zur naechsten Kopie der Godzilla-Insel (Insel 17).
+// gewechselt, das abgestellte Flugzeug war nur noch ein Punkt, von dem man wegfuhr); (das weisse Haus zur Heimatinsel ist weg).
 const footTargetsFS = footTargets;
 footTargets = function(){
   if(locale !== 'earth') return footTargetsFS.apply(this, arguments);
@@ -1662,21 +1667,7 @@ footTargets = function(){
   const p = eva.group.position;
   return [{ x: p.x + (z.x - p.x) / 5, z: p.z + (z.z - p.z) / 5, col: '#ffd84a' }];
 };
-const updateRadarHeimat = updateRadar;
-updateRadar = function(){
-  const r = updateRadarHeimat.apply(this, arguments);
-  if(locale !== 'earth' || eva || (isSub() && uwCamBlend > 0.5)) return r;
-  const gz = ARCHIPEL.find(e => e.godzilla), gi = gz && islandInfo(gz.zelle[0], gz.zelle[1]); if(!gi) return r;
-  const T = KACHEL * CELL, hx = gi.wx + Math.round((state.pos.x - gi.wx) / T) * T, hz = gi.wz + Math.round((state.pos.z - gi.wz) / T) * T;
-  const W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 6 - 8, g = radarCtx;
-  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
-  const dx = hx - state.pos.x, dz = hz - state.pos.z, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
-  const x = cx + Math.sin(rel) * rr, y = cy - Math.cos(rel) * rr;
-  g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
-  g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.stroke();             // weisser Punkt: Godzilla-Insel
-  g.restore();
-  return r;
-};
+// (bis 04.11.2026 hier ein weisser Punkt zur Godzilla-Insel – entfernt: "diese Insel gilt es zu finden")
 
 // ============================================================================================================================
 // Jedes Bild (nach der Kamera): Start, Platzhalter, Bahnsperre, Warp, Y
