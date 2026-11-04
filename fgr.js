@@ -228,6 +228,9 @@ function tastenLesen(){
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ a = !!(gp.buttons[0] && gp.buttons[0].pressed); x = !!(gp.buttons[2] && gp.buttons[2].pressed); }
   const neuA = (a && !tasten.prevA) || tasten.a, neuX = (x && !tasten.prevX) || tasten.x;
+  // A am Controller im Flugzeug in der Luft: geraderichten (seit 04.11.2026 – vorher Y, das jetzt abspringen ist); nur der Knopf, nicht die
+  // Leertaste (die ist im Flugzeug Vollgas)
+  if(a && !tasten.prevA && !eva && !SP.aktiv && typeof geradeMoeglich === 'function' && geradeMoeglich()) geradeStart();
   tasten.prevA = a; tasten.prevX = x; tasten.a = tasten.x = false;
   if(neuA) springen();
   if(neuX) headspin();
