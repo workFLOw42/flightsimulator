@@ -134,6 +134,33 @@ evaBoardParked = function(name, cx, cz){
   flashFade(0.8);
   return r;
 };
+// Aussteigen (Live-Befund 04.11.2026: aus dem A380 stand man unter dem Fluegel und steckte fest): die Engine setzt einen 6 m rechts neben die
+// Mitte. Jetzt so weit daneben, wie das Modell breit ist (lokal vermessen, AUSSTIEG_LUFT m Abstand): rechts, sonst links, hinter dem Heck,
+// vor der Nase – jeweils nur, wo man stehen kann und nichts im Weg ist.
+const AUSSTIEG_LUFT = 3, modellMasse = new Map();
+function modellBox(){
+  const key = MODEL_NAMES[currentModel]; if(modellMasse.has(key)) return modellMasse.get(key);
+  planeGroup.updateMatrixWorld(true);
+  const inv = planeGroup.matrixWorld.clone().invert(), b = new THREE.Box3(), m = new THREE.Matrix4();
+  planeGroup.traverse(o => { if(!o.isMesh || !o.geometry || !o.visible) return; if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    b.union(o.geometry.boundingBox.clone().applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld))); });
+  if(b.isEmpty()) return null;
+  modellMasse.set(key, b); return b;
+}
+const evaExitFS = evaExit;
+evaExit = function(){
+  const vorher = !!eva, r = evaExitFS.apply(this, arguments);
+  if(vorher || !eva || locale !== 'earth' || istPlatzhalter()) return r;
+  const b = modellBox(); if(!b) return r;
+  const re = new THREE.Vector3(1, 0, 0).applyQuaternion(state.quat), hi = new THREE.Vector3(0, 0, 1).applyQuaternion(state.quat); re.y = 0; hi.y = 0; re.normalize(); hi.normalize();
+  const L = AUSSTIEG_LUFT, ziele = [[re, b.max.x + L], [re, b.min.x - L], [hi, b.max.z + L], [hi, b.min.z - L]];   // lokal: rechts +x, Heck +z, Nase -z
+  for(const [u, d] of ziele){
+    const x = state.pos.x + u.x * d, z = state.pos.z + u.z * d, y = evaFootY(x, z);
+    if(!evaSolid(x, z) || hitsBuilding(x, y + 1, z, true)) continue;
+    eva.group.position.set(x, y, z); break;
+  }
+  return r;
+};
 // Den Platzhalter kann man nicht besteigen
 const evaCanBoardOrig = evaCanBoard;
 evaCanBoard = function(){ if(istPlatzhalter()) return false; return evaCanBoardOrig.apply(this, arguments); };
