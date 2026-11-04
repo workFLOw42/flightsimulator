@@ -10,7 +10,7 @@ const FS = window.FS_NEU;
 if(!FS) return;
 // Farben wie die Wegweiser (inselwelt.js WW_ZIELE, Wunsch 04.11.2026: einheitlich): Airport, Bahnhof, Hafen, Steg (U-Boot-Schild meint den Steg:
 // alle drei Zonen dort), Surfen
-const RING_FARBE = { flugzeug: 0x1f5fa8, zug: 0x2e7d32, kran: 0x16708f, schiff: 0x16708f, feuerwehrboot: 0xd9a400, uboot: 0xd9a400, segelboot: 0xd9a400, surf: 0xe8642c, feuerwehrauto: 0xc62828 };
+const RING_FARBE = { flugzeug: 0x1f5fa8, zug: 0x2e7d32, kran: 0x16708f, schiff: 0x16708f, feuerwehrboot: 0xd9a400, uboot: 0xd9a400, segelboot: 0xd9a400, surf: 0xe8642c, feuerwehrauto: 0xc62828, porsche: 0x1f4fbf };
 const RING_W = 0.4, RING_SICHT = 150;                     // Breite des Rahmens (m), so nah muss die Zone sein
 const mats = new Map(), geos = new Map(), pool = [];
 function mat(art){

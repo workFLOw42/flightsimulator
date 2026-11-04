@@ -8,7 +8,8 @@
 // auf beiden Buergersteigen); am Ende einer Strasse drehen sie um. Das Auto faehrt rechts, biegt an Kreuzungen zufaellig ab.
 // Seit 04.11.2026 (2. Wunsch): a) harte Grenzen fuer die eigene Figur (hitsBuilding), sie bleiben stehen, wenn man im Weg steht;
 // b) Standard-Schatten (ovalShadowMat, folgt den Fuessen) und Staub/Spuren der Engine (spurQuelle); c) sie bleiben in der Naehe des
-// Flughafens (Start nahe dem Terminal, weiter als HEIM_R m weg: umdrehen bzw. zum Flughafen abbiegen); d) Feuerwehrauto auf jeder Insel.
+// Flughafens (Start nahe dem Terminal, weiter als HEIM_R m weg: umdrehen bzw. zum Flughafen abbiegen); d) Feuerwehrauto auf jeder Insel;
+// e) seit 04.11.2026 zusaetzlich je ein Polizeiauto auf Streife (polizei_glb.js, gleiche Anzahl wie die Feuerwehrautos).
 (function(){
 'use strict';
 const FS = window.FS_NEU;
@@ -18,13 +19,15 @@ const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki'], ['HCH']];   // Gruppen; H
 // stadt – also doppelt so viele Paare; Feuerwehrautos 1 / 2 / 6. HEIM_R / START_R: m um den Flughafen, in der grossen Stadt weiter.
 const ART = { dorf: { je: 2, autos: 1, heim: 150, start: 120 }, kleinstadt: { je: 4, autos: 2, heim: 150, start: 120 }, stadt: { je: 8, autos: 6, heim: 220, start: 160 } };   // je: wie oft jede Gruppe
 const KLEINSTADT = 40, GEH_RAND = 0.2, GEH_ABBIEGEN = 0.4, AUTO_V = 7, AUTO_ABBIEGEN = 0.5, AUTO_FOLGE = 14;
-const R_MENSCH = 0.55, R_TIER = 0.45, AUTO_HALB = { b: 1.5, l: 4.3 };   // Grenzen (die eigene Figur hat selbst etwa 0,3 m)
+// Masse je Auto (halbe Breite b, halbe Laenge l, frei zum Wenden): Feuerwehr ~8,6 m, Polizei 4,8 m (es ueberstreicht beim Drehen ~2,7 m)
+const AUTO_MASS = { feuer: { b: 1.5, l: 4.3, wende: 5.2 }, polizei: { b: 1.1, l: 2.45, wende: 3.2 } };
+const R_MENSCH = 0.55, R_TIER = 0.45, AUTO_HALB = AUTO_MASS.feuer;   // Grenzen (die eigene Figur hat selbst etwa 0,3 m)
 const SCHATTEN = { HCH: 0.7, Joshi: 0.6, Samu: 0.7, Fuchsi: 0.5, Barki: 0.5 }, STAUB = { HCH: 1.3, Joshi: 1.1, Samu: 1.3, Fuchsi: 0.9, Barki: 0.8 };
 const leben = { key: null, geher: [], autos: [], netz: null, info: null, heim: null, art: ART.dorf };
 FS.stadtleben = leben;
 
 function zuFuss(){
-  if(locale !== 'earth' || !eva || eva.boat || eva.jet || (eva.rover && !eva.rover.userData.feuerAuto)) return false;   // im Feuerwehrauto (auto.js) bleibt das Leben
+  if(locale !== 'earth' || !eva || eva.boat || eva.jet || (eva.rover && !eva.rover.userData.autoTyp)) return false;   // im Feuerwehrauto (auto.js) bleibt das Leben
   if(FS.zugFahrt && FS.zugFahrt()) return false;
   if(FS.hafen && FS.hafen.fahrt && FS.hafen.fahrt.aktiv) return false;
   return true;
@@ -96,8 +99,8 @@ function geherNeu(netz, k){
 function imWeg(x, z, r){ const p = eva.group.position; return Math.hypot(p.x - x, p.z - z) < r; }
 // steht ein Feuerwehrauto auf (x, z)? (Rechteck plus rand)
 function inBox(a, x, z, rand){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
-  return Math.abs(dx * c - dz * s) < AUTO_HALB.b + rand && Math.abs(dx * s + dz * c) < AUTO_HALB.l + rand; }
-function imAuto(x, z, rand){ return leben.autos.some(a => inBox(a, x, z, rand)) || !!(FS.auto && FS.auto.g && FS.autoIntern && FS.autoIntern.imAuto(x, z, rand)); }
+  return Math.abs(dx * c - dz * s) < a.H.b + rand && Math.abs(dx * s + dz * c) < a.H.l + rand; }
+function imAuto(x, z, rand){ return leben.autos.some(a => inBox(a, x, z, rand)) || !!(FS.autoIntern && FS.autoIntern.imAuto(x, z, rand)); }
 // ist jemand (Figur, Tier, man selbst) naeher als r an (x, z)?
 function jemandNah(x, z, r){ if(imWeg(x, z, r)) return true; return leben.geher.some(w => Math.hypot(w.g.position.x - x, w.g.position.z - z) < r || (w.tier && Math.hypot(w.tier.position.x - x, w.tier.position.z - z) < r)); }
 // Figur einen Schritt weiter: an einer Ecke ggf. abbiegen (weit vom Flughafen: zu ihm hin), am Ende umdrehen
@@ -147,13 +150,29 @@ function tierSchritt(netz, w, dt){
   a.x = nx; a.z = nz; a.y = z.y;
 }
 // Feuerwehrauto: Fahrbahnmitte plus Spur (rechts in Fahrtrichtung), weich auf die neue Spur nach dem Abbiegen
-function autoNeu(netz){
-  if(typeof makeFireTruck !== 'function') return null;
+// Polizeiauto (Police Car by S.Stecca, 4.564 Dreiecke): auf 4,8 m Laenge, Front (+z im Modell) nach -z, Raeder auf y = 0
+let polizeiVorlage = null, polizeiLaedt = false;
+function polizeiLaden(){
+  if(polizeiVorlage || polizeiLaedt || !window.POLIZEI_GLB || !THREE.GLTFLoader) return;
+  polizeiLaedt = true;
+  const b = atob(window.POLIZEI_GLB.split(',')[1]), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  new THREE.GLTFLoader().parse(u.buffer, '', (gl) => {
+    const o = gl.scene; o.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3()), k = 4.8 / sz.z;
+    o.position.sub(c); const w = new THREE.Group(); w.add(o); w.scale.setScalar(k); w.rotation.y = Math.PI; w.position.y = sz.y / 2 * k;
+    o.traverse(m => { if(m.isMesh){ m.castShadow = true; m.frustumCulled = false; } });
+    const h = new THREE.Group(); h.add(w); polizeiVorlage = h;
+  }, (e) => { console.warn('Polizei-GLB', e); polizeiLaedt = false; });
+}
+polizeiLaden();
+function autoNeu(netz, art){
+  art = art || 'feuer';
+  if(art === 'polizei' ? !polizeiVorlage : typeof makeFireTruck !== 'function'){ polizeiLaden(); return null; }
   const S = netz.S, H = leben.heim, nah = S.map((s, k) => ({ k, d: amNaechsten(s, H).d })).sort((a, b) => a.d - b.d).slice(0, Math.max(3, Math.ceil(S.length / 3)));
   const i = nah[Math.floor(Math.random() * nah.length)].k;
-  const g = makeFireTruck(); scene.add(g);
-  schatten(g, { x: AUTO_HALB.b * 1.15, z: AUTO_HALB.l * 1.1 }, false);
-  return { g, i, s: 4 + Math.random() * Math.max(0, S[i].l - 8), dir: Math.random() < 0.5 ? 1 : -1, q: 0, t: Math.random() * 3, v: AUTO_V * (0.85 + Math.random() * 0.3), fahrt: 0 };
+  const M = AUTO_MASS[art], g = art === 'polizei' ? polizeiVorlage.clone(true) : makeFireTruck(); scene.add(g);
+  schatten(g, { x: M.b * 1.15, z: M.l * 1.1 }, false);
+  return { g, H: M, art, i, s: 4 + Math.random() * Math.max(0, S[i].l - 8), dir: Math.random() < 0.5 ? 1 : -1, q: 0, t: Math.random() * 3, v: AUTO_V * (0.85 + Math.random() * 0.3), fahrt: 0 };
 }
 // Spur und Halten (Live-Wunsch 04.11.2026: das Auto fuhr durch die Figuren – auf der 6-m-Dorfstrasse lag seine Kante auf dem Gehweg):
 // rechts, aber mit AUTO_LUFT m Abstand zum Gehweg (Dorf: Mitte); steht eine Figur/ein Tier in der Spur, weicht es in die Mitte aus,
@@ -161,7 +180,7 @@ function autoNeu(netz){
 const AUTO_LUFT = 0.7, AUTO_VORN = 7;
 function imKorridor(a, s, ox, oz, spur){                   // liegt (ox, oz) vor/neben dem Auto in der Spur (seitlich ab Strassenmitte)?
   const cx = s.ax + s.ux * a.s, cz = s.az + s.uz * a.s, vor = ((ox - cx) * s.ux + (oz - cz) * s.uz) * a.dir, quer = (ox - cx) * s.nx + (oz - cz) * s.nz;
-  return vor > -AUTO_HALB.l && vor < AUTO_HALB.l + AUTO_VORN && Math.abs(quer - spur) < AUTO_HALB.b + 0.4;   // 0,4 m: Koerper der Figur plus Luft
+  return vor > -a.H.l && vor < a.H.l + AUTO_VORN && Math.abs(quer - spur) < a.H.b + 0.4;   // 0,4 m: Koerper der Figur plus Luft
 }
 const richtung = (s, dir) => Math.atan2(s.ux * dir, s.uz * dir) + Math.PI;   // rotation.y des Autos (Front -Z) auf Stueck s in Fahrtrichtung dir
 const WENDE_R = 5.2, WENDE_V = 0.9;                        // m frei um das Auto (es ueberstreicht beim Drehen 4,55 m), rad/s
@@ -170,11 +189,11 @@ function autoSchritt(netz, a, dt){
   a.t += dt;
   if(a.wende){                                             // am Ende: stehen, warten bis frei, dann langsam umdrehen
     a.fahrt = 0;
-    if(!jemandNah(a.g.position.x, a.g.position.z, WENDE_R)){ const r = a.g.rotation.y, d = Math.atan2(Math.sin(a.wende - r), Math.cos(a.wende - r)), st = Math.min(Math.abs(d), WENDE_V * dt);
+    if(!jemandNah(a.g.position.x, a.g.position.z, a.H.wende)){ const r = a.g.rotation.y, d = Math.atan2(Math.sin(a.wende - r), Math.cos(a.wende - r)), st = Math.min(Math.abs(d), WENDE_V * dt);
       a.g.rotation.y = r + Math.sign(d) * st; if(Math.abs(d) <= st + 1e-3){ a.dir = -a.dir; a.wende = null; a.g.rotation.y = richtung(s, a.dir); } }
     blaulicht(a); return;
   }
-  const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // n zeigt links von u
+  const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // n zeigt links von u
   const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position); if(w.tier) anderen.push(w.tier.position); }
   const frei = (spur) => !anderen.some(p => imKorridor(a, s, p.x, p.z, spur));
   const ich = eva.group.position, ichVorn = imKorridor(a, s, ich.x, ich.z, a.q);
@@ -182,21 +201,21 @@ function autoSchritt(netz, a, dt){
   const dicht = anderen.some(p => inBox(a, p.x, p.z, 0.6)) || inBox(a, ich.x, ich.z, 0.6);
   let soll = rechts, halt = ichVorn || dicht;
   if(!halt && !frei(rechts)){ if(frei(0)) soll = 0; else halt = true; }
-  const vorn = { x: a.g.position.x + s.ux * a.dir * (AUTO_HALB.l + 2), z: a.g.position.z + s.uz * a.dir * (AUTO_HALB.l + 2) };
+  const vorn = { x: a.g.position.x + s.ux * a.dir * (a.H.l + 2), z: a.g.position.z + s.uz * a.dir * (a.H.l + 2) };
   const vorAuto = leben.autos.some(b => b !== a && Math.hypot(b.g.position.x - vorn.x, b.g.position.z - vorn.z) < AUTO_FOLGE / 2 && b.dir === a.dir && b.i === a.i);   // Abstand zum Vordermann
   a.fahrt += ((halt || vorAuto ? 0 : a.v) - a.fahrt) * Math.min(1, dt * (halt ? 6 : 2.5));
   const alt = a.s, vorI = a.i, vorDir = a.dir; a.s += a.dir * a.fahrt * dt;
   for(const k of s.kreuz){
     if((alt - k.s) * (a.s - k.s) > 0 || alt === k.s) continue;
     if(Math.random() > AUTO_ABBIEGEN) continue;
-    if(jemandNah(s.ax + s.ux * k.s, s.az + s.uz * k.s, WENDE_R)) continue;   // an der Kreuzung steht jemand: geradeaus
+    if(jemandNah(s.ax + s.ux * k.s, s.az + s.uz * k.s, a.H.wende)) continue;   // an der Kreuzung steht jemand: geradeaus
     const andere = S[k.j]; a.i = k.j; a.s = k.sj; a.dir = Math.random() < 0.5 ? 1 : -1;
     if(a.s < 6) a.dir = 1; if(a.s > andere.l - 6) a.dir = -1;
     a.q = 0; break;                                        // ueber die Kreuzungsmitte auf die neue Spur einschwenken
   }
   s = S[a.i];
   if(a.s < 4 && a.dir < 0){ a.s = 4; a.wende = richtung(s, 1); } if(a.s > s.l - 4 && a.dir > 0){ a.s = s.l - 4; a.wende = richtung(s, -1); }
-  if(a.i !== vorI || a.dir !== vorDir) soll = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // abgebogen/gewendet
+  if(a.i !== vorI || a.dir !== vorDir) soll = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // abgebogen/gewendet
   a.q += (soll - a.q) * Math.min(1, dt * 1.5);
   const x = s.ax + s.ux * a.s + s.nx * a.q, z = s.az + s.uz * a.s + s.nz * a.q;
   a.g.position.set(x, s.y, z);
@@ -219,7 +238,7 @@ hitsBuilding = function(x, y, z){
     if(w.tier && Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER) return true;
   }
   for(const a of leben.autos){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < AUTO_HALB.b && Math.abs(lz) < AUTO_HALB.l) return true; }
+    const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < a.H.b && Math.abs(lz) < a.H.l) return true; }
   return false;
 };
 function aufraeumen(){
@@ -238,9 +257,11 @@ function schritt(dt){
     const haeuser = (islandBuildings(I.cx, I.cz) || []).filter(b => b.dorf).length;   // alle Bauten des Dorfs (wie die Uebersicht im Test)
     leben.art = N.stadt ? ART.stadt : haeuser >= KLEINSTADT ? ART.kleinstadt : ART.dorf;
     for(let k = 0; k < leben.art.je * PAARE.length; k++) leben.geher.push(geherNeu(N, k));
-    for(let k = 0; k < leben.art.autos; k++){ const a = autoNeu(N); if(a) leben.autos.push(a); }   // d) auf jeder Insel mit Strassen
+    for(let k = 0; k < leben.art.autos; k++){ const a = autoNeu(N); if(a) leben.autos.push(a); }
+    leben.polizeiFehlt = leben.art.autos;                                    // e) Polizei (sobald ihr Modell geladen ist)   // d) auf jeder Insel mit Strassen
   }
   const N = leben.netz; if(!N || dt <= 0) return;
+  while(leben.polizeiFehlt > 0 && polizeiVorlage){ const a = autoNeu(N, 'polizei'); leben.polizeiFehlt--; if(a) leben.autos.push(a); }
   for(const w of leben.geher){ geherSchritt(N, w, dt); tierSchritt(N, w, dt); }
   for(const a of leben.autos) autoSchritt(N, a, dt);
 }

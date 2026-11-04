@@ -238,7 +238,8 @@ function tastenLesen(){
 // Zu Fuss stellen Leertaste/X den Schub des (unsichtbaren oder abgestellten) Flugzeugs nicht um; X startet keinen X-Wing
 const readInputOrig = readInput;
 // Beim Schwimmen gehoert der rechte Stick (senkrecht) dem Tauchen: die Kamera kippt dabei nicht mit (lookY der Engine)
-readInput = function(){ const thr = state.throttle, zuFuss = !!(eva && !eva.boat); const r = readInputOrig.apply(this, arguments); if(zuFuss) state.throttle = thr; if(sw.aktiv) lookY = 0; return r; };
+// (seit 04.11.2026 nicht im Auto/Rover: dort gilt der Schub – Live-Befund: der rechte Stick liess das Feuerwehrauto nicht fahren)
+readInput = function(){ const thr = state.throttle, zuFuss = !!(eva && !eva.boat && !eva.rover); const r = readInputOrig.apply(this, arguments); if(zuFuss) state.throttle = thr; if(sw.aktiv) lookY = 0; return r; };
 const boostDruckOrig = boostDruck;
 boostDruck = function(){ if(eva || SP.aktiv) return; return boostDruckOrig.apply(this, arguments); };
 // Kein Jetpack mehr (Live-Wunsch 02.11.2026)

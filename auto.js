@@ -1,33 +1,40 @@
-// Flugspiel – Autos (neue Fahrzeugklasse, Live-Wunsch 04.11.2026), zuerst das Feuerwehrauto.
-// Laedt als letztes Skript (nach ringe.js).
+// Flugspiel – Autos (neue Fahrzeugklasse, Live-Wunsch 04.11.2026): Feuerwehrauto und Porsche 911.
+// Laedt als letztes Skript (nach ringe.js); Modelle: makeFireTruck der Engine, porsche_glb.js (PORSCHE_GLB).
 //
-//   Auf jeder Dorfinsel ist das erste Haus an der Zufahrt hinter dem Vorfeld die Feuerwehr (inselwelt.js: rote Halle, Schild,
-//   Wegweiser "Feuerwehr"); dahinter parkt das Feuerwehrauto. Y daneben (roter Ring) = einsteigen – das Auto am Haus ist dann weg,
-//   wie bei den Flugzeugen. Y im Stand = aussteigen (neben der Fahrertuer), das Auto bleibt dort stehen; steigt man in ein anderes,
-//   faehrt das alte heim. Steuern: Standard-Schubkontrolle (rechter Stick / W,S in 10-%-Stufen, Balken wie Zug und Frachtschiff),
-//   linker Stick lenkt, X (C) halten = bremsen, laenger = rueckwaerts; losgelassen weiter mit der jetzigen Fahrt. Hoechstens 50 km/h.
-//   Faehrt ueber Strassen, Wiesen, Sand – nicht ins Wasser. Gegen Haeuser, Baeume, Laternen, Menschen, Tiere, Feuer: bleibt stehen.
-//   B = Wasserstrahl (Wasser ohne Ende). Brennt es auf der Insel: Blaulicht und ein leises Tatuetata (leiser als die Standard-Sirene;
-//   solange man faehrt, keine andere Sirene). Radar: die Feuer der Insel (rot).
+//   Auf jeder Insel mit Flughafen steht eine Feuerwehr (inselwelt.js: im Dorf das erste Haus an der Zufahrt hinter dem Vorfeld, in der
+//   Stadt am anderen Ende des Vorfelds; rote Halle, Schild, Wegweiser "Feuerwehr"). Dahinter parken das Feuerwehrauto und daneben der
+//   Porsche. Y daneben (Ring: rot bzw. blau) = einsteigen – das Auto am Haus ist dann weg, wie bei den Flugzeugen. Y im Stand =
+//   aussteigen (neben der Fahrertuer), das Auto bleibt dort; steigt man in ein anderes desselben Typs, faehrt das alte heim.
+//   Steuern: Standard-Schubkontrolle (rechter Stick / W,S in 10-%-Stufen, Balken wie Zug und Frachtschiff), linker Stick lenkt,
+//   X (C) halten = bremsen, laenger = rueckwaerts; losgelassen weiter mit der jetzigen Fahrt. Feuerwehr 50 km/h, Porsche 100 km/h.
+//   Faehrt ueber Strassen, Wiesen, Sand – nicht ins Wasser. Gegen Haeuser, Baeume, Laternen, Menschen, Tiere, Feuer: bleibt stehen,
+//   mit einem (leiseren) Crash-Geraeusch.
+//   Feuerwehr: B = Wasserstrahl (Wasser ohne Ende). Brennt es auf der Insel: Blaulicht und ein leises Tatuetata (leiser als die
+//   Standard-Sirene; im Auto keine andere Sirene). Radar: die Feuer der Insel (rot). Faehrt man Feuerwehr, bricht auf der Insel ab und
+//   zu ein kleines Feuer aus. Porsche: lackiert wie der Eurofighter (blau, rot, graue Akzente); nachts leuchten seine Lichter.
 //   Feuer bekommen eine Grenze (ein Flammenring am Rand, damit sie sichtbar ist): weder hineinlaufen noch -fahren; geloescht = weg.
 //
 // Technisch ist das Auto, in dem man sitzt, eva.rover (wie der Rover auf Mond/Mars): Kamera, HUD, Eingaben, Ringe aus. Eigene Physik
-// (updateRover ersetzt, wenn eva.rover ein Feuerwehrauto ist).
+// (updateRover ersetzt, wenn eva.rover ein Auto ist: userData.autoTyp).
 (function(){
 'use strict';
 const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return; }
 
-const AU = { VMAX: 50 / 3.6, ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 }, SITZ: 2.4,
-  STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500, SIRENE: 0.027, CRASH: 0.6 };   // Sirene: 60 % der Standard-Sirene (0,045), Crash: 60 % des Flugzeugs
+const TYP = {
+  feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
+  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'porsche', feuer: false }
+};
+const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
+  SIRENE: 0.027, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
 const FEUER = { R: 25.5, RING: 24, N: 24, H: 10 };          // Grenze (m um die Mitte), Flammenring, Flammen, Hoehe der Grenze
-const ROT = '#c62828';
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// ---- Modell: Feuerwehrauto der Engine (makeFireTruck, ~8 m) plus Blaulicht und Duese, Lage aus dem Modell -------------------------
+// ---- Modelle --------------------------------------------------------------------------------------------------------------------
+// Feuerwehrauto: makeFireTruck der Engine (~8 m) plus Blaulicht und Duese, Lage aus dem Modell (Front -z)
 const blauAn = new THREE.MeshBasicMaterial({ color: 0x3f7bff }), blauAus = new THREE.MeshLambertMaterial({ color: 0x1b2a55 });
 const BLAU_GEO = new THREE.BoxGeometry(0.55, 0.26, 0.32);
 let _vermessen = null, _vermessenVon = null;
-function vermessen(t){                                         // Oberkante vorn (Kabine) und hinten, Front (-z), aus den Ecken
+function vermessen(t){
   if(_vermessen && _vermessenVon === truckTemplate) return _vermessen;
   t.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(t), v = new THREE.Vector3();
@@ -35,45 +42,117 @@ function vermessen(t){                                         // Oberkante vorn
   t.traverse(o => { if(!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const p = o.geometry.attributes.position;
     for(let i = 0; i < p.count; i += 3){ v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
       if(v.z < bb.min.z + 2.2) yVorn = Math.max(yVorn, v.y); else yHint = Math.max(yHint, v.y); } });
-  const M = { vorn: bb.min.z, hinten: bb.max.z, b: (bb.max.x - bb.min.x) / 2, yVorn, yHint };
+  const M = { vorn: bb.min.z, yVorn, yHint };
   if(truckTemplate){ _vermessen = M; _vermessenVon = truckTemplate; }
   return M;
 }
-function autoModell(){
+function feuerModell(){
   const g = new THREE.Group(), t = makeFireTruck(); g.add(t);
   const M = vermessen(t);
   const blau = [-1, 1].map(s => { const m = new THREE.Mesh(BLAU_GEO, blauAus); m.position.set(s * 0.45, M.yVorn + 0.13, M.vorn + 1.4); g.add(m); return m; });
-  g.userData.feuerAuto = true; g.userData.blau = blau; g.userData.glb = !!truckTemplate;
+  g.userData.blau = blau; g.userData.glb = !!truckTemplate;
   g.userData.duese = new THREE.Vector3(0, Math.max(M.yVorn, M.yHint) + 0.3, M.vorn + 2.6);
-  g.traverse(o => { if(o.isMesh){ o.castShadow = true; } });
   return g;
 }
-function blaulicht(g, an, t){ const B = g.userData.blau; if(!B) return; const k = Math.floor(t * 6) % 2;
+// Porsche: Vorlage aus porsche_glb.js – auf 4,29 m Laenge, Front nach -z, Raeder auf y = 0. Karosserie (Material "material", weiss)
+// wie der Eurofighter: Rumpf blau, aussen (Kotfluegel) und Heckfluegel rot, oben in der Mitte ein grauer Streifen (wie die grauen
+// Ruder). Lichter: Eigenleuchten nachts (FS.nacht), keine Lichtkegel.
+const PO = { L: 4.29, BLAU: 0x1f4fbf, ROT: 0xc8202a, GRAU: 0x5a5f66, vorlage: null, laedt: false, licht: [] };
+const PO_LICHT = { head_light1: 0xfff4d6, lights_glass1: 0xfff4d6, detail_glass_cle1: 0xfff4d6, detail_glass_amb1: 0xffb347,
+  Color_E01: 0xffe066, tail_light2: 0xff2a2a, detail_glass_red1: 0xff2a2a, reverse_light2: 0x000000 };
+const PO_LACK = new Set(['material', 'body2', 'body_2', 'matte_colors2', 'frame2']);
+function porscheLaden(){
+  if(PO.vorlage || PO.laedt || !window.PORSCHE_GLB || !THREE.GLTFLoader) return;
+  PO.laedt = true;
+  const b = atob(window.PORSCHE_GLB.split(',')[1]), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  new THREE.GLTFLoader().parse(u.buffer, '', (gl) => {
+    const o = gl.scene; o.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(o), sz = bb.getSize(new THREE.Vector3()), k = PO.L / sz.z;
+    const W = sz.x / 2, H = sz.y, L = sz.z / 2, c0 = bb.getCenter(new THREE.Vector3());
+    const blau = new THREE.Color(PO.BLAU), rot = new THREE.Color(PO.ROT), grau = new THREE.Color(PO.GRAU), v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color();
+    const hol = ['getX', 'getY', 'getZ', 'getW'], neu = new Map();
+    o.traverse(m => {
+      if(!m.isMesh || !m.material) return;
+      m.castShadow = true; m.frustumCulled = false;
+      const name = m.material.name;
+      if(PO_LICHT[name] !== undefined){ if(!neu.has(m.material)){ const l = m.material.clone(); l.emissive = new THREE.Color(PO_LICHT[name]); l.emissiveIntensity = 0; neu.set(m.material, l); PO.licht.push(l); } m.material = neu.get(m.material); return; }
+      if(!PO_LACK.has(name)) return;                         // weisse Karosserie (body2/body_2/matte_colors2: Teile mit weissem Atlas)
+      // je Dreieck eigene Ecken und eine Farbe nach Lage (Modellmass, Mitte c0): wie euroVorbereiten der Engine
+      const g0 = m.geometry, idx = g0.index, nn = idx ? idx.count : g0.attributes.position.count, g = new THREE.BufferGeometry();
+      for(const [an, a] of Object.entries(g0.attributes)){ const ks = a.itemSize, arr = new Float32Array(nn * ks);
+        for(let i = 0; i < nn; i++){ const j = idx ? idx.getX(i) : i; for(let q = 0; q < ks; q++) arr[i * ks + q] = a[hol[q]](j); }
+        g.setAttribute(an, new THREE.BufferAttribute(arr, ks)); }
+      const p = g.attributes.position, col = new Float32Array(p.count * 3), nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld);
+      for(let i = 0; i < p.count; i += 3){ let ax = 0, ay = 0, az = 0;
+        for(let q = 0; q < 3; q++){ v.fromBufferAttribute(p, i + q).applyMatrix4(m.matrixWorld).sub(c0); ax += Math.abs(v.x) / 3; ay += (v.y + H / 2) / 3; az += v.z / 3; }
+        const a3 = v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld), b3 = n.fromBufferAttribute(p, i + 1).applyMatrix4(m.matrixWorld).sub(a3);
+        const c3 = new THREE.Vector3().fromBufferAttribute(p, i + 2).applyMatrix4(m.matrixWorld).sub(a3), oben = b3.cross(c3).normalize().y;
+        const fluegel = az < -L * 0.72 && ay > H * 0.72;                           // Heckfluegel (hinten = -z im Modell)
+        c.copy(fluegel || (ax > W * 0.8 && ay < H * 0.55) ? rot : (Math.abs(oben) > 0.6 && ax < W * 0.22 && ay > H * 0.45 ? grau : blau));   // rot: Heckfluegel, untere Flanken
+        for(let q = 0; q < 3; q++) col.set([c.r, c.g, c.b], (i + q) * 3); }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      if(!g.attributes.normal) g.computeVertexNormals();
+      m.geometry = g;
+      if(!neu.has(m.material)){ const l = m.material.clone(); l.vertexColors = true; l.map = null; if(l.color) l.color.set(0xffffff); l.metalness = 0.25; l.roughness = 0.45; l.needsUpdate = true; neu.set(m.material, l); }
+      m.material = neu.get(m.material);
+    });
+    o.position.sub(c0); const w = new THREE.Group(); w.add(o); w.scale.setScalar(k); w.rotation.y = Math.PI;   // Front (+z im Modell) nach -z
+    const h = new THREE.Group(); h.add(w); h.updateMatrixWorld(true);
+    const bb2 = new THREE.Box3().setFromObject(h); w.position.y = -bb2.min.y;
+    PO.vorlage = h;
+    stellAuffrischen();
+  }, (e) => { console.warn('Porsche-GLB', e); PO.laedt = false; });
+}
+const poErsatzMat = new THREE.MeshLambertMaterial({ color: PO.BLAU });
+function porscheModell(){
+  porscheLaden();
+  const g = new THREE.Group();
+  if(PO.vorlage){ g.add(PO.vorlage.clone(true)); g.userData.glb = true; }
+  else { const m = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 4.29), poErsatzMat); m.position.y = 0.65; g.add(m); g.userData.glb = false; }
+  return g;
+}
+function autoModell(typ){
+  const g = typ === 'feuer' ? feuerModell() : porscheModell();
+  g.userData.autoTyp = typ;
+  g.traverse(o => { if(o.isMesh) o.castShadow = true; });
+  return g;
+}
+function blaulicht(g, an, t){ const B = g && g.userData.blau; if(!B) return; const k = Math.floor(t * 6) % 2;
   B[0].material = an && k === 0 ? blauAn : blauAus; B[1].material = an && k === 1 ? blauAn : blauAus; }
 
-// ---- Feuerwehr je Insel: Haus (inselwelt.js art 'feuerwehr'), Stellplatz dahinter (lokal), geprueft gegen alles Feste ----------------
+// ---- Feuerwehr je Insel: Haus (inselwelt.js art 'feuerwehr'), Stellplaetze dahinter (lokal), geprueft gegen alles Feste -------------
+function freiLokal(info, x, z, yaw, H){
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for(const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]){
+    const lx = a * (H.b + 0.6), lz = b * (H.l + 0.6), wx = info.wx + x + lx * c + lz * s, wz = info.wz + z - lx * s + lz * c;
+    if(!isOnLand(wx, wz) || hitsBuilding(wx, ISLAND_Y + 1, wz, false) || hitsBuilding(wx, ISLAND_Y + 3.2, wz, false)) return false;
+    if(FS.aufGleis && FS.aufGleis(wx, wz, 2)) return false;
+  }
+  return true;
+}
 const _wache = new Map();
 function wache(cx, cz){
   const key = cx + ',' + cz; if(_wache.has(key)) return _wache.get(key);
   const info = islandInfo(cx, cz), list = info && islandBuildings(cx, cz);
-  const H = list && list.find(b => b.dorf && b.dorf.art === 'feuerwehr');
+  const Hs = list && list.find(b => b.dorf && b.dorf.art === 'feuerwehr');
   let W = null;
-  if(H){
-    const dr = H.dorf.dreh, vx = Math.sin(dr), vz = Math.cos(dr), qx = Math.cos(dr), qz = -Math.sin(dr);   // vorn (Tor) und quer (laengs der Front)
-    const yaw = Math.atan2(-qx, -qz);                                                                      // Auto laengs der Front
-    const frei = (x, z, y) => {
-      const c = Math.cos(y), s = Math.sin(y);
-      for(const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]){
-        const lx = a * (AU.HALB.b + 0.6), lz = b * (AU.HALB.l + 0.6), wx = info.wx + x + lx * c + lz * s, wz = info.wz + z - lx * s + lz * c;
-        if(!isOnLand(wx, wz) || hitsBuilding(wx, ISLAND_Y + 1, wz, false) || hitsBuilding(wx, ISLAND_Y + 3.2, wz, false)) return false;
-        if(FS.aufGleis && FS.aufGleis(wx, wz, 2)) return false;
+  _wache.set(key, null);                                       // waehrend der Suche (hitsBuilding fragt die Stellplaetze ab)
+  if(Hs){
+    const dr = Hs.dorf.dreh, vx = Math.sin(dr), vz = Math.cos(dr), qx = Math.cos(dr), qz = -Math.sin(dr);   // vorn (Tor) und laengs der Front
+    const yaw = Math.atan2(-qx, -qz), TF = TYP.feuer.HALB, TP = TYP.porsche.HALB;
+    const hw = Hs.hw + 3 + TF.b + 0.8;                                                                       // Haus-Grenze (+3) und Abstand
+    for(const [hinten, seit] of [[hw, 0], [hw + 3, 0], [hw + 6, 0], [hw, 6], [hw, -6], [hw + 3, 6], [hw + 3, -6]]){
+      const x = Hs.x - vx * hinten + qx * seit, z = Hs.z - vz * hinten + qz * seit;
+      if(!freiLokal(info, x, z, yaw, TF)) continue;
+      const P = { feuer: { x, z, yaw } };
+      // Porsche daneben (laengs gleich ausgerichtet): weiter weg vom Haus, sonst seitlich
+      const ab = TF.b + TP.b + 1.6, rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      for(const [d, l] of [[ab, 0], [-ab, 0], [ab, 3], [-ab, 3], [ab, -3], [-ab, -3]]){
+        const px = x + rx * d - Math.sin(yaw) * l, pz = z + rz * d - Math.cos(yaw) * l;
+        if(Math.hypot(px - Hs.x, pz - Hs.z) < hinten - 0.5) continue;                                        // nicht naeher am Haus als das Feuerwehrauto
+        if(freiLokal(info, px, pz, yaw, TP)){ P.porsche = { x: px, z: pz, yaw }; break; }
       }
-      return true;
-    };
-    const hw = H.hw + 3 + AU.HALB.b + 0.8;                                                                  // Haus-Grenze (+3) und Abstand
-    for(const [hinten, seit] of [[hw, 0], [hw + 3, 0], [hw + 6, 0], [hw, 6], [hw, -6], [0, hw + AU.HALB.l], [0, -(hw + AU.HALB.l)]]){
-      const x = H.x - vx * hinten + qx * seit, z = H.z - vz * hinten + qz * seit;
-      if(frei(x, z, yaw)){ W = { key, cx, cz, haus: { x: H.x, z: H.z }, x, z, yaw, info }; break; }
+      W = { key, cx, cz, haus: { x: Hs.x, z: Hs.z }, P, info }; break;
     }
   }
   _wache.set(key, W);
@@ -81,39 +160,41 @@ function wache(cx, cz){
 }
 FS.feuerwehrWache = wache;
 
-// ---- Zustand: die geparkten Autos an den Wachen (in der Inselgruppe), eins unterwegs (frei geparkt oder gefahren) ------------------
-const A = { g: null, heim: null, v: 0, yaw: 0, faehrt: false, strahl: null, strahlT: 0, t: 0, osc: null, gain: null, sirT: 0, hoch: true, inp: 0 };
-FS.auto = A;
-const _stell = new Map();                                     // Zellen-Schluessel -> Halter in der Inselgruppe
+// ---- Zustand je Typ: das Auto unterwegs (frei geparkt oder gefahren); die geparkten an den Wachen sind in der Inselgruppe -----------
+const Z = { feuer: null, porsche: null };                    // { g, heim, v, yaw, faehrt, typ }
+const A = { t: 0, osc: null, gain: null, sirT: 0, hoch: true, strahl: null, strahlT: 0, inp: 0, feuerT: 0 };
+FS.auto = A; A.Z = Z;
+const fahrend = () => (eva && eva.rover && eva.rover.userData.autoTyp) ? Z[eva.rover.userData.autoTyp] : null;
+const _stell = new Map();                                     // 'Zelle|Typ' -> Halter in der Inselgruppe
 const buildIslandAuto = buildIsland;
 buildIsland = function(cx, cz){
   const g = buildIslandAuto.apply(this, arguments);
   try {
     const W = g && wache(cx, cz);
-    if(W){ const h = new THREE.Group(); h.position.set(W.x, ISLAND_Y, W.z); h.rotation.y = W.yaw; h.add(autoModell()); h.userData.autoStell = W.key;
-      h.visible = A.heim !== W.key; g.add(h); _stell.set(W.key, h); }
+    if(W) for(const typ of Object.keys(W.P)){ const P = W.P[typ], h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
+      h.add(autoModell(typ)); h.userData.autoStell = W.key; h.userData.typ = typ; g.add(h); _stell.set(W.key + '|' + typ, h); }
+    stellSichtbar();
   } catch(err){ console.warn('Feuerwehr:', err); }
   return g;
 };
-// Wurde die Vorlage spaeter geladen: die Behelfsautos an den Wachen tauschen
+// Modelle spaeter geladen: die Behelfsautos an den Wachen tauschen
 function stellAuffrischen(){
-  if(!truckTemplate) return;
-  for(const [k, h] of _stell){ if(!h.parent){ _stell.delete(k); continue; } const m = h.children[0]; if(m && !m.userData.glb){ h.remove(m); h.add(autoModell()); } }
+  for(const [k, h] of _stell){ if(!h.parent){ _stell.delete(k); continue; } const m = h.children[0], typ = h.userData.typ;
+    if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : PO.vorlage)){ h.remove(m); h.add(autoModell(typ)); } }
 }
-function stellSichtbar(){ for(const [k, h] of _stell) h.visible = A.heim !== k; }
-// Welt-Lage eines geparkten Autos an seiner Wache (naechste Kopie zur Figur)
+function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.typ, z = Z[typ]; h.visible = !(z && z.heim === h.userData.autoStell); } }
 function stellWelt(h){ const v = new THREE.Vector3(); h.getWorldPosition(v); const p = h.parent; return { x: v.x, z: v.z, yaw: h.rotation.y + (p ? p.rotation.y : 0) }; }
 
 // ---- Grenzen: geparkte Autos (Rechteck in Bodennaehe), Feuer (Kreis bis FEUER.H) --------------------------------------------------
-function inRechteck(x, z, px, pz, yaw, rand){ const dx = x - px, dz = z - pz, c = Math.cos(yaw), s = Math.sin(yaw);
-  return Math.abs(dx * c - dz * s) < AU.HALB.b + rand && Math.abs(dx * s + dz * c) < AU.HALB.l + rand; }
+function inRechteck(x, z, px, pz, yaw, H, rand){ const dx = x - px, dz = z - pz, c = Math.cos(yaw), s = Math.sin(yaw);
+  return Math.abs(dx * c - dz * s) < H.b + rand && Math.abs(dx * s + dz * c) < H.l + rand; }
 function feuerListe(){ const L = []; if(fire && fire.group && fire.group.userData.feuerR) L.push({ x: fire.x, z: fire.z, r: fire.group.userData.feuerR });
   for(const f of aiFires) if(f.grp && f.grp.userData.feuerR) L.push({ x: f.x, z: f.z, r: f.grp.userData.feuerR }); return L; }
 function trifftAuto(x, y, z){
   if(locale !== 'earth' || y > ISLAND_Y + 4) return false;
-  if(A.g && !A.faehrt && inRechteck(x, z, A.g.position.x, A.g.position.z, A.yaw, 0)) return true;
+  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, 0)) return true; }
   for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible) continue; const w = stellWelt(h);
-    if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8 && inRechteck(x, z, w.x, w.z, w.yaw, 0)) return true; }
+    if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8 && inRechteck(x, z, w.x, w.z, w.yaw, TYP[h.userData.typ].HALB, 0)) return true; }
   return false;
 }
 function trifftFeuer(x, y, z){
@@ -139,162 +220,184 @@ makeFire = function(x, z){
 
 // ---- Einsteigen / Aussteigen ----------------------------------------------------------------------------------------------------
 function zuFuss(){ return locale === 'earth' && eva && !eva.boat && !eva.rover && !eva.jet && !(FS.schwimm && FS.schwimm.aktiv) && !(FS.sprung && FS.sprung.aktiv); }
-// Auto in Reichweite der Figur: { art: 'frei' } oder { art: 'stell', h, key }
+// Auto in Reichweite der Figur: { art: 'frei', typ } oder { art: 'stell', typ, h, key, w }
 function autoNah(){
   if(!zuFuss()) return null;
   const p = eva.group.position;
-  if(A.g && !A.faehrt && inRechteck(p.x, p.z, A.g.position.x, A.g.position.z, A.yaw, AU.RAND_EIN)) return { art: 'frei' };
-  for(const [k, h] of _stell){ if(!h.visible || !h.parent) continue; const w = stellWelt(h);
-    if(Math.abs(p.x - w.x) < 12 && Math.abs(p.z - w.z) < 12 && inRechteck(p.x, p.z, w.x, w.z, w.yaw, AU.RAND_EIN)) return { art: 'stell', h, key: k, w }; }
+  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt && inRechteck(p.x, p.z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, AU.RAND_EIN)) return { art: 'frei', typ }; }
+  for(const [k, h] of _stell){ if(!h.visible || !h.parent) continue; const w = stellWelt(h), typ = h.userData.typ;
+    if(Math.abs(p.x - w.x) < 12 && Math.abs(p.z - w.z) < 12 && inRechteck(p.x, p.z, w.x, w.z, w.yaw, TYP[typ].HALB, AU.RAND_EIN)) return { art: 'stell', typ, h, key: h.userData.autoStell, w }; }
   return null;
 }
 function einsteigen(N){
+  const typ = N.typ;
   if(N.art === 'stell'){
-    if(A.g){ scene.remove(A.g); A.g = null; }                // das alte faehrt heim
-    A.heim = N.key; A.g = autoModell(); scene.add(A.g);
-    A.g.position.set(N.w.x, evaFootY(N.w.x, N.w.z), N.w.z); A.yaw = N.w.yaw; A.g.rotation.y = A.yaw;
+    if(Z[typ]) scene.remove(Z[typ].g);                        // das alte dieses Typs faehrt heim
+    const g = autoModell(typ); scene.add(g);
+    g.position.set(N.w.x, evaFootY(N.w.x, N.w.z), N.w.z); g.rotation.y = N.w.yaw;
+    Z[typ] = { g, heim: N.key, v: 0, yaw: N.w.yaw, faehrt: false, typ };
     stellSichtbar();
   }
-  A.v = 0; A.faehrt = true;
-  eva.rover = A.g; eva.roverVel = new THREE.Vector3(); eva.yaw = A.yaw;
+  const a = Z[typ];
+  a.v = 0; a.faehrt = true;
+  eva.rover = a.g; eva.roverVel = new THREE.Vector3(); eva.yaw = a.yaw;
   eva.group.visible = false;
   state.throttle = 0;
+  if(typ === 'feuer') A.feuerT = AU.FEUER_AB[0] * 0.5 + Math.random() * 15;   // das erste kleine Feuer nach einer halben Minute
   if(typeof stopSiren === 'function') stopSiren();
 }
 function aussteigen(){
-  if(Math.abs(A.v) > AU.STEHT) return false;                  // nur im Stand
-  const c = Math.cos(A.yaw), s = Math.sin(A.yaw), p = A.g.position;   // rechts = (cos, -sin)
+  const a = fahrend(); if(!a) return false;
+  if(Math.abs(a.v) > AU.STEHT) return false;                  // nur im Stand
+  const H = TYP[a.typ].HALB, c = Math.cos(a.yaw), s = Math.sin(a.yaw), p = a.g.position;   // rechts = (cos, -sin), vorn = (-sin, -cos)
   let ex = null, ez = null;
   // q = nach rechts, l = nach vorn: zuerst links vorn (Fahrertuer), dann rechts, hinten, vorn
-  for(const [q, l] of [[-(AU.HALB.b + 1.2), 1.5], [AU.HALB.b + 1.2, 1.5], [0, -(AU.HALB.l + 1.5)], [0, AU.HALB.l + 1.5]]){
+  for(const [q, l] of [[-(H.b + 1.2), H.l * 0.3], [H.b + 1.2, H.l * 0.3], [0, -(H.l + 1.5)], [0, H.l + 1.5]]){
     const x = p.x + c * q - s * l, z = p.z - s * q - c * l;
     if(evaSolid(x, z) && !hitsBuildingAuto(x, evaFootY(x, z) + 1, z, false) && !trifftFeuer(x, ISLAND_Y + 1, z)){ ex = x; ez = z; break; }
   }
-  if(ex === null){ ex = p.x - c * (AU.HALB.b + 1.2); ez = p.z + s * (AU.HALB.b + 1.2); }
-  A.faehrt = false; A.v = 0;
+  if(ex === null){ ex = p.x - c * (H.b + 1.2); ez = p.z + s * (H.b + 1.2); }
+  a.faehrt = false; a.v = 0;
   eva.rover = null; eva.roverVel = null;
   eva.group.position.set(ex, evaFootY(ex, ez), ez); eva.group.visible = true; eva.vy = 0; eva.onGround = true;
   state.throttle = 0;
   FS.leineFrei = true;                                         // nach einer langen Fahrt: EVA-Leine kurz um die Figur (hafen.js)
-  strahlAus(); sireneAus(); blaulicht(A.g, false, 0);
+  strahlAus(); sireneAus(); blaulicht(a.g, false, 0);
   return true;
 }
 const evaBoardYAuto = evaBoardY;
 evaBoardY = function(){
-  if(eva && eva.rover && eva.rover.userData.feuerAuto){ aussteigen(); return; }
+  if(fahrend()){ aussteigen(); return; }
   const N = autoNah(); if(N){ einsteigen(N); return; }
   return evaBoardYAuto.apply(this, arguments);
 };
 const evaLeaveRoverAuto = evaLeaveRover;
-evaLeaveRover = function(){ if(eva && eva.rover && eva.rover.userData.feuerAuto){ aussteigen(); return; } return evaLeaveRoverAuto.apply(this, arguments); };
+evaLeaveRover = function(){ if(fahrend()){ aussteigen(); return; } return evaLeaveRoverAuto.apply(this, arguments); };
 // gelbes Y ueber dem Auto (flugspiel_neu.js yZiel)
 const yZusatzAuto = FS.yZusatz, _ya = new THREE.Vector3();
 FS.yZusatz = function(){
   if(locale === 'earth'){
-    if(eva && eva.rover && eva.rover.userData.feuerAuto) return false;
-    const N = autoNah(); if(N){ const w = N.art === 'frei' ? A.g.position : N.w; return _ya.set(w.x, ISLAND_Y + 5.5, w.z); }
+    if(fahrend()) return false;
+    const N = autoNah(); if(N){ const w = N.art === 'frei' ? Z[N.typ].g.position : N.w; return _ya.set(w.x, ISLAND_Y + (N.typ === 'feuer' ? 5.5 : 3.2), w.z); }
   }
   return yZusatzAuto ? yZusatzAuto.apply(this, arguments) : null;
 };
-// Ring (ringe.js): rot um jedes Auto, in das man einsteigen kann
+// Ringe (ringe.js): rot um das Feuerwehrauto, blau um den Porsche
 FS.autoRingZonen = function(){
-  const Z = [], hx = AU.HALB.b + AU.RAND_EIN, hz = AU.HALB.l + AU.RAND_EIN;
-  if(locale !== 'earth') return Z;
-  if(A.g && !A.faehrt) Z.push({ art: 'feuerwehrauto', x: A.g.position.x, z: A.g.position.z, y: A.g.position.y, hx, hz, yaw: A.yaw });
-  for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible) continue; const w = stellWelt(h); Z.push({ art: 'feuerwehrauto', x: w.x, z: w.z, y: ISLAND_Y, hx, hz, yaw: w.yaw }); }
-  return Z;
+  const L = [];
+  if(locale !== 'earth') return L;
+  const zone = (typ, x, z, y, yaw) => { const H = TYP[typ].HALB; L.push({ art: TYP[typ].ring, x, z, y, hx: H.b + AU.RAND_EIN, hz: H.l + AU.RAND_EIN, yaw }); };
+  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt) zone(typ, a.g.position.x, a.g.position.z, a.g.position.y, a.yaw); }
+  for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible) continue; const w = stellWelt(h); zone(h.userData.typ, w.x, w.z, ISLAND_Y, w.yaw); }
+  return L;
 };
 
-// ---- Fahren (statt updateRover, wenn eva.rover das Feuerwehrauto ist) ----------------------------------------------------------
-// Steht das Auto mit der Lage (x, z, yaw) frei? Umriss gegen alles Feste (Haeuser, Baeume, Laternen, Gleis-Bauten, Feuer, andere Autos),
-// Menschen und Tiere (Stadtleben, Inseltiere), nur auf festem Grund (nicht ins Wasser)
-function lageFrei(x, z, yaw){
-  const c = Math.cos(yaw), s = Math.sin(yaw);
+// ---- Fahren (statt updateRover, wenn eva.rover ein Auto ist) --------------------------------------------------------------------
+// Steht das Auto (Typ T) mit der Lage (x, z, yaw) frei? Umriss gegen alles Feste (Haeuser, Baeume, Laternen, Gleis-Bauten, Feuer, andere
+// Autos), Menschen und Tiere (Stadtleben, Inseltiere), nur auf festem Grund (nicht ins Wasser)
+function lageFrei(x, z, yaw, T){
+  const c = Math.cos(yaw), s = Math.sin(yaw), H = T.HALB;
   for(const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -0.5], [1, -0.5], [-1, 0.5], [1, 0.5]]){
-    const lx = a * AU.HALB.b, lz = b * AU.HALB.l, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+    const lx = a * H.b, lz = b * H.l, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
     if(!evaSolid(wx, wz)) return false;
     const gy = evaFootY(wx, wz);
-    if(hitsBuilding(wx, gy + 1, wz, false) || hitsBuilding(wx, gy + 2.8, wz, false)) return false;
+    if(hitsBuilding(wx, gy + 0.8, wz, false) || hitsBuilding(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz, false)) return false;
   }
   const L = FS.stadtleben;
   if(L && L.geher) for(const w of L.geher){
-    if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, 0.7)) return false;
-    if(w.tier && inRechteck(w.tier.position.x, w.tier.position.z, x, z, yaw, 0.6)) return false;
+    if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, H, 0.7)) return false;
+    if(w.tier && inRechteck(w.tier.position.x, w.tier.position.z, x, z, yaw, H, 0.6)) return false;
   }
-  if(L && L.autos) for(const a of L.autos){ const p = a.g.position; if(Math.hypot(p.x - x, p.z - z) < 10 && inRechteck(p.x, p.z, x, z, yaw, 2.5)) return false; }
-  if(FS.tiere) for(const t of FS.tiere){ const p = t.g && t.g.position; if(p && t.g.parent && Math.abs(p.x - x) < 8 && Math.abs(p.z - z) < 8 && inRechteck(p.x, p.z, x, z, yaw, 0.8)) return false; }
+  if(FS.tiere) for(const t of FS.tiere){ const p = t.g && t.g.position; if(p && t.g.parent && Math.abs(p.x - x) < 8 && Math.abs(p.z - z) < 8 && inRechteck(p.x, p.z, x, z, yaw, H, 0.8)) return false; }
   return true;
 }
 let _schubAlt = 0;
 function fahren(dt, inp){
-  const g = A.g; if(!g || !dt) return;
-  const th = state.throttle, vor = A.v;
+  const a = fahrend(); if(!a || !dt) return;
+  const T = TYP[a.typ], g = a.g, th = state.throttle;
   if(th < -0.01){                                              // Bremse (X / C): erst stehen, laenger gehalten rueckwaerts
-    if(A.v > 0.05) A.v = Math.max(0, A.v - AU.BREMS * dt);
-    else A.v = Math.max(-AU.RUECK, A.v - AU.ACC * 0.6 * dt);
+    if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * dt);
+    else a.v = Math.max(-T.RUECK, a.v - T.ACC * 0.6 * dt);
   } else {
-    const ziel = klemme(th, 0, 1) * AU.VMAX, dv = ziel - A.v;
-    A.v += Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 && A.v >= 0 ? AU.ACC : A.v < 0 ? AU.BREMS : AU.VERZ) * dt);
+    const ziel = klemme(th, 0, 1) * T.VMAX, dv = ziel - a.v;
+    a.v += Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 && a.v >= 0 ? T.ACC : a.v < 0 ? T.BREMS : T.VERZ) * dt);
   }
   // lenken: nur mit Fahrt (wie ein Auto), rueckwaerts umgekehrt
-  const lenk = (inp && inp.yaw) || 0, k = klemme(Math.abs(A.v) / 4, 0, 1) * Math.sign(A.v || 0);
-  const nyaw = A.yaw - lenk * AU.LENK * k * dt;
-  const fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), nx = g.position.x + fx * A.v * dt, nz = g.position.z + fz * A.v * dt;
-  if(Math.abs(A.v) > 1e-4 || nyaw !== A.yaw){
-    if(lageFrei(nx, nz, nyaw)){ g.position.x = nx; g.position.z = nz; A.yaw = nyaw; }
-    else if(lageFrei(g.position.x, g.position.z, nyaw) && Math.abs(A.v) < 0.3){ A.yaw = nyaw; A.v = 0; }
+  const lenk = (inp && inp.yaw) || 0, k = klemme(Math.abs(a.v) / 4, 0, 1) * Math.sign(a.v || 0);
+  const nyaw = a.yaw - lenk * T.LENK * k * dt;
+  const nx = g.position.x - Math.sin(nyaw) * a.v * dt, nz = g.position.z - Math.cos(nyaw) * a.v * dt;
+  if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
+    if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; }
+    else if(lageFrei(g.position.x, g.position.z, nyaw, T) && Math.abs(a.v) < 0.3){ a.yaw = nyaw; a.v = 0; }
     else {                                                     // dagegen: stehen bleiben (rueckwaerts oder lenken kommt man frei)
-      if(Math.abs(A.v) > 2 && typeof playCrash === 'function') playCrash(AU.CRASH);   // Aufprall: Crash-Geraeusch, leiser als im Flugzeug
-      A.v = 0;
+      if(Math.abs(a.v) > 2 && typeof playCrash === 'function') playCrash(AU.CRASH);   // Aufprall: Crash-Geraeusch, leiser als im Flugzeug
+      a.v = 0;
     }
   }
   g.position.y = evaFootY(g.position.x, g.position.z);
-  g.rotation.y = A.yaw; g.visible = true;
-  eva.yaw = A.yaw;
-  eva.group.position.set(g.position.x, g.position.y + AU.SITZ, g.position.z); eva.group.rotation.y = A.yaw; eva.group.visible = false;
-  eva.roverVel.set(-Math.sin(A.yaw) * A.v, 0, -Math.cos(A.yaw) * A.v);
-  evaKmh += (Math.abs(A.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
+  g.rotation.y = a.yaw; g.visible = true;
+  eva.yaw = a.yaw;
+  eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
+  eva.roverVel.set(-Math.sin(a.yaw) * a.v, 0, -Math.cos(a.yaw) * a.v);
+  evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
 }
 const updateRoverAuto = updateRover;
-updateRover = function(dt, inp){ if(eva && eva.rover && eva.rover.userData.feuerAuto) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
+updateRover = function(dt, inp){ if(fahrend()) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
 // Bremse losgelassen: weiter mit der jetzigen Fahrt des Autos (nicht der des geparkten Fliegers)
 const schubHaltenAuto = schubHalten;
-schubHalten = function(){ if(eva && eva.rover && eva.rover.userData.feuerAuto) return klemme(A.v / AU.VMAX, 0, 1); return schubHaltenAuto.apply(this, arguments); };
+schubHalten = function(){ const a = fahrend(); if(a) return klemme(a.v / TYP[a.typ].VMAX, 0, 1); return schubHaltenAuto.apply(this, arguments); };
 
-// ---- B: Wasserstrahl -----------------------------------------------------------------------------------------------------------
+// ---- B: Wasserstrahl (Feuerwehr); im Porsche tut B nichts -------------------------------------------------------------------------
 const buttonBAuto = buttonB;
 buttonB = function(){
-  if(eva && eva.rover && eva.rover.userData.feuerAuto){ A.strahlT = AU.STRAHL_T; return; }
+  const a = fahrend(); if(a){ if(a.typ === 'feuer') A.strahlT = AU.STRAHL_T; return; }
   return buttonBAuto.apply(this, arguments);
 };
 function strahlAus(){ if(A.strahl){ scene.remove(A.strahl); A.strahl = null; } A.strahlT = 0; }
-const _dw = new THREE.Vector3(), _zl = new THREE.Vector3(), _ab = new THREE.Vector3(0, -1, 0), _ri = new THREE.Vector3();
+const _dw = new THREE.Vector3(), _zl = new THREE.Vector3(), _ab = new THREE.Vector3(), _ri = new THREE.Vector3();
 function strahl(dt){
-  if(A.strahlT <= 0 || !A.g){ if(A.strahl) strahlAus(); return; }
+  const a = fahrend();
+  if(A.strahlT <= 0 || !a || a.typ !== 'feuer'){ if(A.strahl) strahlAus(); return; }
   A.strahlT -= dt;
   if(!A.strahl){ A.strahl = new THREE.Mesh(new THREE.ConeGeometry(1.2, 1, 10), waterJetMat); A.strahl.userData.deko = true; scene.add(A.strahl); }
-  const g = A.g, fx = -Math.sin(A.yaw), fz = -Math.cos(A.yaw);
-  _dw.copy(g.userData.duese || _dw.set(0, 3.5, -2)).applyAxisAngle(_ab.set(0, 1, 0), A.yaw).add(g.position);
+  const g = a.g, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+  _dw.copy(g.userData.duese || _dw.set(0, 3.5, -2)).applyAxisAngle(_ab.set(0, 1, 0), a.yaw).add(g.position);
   _zl.set(g.position.x + fx * AU.STRAHL_WEIT, evaFootY(g.position.x + fx * AU.STRAHL_WEIT, g.position.z + fz * AU.STRAHL_WEIT) + 0.5, g.position.z + fz * AU.STRAHL_WEIT);
   const m = A.strahl;
   m.visible = Math.floor(A.strahlT * 14) % 2 === 0;
   m.position.copy(_dw).lerp(_zl, 0.5); m.scale.set(1, _dw.distanceTo(_zl), 1);
   m.quaternion.setFromUnitVectors(_ab.set(0, -1, 0), _ri.copy(_zl).sub(_dw).normalize());
-  extinguishNear(_zl.x, _zl.z, AU.LOESCH_R);
+  if(extinguishNear(_zl.x, _zl.z, AU.LOESCH_R)) A.feuerT = AU.FEUER_AB[0] + Math.random() * (AU.FEUER_AB[1] - AU.FEUER_AB[0]);
   if(A.strahlT <= 0) strahlAus();
 }
 
-// ---- Sirene und Blaulicht: nur wenn es auf der Insel brennt ------------------------------------------------------------------
+// ---- Insel, Feuer, Sirene ----------------------------------------------------------------------------------------------------------
 function inselHier(x, z){
   const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
   for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){ const i = islandInfo(pcx + dx, pcz + dz);
-    if(i && Math.hypot(x - i.wx, z - i.wz) < i.radius * 1.15) return i; }
+    if(i && Math.hypot(x - i.wx, z - i.wz) < i.radius * 1.15) return Object.assign({ cx: pcx + dx, cz: pcz + dz }, i); }
   return null;
 }
 function feuerAufInsel(I){ if(!I) return []; return feuerListe().filter(f => Math.hypot(f.x - I.wx, f.z - I.wz) < I.radius * 1.15); }
+// Kleines Feuer auf der Insel (nur im Feuerwehrauto): auf der Wiese, frei von Bahn, Vorfeld, Bauten, Gleis, See; >= 120 m vom Auto
+function kleinesFeuer(I, ax, az){
+  const pk = parkLocal(I.cx, I.cz);
+  for(let n = 0; n < 40; n++){
+    const w = Math.random() * Math.PI * 2, r = I.radius * (0.3 + Math.random() * 0.55), lx = Math.cos(w) * r, lz = Math.sin(w) * r, x = I.wx + lx, z = I.wz + lz;
+    if(Math.abs(lx) < 45 || (pk && inParkLocal(pk, lx, lz, 20)) || Math.hypot(x - ax, z - az) < 120) continue;
+    const R = FEUER.R * AU.FEUER_KLEIN + 6; let ok = true;
+    for(let k = 0; k <= 8 && ok; k++){ const a = k * Math.PI / 4, px = x + (k < 8 ? Math.cos(a) * R : 0), pz = z + (k < 8 ? Math.sin(a) * R : 0);
+      if(!isOnLand(px, pz) || ueberSee(px, pz) || hitsBuilding(px, ISLAND_Y + 1, pz, false) || hitsBuilding(px, ISLAND_Y + 6, pz, false) || (FS.aufGleis && FS.aufGleis(px, pz, 4))) ok = false; }
+    if(!ok) continue;
+    const f = makeFire(x, z); f.group.scale.setScalar(AU.FEUER_KLEIN); f.group.userData.feuerR = FEUER.R * AU.FEUER_KLEIN;
+    aiFires.push({ grp: f.group, x, z, r: 25, owner: null, auto: true });
+    return true;
+  }
+  return false;
+}
 function sireneAn(){
-  if(!soundOn || !audioCtx || audioCtx.state !== 'running') { sireneAus(); return; }
+  if(!soundOn || !audioCtx || audioCtx.state !== 'running'){ sireneAus(); return; }
   if(!A.osc){ A.osc = audioCtx.createOscillator(); A.osc.type = 'square'; A.gain = audioCtx.createGain(); A.gain.gain.value = AU.SIRENE;
     A.osc.connect(A.gain).connect(audioCtx.destination); A.osc.frequency.value = 660; A.osc.start(); A.sirT = 0; A.hoch = true; }
 }
@@ -312,31 +415,40 @@ updateCamera = function(){
   try {
     const jetzt = performance.now() / 1000, dt = _uhr ? Math.min(0.1, jetzt - _uhr) : 0; _uhr = jetzt; A.t += dt;
     stellAuffrischen();
-    const drin = !!(eva && eva.rover && eva.rover.userData.feuerAuto);
-    if(!drin && A.faehrt){ A.faehrt = false; A.v = 0; }       // z. B. Reset: das Auto bleibt stehen
-    if(drin){
-      const brennt = feuerAufInsel(inselHier(A.g.position.x, A.g.position.z)).length > 0;
-      blaulicht(A.g, brennt, A.t);
-      if(brennt){ sireneAn(); sireneTakt(dt); } else sireneAus();
+    const a = fahrend();
+    for(const typ in Z){ const z = Z[typ]; if(z && z.faehrt && z !== a){ z.faehrt = false; z.v = 0; } }   // z. B. Reset: das Auto bleibt stehen
+    if(a && a.typ === 'feuer'){
+      const I = inselHier(a.g.position.x, a.g.position.z), brennt = feuerAufInsel(I).length > 0;
+      blaulicht(a.g, brennt, A.t);
+      if(brennt){ sireneAn(); sireneTakt(dt); } else { sireneAus(); if(I){ A.feuerT -= dt; if(A.feuerT <= 0){ A.feuerT = kleinesFeuer(I, a.g.position.x, a.g.position.z) ? AU.FEUER_AB[1] : 5; } } }
+    } else { sireneAus(); if(Z.feuer) blaulicht(Z.feuer.g, false, 0); }
+    // Anzeigen im Auto (Live-Wunsch 04.11.2026): kein Gyroskop, keine Hoehe; Radar nur im Feuerwehrauto (nach hudKlassen von flugspiel_neu.js)
+    const b = document.body;
+    if(b && b.classList && a){ b.classList.toggle('ohneGyro', true); b.classList.toggle('ohneRadar', a.typ !== 'feuer'); }
+    if(a){
       if(typeof stopSiren === 'function' && typeof sirenOsc !== 'undefined' && sirenOsc) stopSiren();   // im Auto keine andere Sirene
-      if(FS.fahrBalken) FS.fahrBalken({ schub: klemme(state.throttle, 0, 1), bremst: state.throttle < -0.01, v: A.v }, !!A.inp);
-    } else { sireneAus(); if(A.g) blaulicht(A.g, false, 0); }
+      if(FS.fahrBalken) FS.fahrBalken({ schub: klemme(state.throttle, 0, 1), bremst: state.throttle < -0.01, v: a.v }, !!A.inp);
+    }
     strahl(dt);
-    // weit weg und nicht drin: das Auto faehrt heim an seine Wache
-    if(A.g && !drin && eva && Math.hypot(eva.group.position.x - A.g.position.x, eva.group.position.z - A.g.position.z) > AU.HEIM_WEIT){
-      scene.remove(A.g); A.g = null; A.heim = null; stellSichtbar(); }
-    if(A.g && locale !== 'earth'){ A.g.visible = false; } else if(A.g) A.g.visible = true;
-  } catch(err){ console.warn('Feuerwehrauto:', err); }
+    // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
+    const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
+    // weit weg und nicht drin: das Auto faehrt heim an seine Wache; in Weltall/Mond unsichtbar
+    for(const typ in Z){ const z = Z[typ]; if(!z) continue;
+      if(z !== a && eva && Math.hypot(eva.group.position.x - z.g.position.x, eva.group.position.z - z.g.position.z) > AU.HEIM_WEIT){ scene.remove(z.g); Z[typ] = null; stellSichtbar(); continue; }
+      z.g.visible = locale === 'earth'; }
+  } catch(err){ console.warn('Auto:', err); }
   return r;
 };
-// Radar im Auto: die Feuer der Insel (rot), das naechste zuerst
+// Radar im Feuerwehrauto: die Feuer der Insel (rot), das naechste zuerst; im Porsche nichts
 const footTargetsAuto = footTargets;
 footTargets = function(){
-  if(locale === 'earth' && eva && eva.rover && eva.rover.userData.feuerAuto){
-    const p = A.g.position, L = feuerAufInsel(inselHier(p.x, p.z)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
-    return L.map(f => ({ x: f.x, z: f.z, col: '#ff3b30' }));
-  }
+  const a = locale === 'earth' && fahrend();
+  if(a){ if(a.typ !== 'feuer') return [];
+    const p = a.g.position, L = feuerAufInsel(inselHier(p.x, p.z)).sort((u, w) => Math.hypot(u.x - p.x, u.z - p.z) - Math.hypot(w.x - p.x, w.z - p.z));
+    return L.map(f => ({ x: f.x, z: f.z, col: '#ff3b30' })); }
   return footTargetsAuto.apply(this, arguments);
 };
-FS.autoIntern = { imAuto: (x, z, rand) => !!A.g && inRechteck(x, z, A.g.position.x, A.g.position.z, A.yaw, rand || 0), AU, FEUER, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel };
+porscheLaden();
+FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend };
 })();

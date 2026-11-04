@@ -133,7 +133,7 @@ islandBuildings = function(cx, cz){
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.hypot(b.x, b.z) > info.radius * 0.62 && cellRnd(cx, cz, 5800 + i) > 0.33) list.splice(i, 1); } }
   if(e.stadt && FS.aufGleis){ const info = islandInfo(cx, cz);                      // Tuerme weichen Gleis und Bahnhof (bahn.js)
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && FS.aufGleis(info.wx + b.x, info.wz + b.z, 16)) list.splice(i, 1); } }
-  if(e.stadt){ stadtFlughafen(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
+  if(e.stadt){ stadtFlughafen(cx, cz, e, list); feuerwacheStadt(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
   wegweiserAnlegen(cx, cz, e, list);
@@ -795,6 +795,26 @@ function stadtFlughafen(cx, cz, e, list){
   weg(pk.side * 38 - 16, pk.side * 38 + 16, tz - 16, tz + 16);
   weg(aussen + pk.side * 12 - 7, aussen + pk.side * 12 + 7, tz - 7, tz + 7);
   flughafenAnlegen(cx, cz, e, list, pk, rl, stegW);
+}
+// Feuerwehr in der Stadt (Live-Wunsch 04.11.2026: "jede Insel mit einem Flughafen sollte eine Feuerwehr haben"): am anderen Ende des
+// Vorfelds als das Terminal, Tor zum Vorfeld; dahinter (vom Vorfeld weg) Platz fuer Feuerwehrauto und Porsche (auto.js). Tuerme dort weichen.
+function feuerwacheStadt(cx, cz, e, list){
+  const pk = parkLocal(cx, cz); if(!pk) return;
+  const info = islandInfo(cx, cz), R = info.radius, rl = rocketLocal(cx, cz), ende = rl ? -Math.sign(rl.z) : 1;   // Terminal-Ende wie stadtFlughafen
+  const r = [0, 1, 2, 3].map(j => cellRnd(cx, cz, 7900 + j)), m = hausMasse('europa', r), hw = Math.max(m.w, m.d) / 2, s = ende > 0 ? -1 : 1;
+  for(const zus of [0, 20, 40]) for(const dx of [0, -pk.side * 30, pk.side * 30]){
+    const x = pk.cx + dx, z = (s < 0 ? pk.za : pk.zb) + s * (hw + 12 + zus);
+    const x0 = x - 22, x1 = x + 22, z0 = Math.min(z - s * (hw + 4), z + s * (hw + 26)), z1 = Math.max(z - s * (hw + 4), z + s * (hw + 26));
+    if(Math.abs(x) - 22 < 30 || Math.hypot(Math.abs(x) + 22, Math.max(Math.abs(z0), Math.abs(z1))) > R * 0.9) continue;   // Bahn samt Anflug, Rand
+    if(rl && rl.x > x0 - PAD_R - 8 && rl.x < x1 + PAD_R + 8 && rl.z > z0 - PAD_R - 8 && rl.z < z1 + PAD_R + 8) continue;
+    let gleis = false; for(let gx = x0; gx <= x1 && !gleis; gx += 11) for(let gz = z0; gz <= z1 && !gleis; gz += 10) if(FS.aufGleis && FS.aufGleis(info.wx + gx, info.wz + gz, 4)) gleis = true;
+    if(gleis) continue;
+    if(list.some(b => b.type !== 'tower' && b.type !== 'hill' && b.x + (b.hw || 8) > x0 && b.x - (b.hw || 8) < x1 && b.z + (b.hw || 8) > z0 && b.z - (b.hw || 8) < z1)) continue;
+    for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && b.x + 13 > x0 && b.x - 13 < x1 && b.z + 13 > z0 && b.z - 13 < z1) list.splice(i, 1); }
+    list.push({ x, z, type: 'house', hw, hh: m.h + 0.5, hwS: hw, r1: Math.max(0, Math.min(1, (m.w - 5) / 11)), r2: Math.max(0, Math.min(1, (m.d - 5) / 9)),
+      dorf: { stil: e.stil, art: 'feuerwehr', dreh: s < 0 ? 0 : Math.PI, r, m } });                                  // Tor (+z lokal) zum Vorfeld
+    return;
+  }
 }
 const parkLocalVorher = parkLocal;
 parkLocal = function(cx, cz){
