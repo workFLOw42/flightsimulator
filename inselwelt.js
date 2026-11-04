@@ -1650,7 +1650,10 @@ function bebenSchritt(dt){
   camera.position.x += (Math.random() - 0.5) * beben; camera.position.y += (Math.random() - 0.5) * beben;
   beben *= Math.max(0, 1 - dt * 6);
 }
-// Insel 17 ohne Flughafen, Steg und Hafen
+// Insel 17 ohne Flughafen, Steg und Hafen – und kein Ziel der KI-Flieger (Live-Wunsch 04.11.2026: sie landeten auf der Wiese, wo die
+// ausgeblendete Bahn der Engine liegt). aiFindIsland ist die gemeinsame Suche aller Missionen (Landung, Laden, Passagiere, Brand).
+const aiFindIslandVorher = aiFindIsland;
+aiFindIsland = function(e, pred, opts){ return aiFindIslandVorher.call(this, e, (info, cx, cz) => { const a = A.inselAn(cx, cz); return !(a && a.godzilla) && pred(info, cx, cz); }, opts); };
 const harborLocalVorher = harborLocal;
 harborLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return { x: 1e7, z: 1e7, rot: 0 }; return harborLocalVorher.apply(this, arguments); };
 const harborBoatLocalVorher = harborBoatLocal;

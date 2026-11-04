@@ -300,26 +300,13 @@ FS.aufGleis = (x, z, rand) => nahe(x, z, (q, X, Z) => (q.art === 'boden' || q.ar
 // oft lag. Jetzt 20..37 Grad neben Norden auf der anderen Seite; Engine (harborLocal) und Steg (stegRahmen) rechnen mit demselben Winkel.
 function hafenWinkel(cx, cz){ const pk = parkLocal(cx, cz), sT = pk ? -pk.side : 1; return -Math.PI / 2 - sT * (0.35 + cellRnd(cx, cz, 46) * 0.3); }
 FS.hafenWinkel = hafenWinkel;
+const harborLocalBahn = harborLocal;
 if(typeof harborLocal === 'function') harborLocal = function(cx, cz){
+  const e = FS.archipel && FS.archipel.inselAn(cx, cz); if(e && e.godzilla) return harborLocalBahn.apply(this, arguments);   // Insel 17: kein Hafen (inselwelt.js)
   const info = islandInfo(cx, cz), ang = hafenWinkel(cx, cz), rr = info.radius * 1.02;
   return { x: Math.cos(ang) * rr, z: Math.sin(ang) * rr, rot: ang + Math.PI / 2 };
 };
-if(FS.stegRahmen && FS.steg){
-  const BF = typeof BEACH_FACTOR !== 'undefined' ? BEACH_FACTOR : 1.12;
-  stegRahmen = function(cx, cz){
-    const key = cx + ',' + cz;
-    if(FS.steg.has(key)) return FS.steg.get(key);
-    const info = islandInfo(cx, cz), ae = FS.archipel && FS.archipel.inselAn(cx, cz);
-    let R = null;
-    if(info && !(ae && ae.godzilla)){
-      const ang = hafenWinkel(cx, cz), rx = Math.cos(ang), rz = Math.sin(ang), r0 = info.radius * BF;
-      R = { cx, cz, info, rx, rz, tx: -rz, tz: rx, r0, ox: info.wx + rx * r0, oz: info.wz + rz * r0, rot: Math.atan2(-rx, -rz) };
-    }
-    FS.steg.set(key, R);
-    return R;
-  };
-  FS.stegRahmen = stegRahmen; FS.steg.clear();
-}
+if(FS.steg) FS.steg.clear();                                         // stegRahmen (flugspiel_neu.js) fragt FS.hafenWinkel und rechnet neu
 if(FS.inselwelt && FS.inselwelt.neuRechnen) FS.inselwelt.neuRechnen();
 // Kein Wasser in der Glasroehre: wo sie die Wasseroberflaeche schneidet (Strand, kuenstliche Insel, Uebergang von der Bruecke), blendet der
 // Shader des Meeresgitters die Flaeche innerhalb der Roehre aus (wie seeMaske in inselwelt.js fuer die Seen). Je Bild die ROEHRE_N

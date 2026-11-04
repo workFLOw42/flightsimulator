@@ -206,7 +206,7 @@ function stegRahmen(cx, cz){
   const info = islandInfo(cx, cz), ae = FS.archipel && FS.archipel.inselAn(cx, cz);
   let R = null;
   if(info && !(ae && ae.godzilla)){                                   // Insel 17 (Godzilla): kein Steg
-    const ang = -Math.PI / 2 + (cellRnd(cx, cz, 46) - 0.5) * 1.2;      // wie harborLocal
+    const ang = FS.hafenWinkel ? FS.hafenWinkel(cx, cz) : -Math.PI / 2 + (cellRnd(cx, cz, 46) - 0.5) * 1.2;   // wie harborLocal (bahn.js: weg vom Gleis)
     const rx = Math.cos(ang), rz = Math.sin(ang), r0 = info.radius * BEACH_FACTOR;
     R = { cx, cz, info, rx, rz, tx: -rz, tz: rx, r0, ox: info.wx + rx * r0, oz: info.wz + rz * r0, rot: Math.atan2(-rx, -rz) };
   }
