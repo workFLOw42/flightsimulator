@@ -367,7 +367,8 @@ const ovalVorher = updateOvalShadow;
 updateOvalShadow = function(){ const r = ovalVorher.apply(this, arguments); if(segeltGerade() && typeof ovalShadow !== 'undefined') ovalShadow.visible = false; return r; };
 
 // ---- Gischt an den Bordwaenden, Heckwelle, Fahrtwind (Geheimland segeln.js updateFahrtOptik / wasserspuren.js) ----------------
-const GISCHT_MAX = 160, WELLEN_MAX = 40, WIND_N = 14, WIND_OPAZ = 0.22, GISCHT_RAND = 0.35;
+// Fahrtwind (Live-Befund 04.11.2026: "fast nicht zu sehen"): mehr Striche, deutlich kraeftiger, laenger und schon ab einem Viertel der Fahrt
+const GISCHT_MAX = 160, WELLEN_MAX = 40, WIND_N = 26, WIND_OPAZ = 0.6, WIND_AB = 0.25, GISCHT_RAND = 0.35;
 const FX = { g: [], w: [], gMat: null, wMat: null, wGeo: null, gT: 0, wT: 0, wind: null, windPos: null, windT: [] };
 function fxBauen(){
   if(FX.gMat) return;
@@ -438,7 +439,7 @@ function fahrtOptik(dt){
     if(a >= 1) w.m.visible = false;
   }
   // Fahrtwind: duenne Striche um die Kamera, die nach hinten ziehen – erst ab halber Fahrt, sanft ein- und ausblenden
-  const st = an ? klemme((k - 0.44) / 0.56, 0, 1) : 0;
+  const st = an ? klemme((k - WIND_AB) / (1 - WIND_AB) * 1.6, 0, 1) : 0;
   FX.wind.material.opacity += (WIND_OPAZ * st - FX.wind.material.opacity) * Math.min(1, dt * 2);
   if(FX.wind.material.opacity < 0.005 || !F) return;
   const fx = Math.sin(F.yaw) * Math.sign(F.v || 1), fz = Math.cos(F.yaw) * Math.sign(F.v || 1), c = camera.position;
@@ -449,7 +450,7 @@ function fahrtOptik(dt){
       w.x = c.x + fx * vor + fz * Math.cos(a) * r; w.y = c.y - 0.8 + Math.sin(a) * r * 0.6; w.z = c.z + fz * vor - fx * Math.cos(a) * r; }
     const zu = (v * 2.5 + 2) * dt;
     w.x += F.v * Math.sin(F.yaw) * dt - fx * zu; w.z += F.v * Math.cos(F.yaw) * dt - fz * zu;
-    const len = 0.5 + v * 0.15;
+    const len = 1.2 + v * 0.3;
     FX.windPos.set([w.x, w.y, w.z, w.x + fx * len, w.y, w.z + fz * len], i * 6);
   });
   FX.wind.geometry.attributes.position.needsUpdate = true;
