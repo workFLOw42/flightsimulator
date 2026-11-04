@@ -709,6 +709,12 @@ function leuchtturmAnlegen(cx, cz, e, list){
     return;
   }
 }
+// Gierwinkel (rotation.y) zu einem Quaternion ueber die waagerechteste seiner Achsen – ohne Kardansperre
+const _ga = new THREE.Vector3(), _q2 = new THREE.Quaternion();
+// ach: Index der lokalen Achse, die waagerecht liegt (einmal je Objekt festgelegt: die senkrechteste ist die Drehachse, die naechste nimmt man)
+const ACHSEN = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+function waagAchse(q){ let senk = 0, sl = -1; ACHSEN.forEach(([x, y, z], i) => { _ga.set(x, y, z).applyQuaternion(q); if(Math.abs(_ga.y) > sl){ sl = Math.abs(_ga.y); senk = i; } }); return (senk + 1) % 3; }
+function gierAus(q, ach){ const [x, y, z] = ACHSEN[ach]; _ga.set(x, y, z).applyQuaternion(q); return Math.atan2(-_ga.z, _ga.x); }
 function leuchttuermeSchritt(dt){
   const cp = camera.position, nacht = Math.max(0, Math.min(1, FS.nacht || 0));
   LT_MAT.kegel.opacity = 0.35 * nacht;
@@ -720,8 +726,13 @@ function leuchttuermeSchritt(dt){
     if(Math.hypot(_p.x - cp.x, _p.z - cp.z) > 2000) continue;
     if(L.mx) L.mx.update(dt);
     L.kegel.visible = nacht > 0.01;
-    if(L.kegel.visible && L.lampe){ L.lampe.getWorldQuaternion(_q); _e.setFromQuaternion(_q, 'YXZ'); L.g.getWorldQuaternion(_q);
-      const gy = new THREE.Euler().setFromQuaternion(_q, 'YXZ').y; L.kegel.rotation.y = _e.y - gy; }
+    // Live-Befund 04.11.2026: der Kegel drehte sich nicht – die Lampe sitzt unter einer um -90 Grad gekippten FBX-Wurzel, die Euler-Zerlegung
+    // (YXZ) lag damit in der Kardansperre und lieferte einen festen Winkel. Jetzt ueber eine waagerechte Achse der Lampe (stabil);
+    // ohne Lampe oder Animation dreht sich der Kegel selbst.
+    if(L.kegel.visible){
+      if(L.lampe && L.mx){ L.lampe.getWorldQuaternion(_q); if(L.ach === undefined) L.ach = waagAchse(_q); L.kegel.rotation.y = gierAus(_q, L.ach) - gierAus(L.g.getWorldQuaternion(_q2), 0); }
+      else L.kegel.rotation.y += dt * 0.9;
+    }
   }
 }
 
