@@ -1070,7 +1070,8 @@ updateGyro = function(){
 // Klassen fuer die Sichtbarkeit (CSS in Flugspiel.html), jedes Bild
 function hudKlassen(){
   const b = document.body, setze = (k, an) => { if(b.classList.contains(k) !== an) b.classList.toggle(k, an); };
-  setze('zufuss', !!(eva && !eva.boat && !eva.rover));
+  const imSchiff = !!(FS.hafen && FS.hafen.fahrt && FS.hafen.fahrt.aktiv);   // das Frachtschiff ist ein eigenes Fahrzeug: Radar an
+  setze('zufuss', !!(eva && !eva.boat && !eva.rover && !imSchiff));
   setze('imall', locale === 'space');
   setze('ohneRadar', false);                     // Feuerwehrboot mit Radar (Wunsch 03.11.2026; in Trip to Japan hat es keins)
   // kein Gyroskop im Schlauchboot und beim Fallschirmsprung (es zeigte dort die Lage des abgestellten Flugzeugs)
@@ -1650,7 +1651,11 @@ function updateLeuchttuerme(dt){
 // gewechselt, das abgestellte Flugzeug war nur noch ein Punkt, von dem man wegfuhr); statt des Hauses zur Heimatinsel ein weisser Punkt
 // zur naechsten Kopie der Godzilla-Insel (Insel 17).
 const footTargetsFS = footTargets;
-footTargets = function(){ if(locale === 'earth') return []; return footTargetsFS.apply(this, arguments); };
+footTargets = function(){
+  if(locale !== 'earth') return footTargetsFS.apply(this, arguments);
+  const z = FS.hafen && FS.hafen.radarZiel && FS.hafen.radarZiel();      // im Frachtschiff: der Zielhafen (gelb)
+  return z ? [{ x: z.x, z: z.z, col: '#ffd84a' }] : [];
+};
 const updateRadarHeimat = updateRadar;
 updateRadar = function(){
   const r = updateRadarHeimat.apply(this, arguments);

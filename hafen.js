@@ -995,12 +995,18 @@ buttonB = function(){
 };
 // Im Kran / im Schiff: die Figur steht still (unsichtbar); sonst wie bisher. Nach einer langen Fahrt haelt die EVA-Leine der Engine
 // (EVA_MAX_DIST um den abgestellten Flieger) die Figur nicht fest: dafuer gilt die Leine hier kurz um die Figur selbst.
+// Radar im Frachtschiff (Live-Wunsch 04.11.2026: "das Frachtschiff ist ein eigenes Fahrzeug, das Radar soll die Zielstadt zeigen"):
+// eigenes Symbol Boot, Ziel = Liegeplatz der naechsten Kopie der Zielstadt (flugspiel_neu.js footTargets/hudKlassen fragen FS.hafen)
+const radarEigenArtHafen = radarEigenArt;
+radarEigenArt = function(){ return fahrt.aktiv ? 'boot' : radarEigenArtHafen.apply(this, arguments); };
+function radarZiel(){ if(!fahrt.aktiv) return null; const K = kopieNah(fahrt.ziel, fahrt.x, fahrt.z); if(!K) return null; const b = welt(K, SCHIFF_X, 0); return { x: b.x, z: b.z }; }
 const updateEvaHafen = updateEva, _pa = new THREE.Vector3();
 updateEva = function(dt, inp){
   if(eva && eva.group && kran.aktiv){ kranSchritt(dt || 0, inp || {}); return; }
   if(eva && eva.group && fahrt.aktiv){
     fahren(dt || 0); fahrtStellen();
     eva.group.position.set(fahrt.x, 3, fahrt.z); eva.group.visible = false; eva.vy = 0; eva.onGround = true;
+    eva.yaw = fahrt.psi - Math.PI;                                       // Radar (Engine: Kurs = eva.yaw + PI) dreht mit dem Schiff
     return;
   }
   if(FS.leineFrei && eva && eva.planeAt && eva.group && !eva.boat && !eva.rover && !eva.jet){
@@ -1063,7 +1069,7 @@ updateCamera = function(){
 // Inseln mit Hafen neu rechnen (Tuerme, Baeume, Laternen auf dem Kai weg)
 FS.inselwelt.neuRechnen();
 modelleLaden();
-FS.hafen = { ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
+FS.hafen = { radarZiel, ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
   greifbar, LUECKEN, STAPEL, PLAETZE, KAI_X, KAI_Y, KAI_IN, RAMPE_IN, KAI_L, SCHIFF_X, GANG_Z, RUMPF, vorlage, wind,
   _intern: { kranB, kranEinsteigen, kranAussteigen, schiffEinsteigen, anlegen, trifftHafen, kaiHoehe, aufKaiFlaeche, hinweisText: () => hinwEl ? hinwEl._t : '' } };
 })();
