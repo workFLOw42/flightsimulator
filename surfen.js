@@ -46,7 +46,9 @@ let _rbN = 0;
 
 // ---- Zustand --------------------------------------------------------------------------------------------------------------------
 // modus: 'aus' | 'tragen' | 'paddeln' | 'surfen'; brett.ort: 'heim' | 'hand' | 'unter' | 'liegt' | 'treibt'
-const sf = FS.surfen = { modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
+// Brettplatz einer Surfinsel (lokal zur Inselmitte) – fuer die Wegweiser (inselwelt.js)
+function brettLokal(nr){ const S = SURF_NR.get(nr), e = S && FS.archipel.ARCHIPEL.find(a => a.nr === nr); return e ? heimLokal(e, S) : null; }
+const sf = FS.surfen = { brettLokal, modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
 const ab = { x: 0, z: 0, y: 0, vy: 0, a: 0, vb: 0, drift: 0, luft: false, luftT: 0, spin: 0, spin0: 0, flip: 0, qv: 0, lx: 0, lz: 0,
   wH: 0, vp: 0, yaw: 0, t: 0, kalT: 0, camW: 0, v: 0, vz: 0 };
 

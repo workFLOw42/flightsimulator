@@ -136,6 +136,7 @@ islandBuildings = function(cx, cz){
   if(e.stadt){ stadtFlughafen(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
+  wegweiserAnlegen(cx, cz, e, list);
   return list;
 };
 
@@ -573,7 +574,7 @@ function wahrzeichenGeo(stil){
   return bunt(t, true);
 }
 const dorfMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-let dorfBau = null, bauNr = 0;                            // Insel, die gerade gebaut wird: Zelle -> Liste (fuer makeHouse), ihre Nummer
+let dorfBau = null, bauNr = 0, bauZelle = null;                            // Insel, die gerade gebaut wird: Zelle -> Liste (fuer makeHouse), ihre Nummer
 // Namensschild (04.11.2026: Bahnhof und Terminal tragen den Inselnamen): Rahmen plus Text auf beiden Seiten (lokal: Flaeche in x-y, Text nach
 // +z und -z lesbar), Schrift auf die Breite eingepasst; je Text und Farbe ein Material (geteilt). Auch fuer bahn.js (FS.inselwelt.namensSchild).
 const SCHILD_MAT = new Map();
@@ -597,6 +598,7 @@ const makeHouseVorher = makeHouse;
 makeHouse = function(x, z, rnd, rnd2){
   const b = dorfBau && dorfBau.find(q => q.dorf && q.x === x && q.z === z);
   if(!b) return makeHouseVorher.apply(this, arguments);
+  if(b.dorf.art === 'wegweiser'){ const g = wegweiserBauen(x, z); g.position.set(x, ISLAND_Y, z); return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh }; }
   if(b.dorf.art === 'leuchtturm'){ const g = leuchtturmBauen(b.dorf); g.position.set(x, ISLAND_Y, z); g.rotation.y = b.dorf.dreh; return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh }; }
   const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : D.art === 'terminal' ? terminalGeo(D.stil)
     : D.art === 'flugturm' ? flugturmGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
@@ -859,6 +861,83 @@ function laterneLaden(){
   }, (e) => console.warn('Laterne:', e));
 }
 const _laternenCache = new Map();
+// Wegweiser mit Piktogrammen (Wunsch 04.11.2026): an Strassenkreuzungen – im Dorf an jeder, in der Wolkenkratzerstadt bis WW_STADT_R des
+// Radius im Abstand WW_STADT_ABST – je ein Pfosten an einer freien Ecke, darauf je Ziel der Insel eine Pfeiltafel, die zum Ziel zeigt:
+// Airport (Terminal), Bahnhof (bahn.js), Hafen (Stadt: Containerhafen, hafen.js; sonst der Steg), U-Boot (Steg), Surfen (Surfinseln).
+// In der Bauliste (harte Grenze wie ein Haus, Laternen weichen aus); die Richtungen erst beim Bauen (dann sind alle Skripte geladen).
+const WW_STADT_R = 0.75, WW_STADT_ABST = 110, WW_ECKE = 1.6, WW_HW = 0.35, WW_H = 3.4;
+const WW_ZIELE = [
+  { art: 'airport', text: 'Airport', bild: '✈', farbe: '#1f5fa8' }, { art: 'bahnhof', text: 'Bahnhof', bild: '\u{1F689}', farbe: '#2e7d32' },
+  { art: 'hafen', text: 'Hafen', bild: '⚓', farbe: '#16708f' }, { art: 'uboot', text: 'U-Boot', bild: null, farbe: '#d9a400' },
+  { art: 'surfen', text: 'Surfen', bild: '\u{1F3C4}', farbe: '#e8642c' }];
+function wegweiserAnlegen(cx, cz, e, list){
+  const d = dorfVon(cx, cz); if(!d || e.godzilla) return;
+  const info = islandInfo(cx, cz), S = d.strassen, gesetzt = [];
+  for(let i = 0; i < S.length; i++) for(let j = i + 1; j < S.length; j++){
+    const A = S[i], B = S[j], la = Math.hypot(A.bx - A.ax, A.bz - A.az), lb = Math.hypot(B.bx - B.ax, B.bz - B.az); if(la < 1 || lb < 1) continue;
+    const ua = [(A.bx - A.ax) / la, (A.bz - A.az) / la], ub = [(B.bx - B.ax) / lb, (B.bz - B.az) / lb], den = ua[0] * ub[1] - ua[1] * ub[0];
+    if(Math.abs(den) < 0.3) continue;
+    const dx = B.ax - A.ax, dz = B.az - A.az, si = (dx * ub[1] - dz * ub[0]) / den, sj = (dx * ua[1] - dz * ua[0]) / den;
+    if(si < -B.b / 2 - 1 || si > la + B.b / 2 + 1 || sj < -A.b / 2 - 1 || sj > lb + A.b / 2 + 1) continue;
+    const kx = A.ax + ua[0] * si, kz = A.az + ua[1] * si;
+    if(d.beton && Math.hypot(kx, kz) > info.radius * WW_STADT_R) continue;
+    if(gesetzt.some(p => Math.hypot(p.x - kx, p.z - kz) < (d.beton ? WW_STADT_ABST : 30))) continue;   // Stadt: nicht an jeder Kreuzung (Meshes)
+    const oa = B.b / 2 + WW_ECKE, ob = A.b / 2 + WW_ECKE;
+    for(const [sa, sb] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]){
+      const x = kx + ua[0] * oa * sa + ub[0] * ob * sb, z = kz + ua[1] * oa * sa + ub[1] * ob * sb;
+      if(aufStrasse(cx, cz, x, z, 0.6) || Math.abs(x) < 26) continue;
+      if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hwS || b.hw || 8) + 1 && Math.abs(b.z - z) < (b.hwS || b.hw || 8) + 1)) continue;
+      if(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, 2)) continue;
+      list.push({ x, z, type: 'house', hw: WW_HW, hh: WW_H, hwS: WW_HW, r1: 1, r2: 1, dorf: { stil: e.stil, art: 'wegweiser', dreh: 0 } });
+      gesetzt.push({ x: kx, z: kz }); break;
+    }
+  }
+}
+// Ziele der Insel, lokal zur Inselmitte
+function wegweiserZiele(cx, cz){
+  const e = A.inselAn(cx, cz), info = islandInfo(cx, cz); if(!e || !info) return {};
+  const out = {}, list = islandBuildings(cx, cz) || [];
+  const t = list.find(b => b.dorf && b.dorf.art === 'terminal'); if(t) out.airport = { x: t.x, z: t.z };
+  const bf = FS.bahn && FS.bahn.BAHNHOF && FS.bahn.BAHNHOF.find(b => b.nr === e.nr);
+  if(bf){ const I0 = islandInfo(e.zelle[0], e.zelle[1]); out.bahnhof = { x: bf.x - I0.wx, z: bf.z - I0.wz }; }
+  const K = e.stadt && FS.hafen && FS.hafen.kopieNah ? FS.hafen.kopieNah(e.nr, info.wx, info.wz) : null;
+  if(K) out.hafen = { x: K.ox - info.wx, z: K.oz - info.wz };
+  else if(typeof harborBoatLocal === 'function'){ const h = harborBoatLocal(cx, cz); if(h) out.hafen = { x: h.x, z: h.z }; }
+  if(typeof harborSubLocal === 'function'){ const u = harborSubLocal(cx, cz); if(u) out.uboot = { x: u.x, z: u.z }; }
+  if(FS.surfen && FS.surfen.brettLokal){ const s = FS.surfen.brettLokal(e.nr); if(s) out.surfen = { x: s.x, z: s.z }; }
+  return out;
+}
+// Pfeiltafel: vorn zeigt der Pfeil nach +x (lokal), hinten (gespiegelt gedreht) ebenfalls zum Ziel; Piktogramm am Pfosten, Text daneben
+const WW_MAT = new Map();
+function wwMat(Z, hinten){
+  const k = Z.art + (hinten ? '|h' : ''); if(WW_MAT.has(k)) return WW_MAT.get(k);
+  const c = document.createElement('canvas'); c.width = 512; c.height = 112; const x = c.getContext('2d');
+  if(x && x.fillRect){
+    x.save(); if(hinten){ x.translate(512, 0); x.scale(-1, 1); }                // Pfeil hinten nach links (zeigt so ebenfalls zum Ziel)
+    x.fillStyle = Z.farbe; x.beginPath(); x.moveTo(4, 8); x.lineTo(440, 8); x.lineTo(508, 56); x.lineTo(440, 104); x.lineTo(4, 104); x.closePath(); x.fill();
+    x.lineWidth = 5; x.strokeStyle = 'rgba(255,255,255,.9)'; x.stroke(); x.restore();
+    const ix = hinten ? 444 : 68;                                               // Piktogramm am Pfosten
+    x.fillStyle = '#ffffff'; x.beginPath(); x.arc(ix, 56, 40, 0, Math.PI * 2); x.fill();
+    if(Z.bild){ x.font = '52px system-ui,"Segoe UI Emoji",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#1a1a1a'; x.fillText(Z.bild, ix, 59); }
+    else { x.fillStyle = '#d9a400'; x.beginPath(); if(x.ellipse) x.ellipse(ix, 64, 32, 12, 0, 0, Math.PI * 2); x.fill(); x.fillRect(ix - 8, 40, 16, 16); x.fillRect(ix + 2, 30, 4, 12);   // U-Boot
+      x.fillStyle = '#1a1a1a'; for(const dx of [-16, -4, 8]){ x.beginPath(); x.arc(ix + dx, 64, 3.5, 0, Math.PI * 2); x.fill(); } }
+    x.fillStyle = Z.art === 'uboot' ? '#1a1a1a' : '#ffffff'; x.font = 'bold 50px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(Z.text, hinten ? 230 : 282, 60);
+  }
+  const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, alphaTest: 0.5 }); WW_MAT.set(k, m); return m;
+}
+const WW_PFOSTEN = new THREE.CylinderGeometry(0.07, 0.08, WW_H, 8); GETEILT.add(WW_PFOSTEN);
+function wegweiserBauen(px, pz){
+  const g = new THREE.Group(), p = new THREE.Mesh(WW_PFOSTEN, SCHILD_RAHMEN); p.position.y = WW_H / 2; p.castShadow = true; g.add(p);
+  const Z = bauZelle ? wegweiserZiele(bauZelle[0], bauZelle[1]) : {};
+  let k = 0;
+  for(const W of WW_ZIELE){
+    const ziel = Z[W.art]; if(!ziel) continue;
+    const t = new THREE.Group(); t.position.y = WW_H - 0.3 - k * 0.5; t.rotation.y = Math.atan2(-(ziel.z - pz), ziel.x - px); g.add(t); k++;
+    for(const hinten of [false, true]){ const f = new THREE.Mesh(SCHILD_EBENE, wwMat(W, hinten)); f.scale.set(2.0, 0.44, 1); f.position.set(1.08, 0, hinten ? -0.015 : 0.015); if(hinten) f.rotation.y = Math.PI; t.add(f); }
+  }
+  return g;
+}
 function inselLaternen(cx, cz){
   const key = cx + ',' + cz;
   if(_laternenCache.has(key)) return _laternenCache.get(key);
@@ -1709,7 +1788,7 @@ FS.riesen = riesen;
 const buildIslandVorher = buildIsland;
 buildIsland = function(cx, cz){
   const e = A.inselAn(cx, cz);
-  bauStil = e ? e.stil : null; dorfBau = e ? islandBuildings(cx, cz) : null; bauNr = e ? e.nr : 0;
+  bauStil = e ? e.stil : null; dorfBau = e ? islandBuildings(cx, cz) : null; bauNr = e ? e.nr : 0; bauZelle = [cx, cz];
   let g;
   try { g = buildIslandVorher.apply(this, arguments); } finally { bauStil = null; dorfBau = null; }
   if(!g || !e) return g;
