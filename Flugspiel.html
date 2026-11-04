@@ -12707,7 +12707,7 @@ addEventListener('keydown', armAudio, { once:true });
 addEventListener('pointerdown', armAudio, { once:true });
 // Gamepad: beim ersten Tastendruck (im Loop) aktivieren
 let audioArmed = false;
-let soundOn = false;   // Ton standardmäßig AUS (nervt auf Dauer); D-Pad ↓ / N schaltet um
+let soundOn = true;    // Ton standardmäßig AN (Wunsch 04.11.2026; vorher aus); D-Pad ↓ / N schaltet um – der Browser gibt ihn erst nach der ersten Eingabe frei (armAudio)
 function toggleSound(){
   soundOn = !soundOn;
   if(soundOn) armAudio();                        // beim Einschalten Audio initialisieren
