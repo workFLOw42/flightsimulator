@@ -1,5 +1,5 @@
 // Flugspiel – Stadtleben (Wunsch 04.11.2026): Joshi, Samu, Fuchsi und Barki laufen durch Staedte und Doerfer, immer paarweise (Joshi mit
-// Fuchsi, Samu mit Barki: das Tier folgt der Spur seines Menschen in TIER_ABSTAND m), immer am Rand der Strassen (Buergersteig) und nur
+// Fuchsi, Samu mit Barki: das Tier geht bei Fuss, aussen neben seinem Menschen), immer am Rand der Strassen (Buergersteig) und nur
 // auf den Strassen; auf jeder Insel mit Strassen faehrt ein Feuerwehrauto. Nur auf der Insel, auf der man steht, und nur zu Fuss (nicht
 // im Boot, Zug, Frachtschiff, Flugzeug) – sonst ist alles weg. Laedt nach passagiere.js (Figuren: makePerson(name), die Huelle dort
 // animiert sie nach ihrem Tempo und dreht sie in Laufrichtung) und inselwelt.js (Strassen: FS.inselwelt.dorfVon).
@@ -13,7 +13,7 @@
 'use strict';
 const FS = window.FS_NEU;
 if(!FS) return;
-const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki']], TIER_ABSTAND = 1.3;
+const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki']];
 // Wie oft (Live-Wunsch 04.11.2026): jede Figur 2x im Dorf, 4x in der kleinen Stadt (Dorf ab KLEINSTADT Haeusern), 8x in der Wolkenkratzer-
 // stadt – also doppelt so viele Paare; Feuerwehrautos 1 / 2 / 6. HEIM_R / START_R: m um den Flughafen, in der grossen Stadt weiter.
 const ART = { dorf: { paare: 4, autos: 1, heim: 150, start: 120 }, kleinstadt: { paare: 8, autos: 2, heim: 150, start: 120 }, stadt: { paare: 16, autos: 6, heim: 220, start: 160 } };
@@ -89,7 +89,7 @@ function geherNeu(netz, k){
   const g = figur(paar[0]), tier = figur(paar[1]);
   const w = { g, tier, i, s: wahl.t, dir: nahPaar ? (Math.random() < 0.5 ? 1 : -1) : zuH, q: (Math.random() < 0.5 ? 1 : -1) * rand, v: 1.0 + Math.random() * 0.6, warte: 0, kehr: 0,
     heimR: nahPaar ? leben.art.heim : Infinity };
-  const p = lage(S, w); g.position.set(p.x, p.y, p.z); tier.position.set(p.x - s.ux * w.dir * TIER_ABSTAND, p.y, p.z - s.uz * w.dir * TIER_ABSTAND);
+  const p = lage(S, w), pt = tierZiel(S, w); g.position.set(p.x, p.y, p.z); tier.position.set(pt.x, pt.y, pt.z);
   return w;
 }
 // steht die eigene Figur an (x, z)? (dann warten die anderen)
@@ -123,13 +123,17 @@ function geherSchritt(netz, w, dt){
   if(w.s > s.l - 0.5){ w.s = s.l - 0.5; w.dir = -1; if(Math.random() < 0.5) w.warte = 1 + Math.random() * 3; }
   const p = lage(S, w); w.g.position.set(p.x, p.y, p.z);
 }
-// Tier: folgt seinem Menschen auf TIER_ABSTAND (geht dabei die Spur nach, auch um die Ecke), steht, wenn er wartet oder man im Weg steht
-function tierSchritt(w, dt){
-  const a = w.tier.position, b = w.g.position, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
-  if(d <= TIER_ABSTAND) return;
-  const schritt = Math.min(d - TIER_ABSTAND, Math.max(w.v, (d - TIER_ABSTAND) * 2) * dt), nx = a.x + dx / d * schritt, nz = a.z + dz / d * schritt;
+// Tier "bei Fuss" (Live-Wunsch 04.11.2026): neben seinem Menschen, auf der Seite weg von der Fahrbahn (TIER_AUSSEN m weiter aussen, noch auf
+// der Strassenkante) und TIER_HINTER m hinter ihm; es gleitet hin (an der Ecke wechselt die Aussenseite um 90 Grad – kein Sprung) und
+// bleibt stehen, wenn man im Weg steht.
+const TIER_AUSSEN = 0.7, TIER_HINTER = 0.3;
+function tierZiel(S, w){ return lage(S, { i: w.i, s: w.s - w.dir * TIER_HINTER, q: Math.sign(w.q || 1) * (Math.abs(w.q) + TIER_AUSSEN) }); }
+function tierSchritt(netz, w, dt){
+  const z = tierZiel(netz.S, w), a = w.tier.position, dx = z.x - a.x, dz = z.z - a.z, d = Math.hypot(dx, dz);
+  if(d < 0.01) return;
+  const schritt = Math.min(d, Math.max(w.v * 1.6, d * 3) * dt), nx = a.x + dx / d * schritt, nz = a.z + dz / d * schritt;
   if(imWeg(nx, nz, R_TIER + 0.35)) return;
-  a.x = nx; a.z = nz; a.y = b.y;
+  a.x = nx; a.z = nz; a.y = z.y;
 }
 // Feuerwehrauto: Fahrbahnmitte plus Spur (rechts in Fahrtrichtung), weich auf die neue Spur nach dem Abbiegen
 function autoNeu(netz){
@@ -140,13 +144,27 @@ function autoNeu(netz){
   schatten(g, { x: AUTO_HALB.b * 1.15, z: AUTO_HALB.l * 1.1 }, false);
   return { g, i, s: 4 + Math.random() * Math.max(0, S[i].l - 8), dir: Math.random() < 0.5 ? 1 : -1, q: 0, t: Math.random() * 3, v: AUTO_V * (0.85 + Math.random() * 0.3), fahrt: 0 };
 }
+// Spur und Halten (Live-Wunsch 04.11.2026: das Auto fuhr durch die Figuren – auf der 6-m-Dorfstrasse lag seine Kante auf dem Gehweg):
+// rechts, aber mit AUTO_LUFT m Abstand zum Gehweg (Dorf: Mitte); steht eine Figur/ein Tier in der Spur, weicht es in die Mitte aus,
+// geht das nicht, haelt es; steht man selbst vor ihm in seiner Spur, haelt es, bis man weg ist.
+const AUTO_LUFT = 0.7, AUTO_VORN = 7;
+function imKorridor(a, s, ox, oz, spur){                   // liegt (ox, oz) vor/neben dem Auto in der Spur (seitlich ab Strassenmitte)?
+  const cx = s.ax + s.ux * a.s, cz = s.az + s.uz * a.s, vor = ((ox - cx) * s.ux + (oz - cz) * s.uz) * a.dir, quer = (ox - cx) * s.nx + (oz - cz) * s.nz;
+  return vor > -AUTO_HALB.l && vor < AUTO_HALB.l + AUTO_VORN && Math.abs(quer - spur) < AUTO_HALB.b + AUTO_LUFT;
+}
 function autoSchritt(netz, a, dt){
   const S = netz.S; let s = S[a.i];
   a.t += dt;
+  const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // n zeigt links von u
+  const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position, w.tier.position); }
+  const frei = (spur) => !anderen.some(p => imKorridor(a, s, p.x, p.z, spur));
+  const ich = eva.group.position, ichVorn = imKorridor(a, s, ich.x, ich.z, a.q);
+  let soll = rechts, halt = ichVorn;
+  if(!halt && !frei(rechts)){ if(frei(0)) soll = 0; else halt = true; }
   const vorn = { x: a.g.position.x + s.ux * a.dir * (AUTO_HALB.l + 2), z: a.g.position.z + s.uz * a.dir * (AUTO_HALB.l + 2) };
   const vorAuto = leben.autos.some(b => b !== a && Math.hypot(b.g.position.x - vorn.x, b.g.position.z - vorn.z) < AUTO_FOLGE / 2 && b.dir === a.dir && b.i === a.i);   // Abstand zum Vordermann
-  a.fahrt += ((imWeg(vorn.x, vorn.z, 3) || imWeg(a.g.position.x, a.g.position.z, AUTO_HALB.l + 1) || vorAuto ? 0 : a.v) - a.fahrt) * Math.min(1, dt * 2.5);   // vor einem halten
-  const alt = a.s; a.s += a.dir * a.fahrt * dt;
+  a.fahrt += ((halt || vorAuto ? 0 : a.v) - a.fahrt) * Math.min(1, dt * (halt ? 6 : 2.5));
+  const alt = a.s, vorI = a.i, vorDir = a.dir; a.s += a.dir * a.fahrt * dt;
   for(const k of s.kreuz){
     if((alt - k.s) * (a.s - k.s) > 0 || alt === k.s) continue;
     if(Math.random() > AUTO_ABBIEGEN) continue;
@@ -156,12 +174,12 @@ function autoSchritt(netz, a, dt){
   }
   s = S[a.i];
   if(a.s < 4){ a.s = 4; a.dir = 1; } if(a.s > s.l - 4){ a.s = s.l - 4; a.dir = -1; }
-  const spur = -a.dir * s.b / 4;                           // rechts in Fahrtrichtung (n zeigt links von u)
-  a.q += (spur - a.q) * Math.min(1, dt * 1.5);
+  if(a.i !== vorI || a.dir !== vorDir) soll = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // abgebogen/gewendet
+  a.q += (soll - a.q) * Math.min(1, dt * 1.5);
   const x = s.ax + s.ux * a.s + s.nx * a.q, z = s.az + s.uz * a.s + s.nz * a.q;
   const dx = x - a.g.position.x, dz = z - a.g.position.z;
   a.g.position.set(x, s.y, z);
-  if(Math.hypot(dx, dz) > 0.01){ const soll = Math.atan2(dx, dz) + Math.PI, alt2 = a.g.rotation.y; a.g.rotation.y = alt2 + Math.atan2(Math.sin(soll - alt2), Math.cos(soll - alt2)) * Math.min(1, dt * 6); }
+  if(Math.hypot(dx, dz) > 0.01){ const ziel = Math.atan2(dx, dz) + Math.PI, alt2 = a.g.rotation.y; a.g.rotation.y = alt2 + Math.atan2(Math.sin(ziel - alt2), Math.cos(ziel - alt2)) * Math.min(1, dt * 6); }
   const beacon = a.g.userData.beacon;                       // Blaulicht wie bei der Feuerwehr der Engine
   if(beacon && typeof blueMat !== 'undefined') beacon.material = (Math.floor(a.t * 6) % 2 === 0) ? blueMat : darkMat;
 }
@@ -197,7 +215,7 @@ function schritt(dt){
     for(let k = 0; k < leben.art.autos; k++){ const a = autoNeu(N); if(a) leben.autos.push(a); }   // d) auf jeder Insel mit Strassen
   }
   const N = leben.netz; if(!N || dt <= 0) return;
-  for(const w of leben.geher){ geherSchritt(N, w, dt); tierSchritt(w, dt); }
+  for(const w of leben.geher){ geherSchritt(N, w, dt); tierSchritt(N, w, dt); }
   for(const a of leben.autos) autoSchritt(N, a, dt);
 }
 const camStadt = updateCamera;
