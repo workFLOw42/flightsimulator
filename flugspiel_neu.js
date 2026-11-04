@@ -1642,19 +1642,28 @@ function updateLeuchttuerme(dt){
     L.kegel.rotation.y += dt * 0.9;
   }
 }
-// Radar: weisses Haus zur naechsten Kopie der Startinsel (Kachelzelle 0,0 liegt ohne Versatz im Ursprung jeder Kachel)
+// Radar (Live-Wunsch 04.11.2026): zu Fuss gar kein Radar; im Boot/Segelboot/auf dem Brett kein Flugzeug-Symbol mehr (man hat das Fahrzeug
+// gewechselt, das abgestellte Flugzeug war nur noch ein Punkt, von dem man wegfuhr); statt des Hauses zur Heimatinsel ein weisser Punkt
+// zur naechsten Kopie der Godzilla-Insel (Insel 17).
+const footTargetsFS = footTargets;
+footTargets = function(){ if(locale === 'earth') return []; return footTargetsFS.apply(this, arguments); };
+function zuFuss(){ return locale === 'earth' && !!eva && !eva.boat && !eva.rover && !eva.jet && !(FS.zugFahrt && FS.zugFahrt())
+  && !(FS.surfen && (FS.surfen.modus === 'paddeln' || FS.surfen.modus === 'surfen')); }
+let radarVersteckt = false;
 const updateRadarHeimat = updateRadar;
 updateRadar = function(){
+  if(zuFuss()){ if(!radarVersteckt){ radarCv.style.display = 'none'; radarVersteckt = true; } return; }
+  if(radarVersteckt){ radarCv.style.display = ''; radarVersteckt = false; }
   const r = updateRadarHeimat.apply(this, arguments);
   if(locale !== 'earth' || eva || (isSub() && uwCamBlend > 0.5)) return r;
-  const T = KACHEL * CELL, hx = Math.round(state.pos.x / T) * T, hz = Math.round(state.pos.z / T) * T;
+  const gz = ARCHIPEL.find(e => e.godzilla), gi = gz && islandInfo(gz.zelle[0], gz.zelle[1]); if(!gi) return r;
+  const T = KACHEL * CELL, hx = gi.wx + Math.round((state.pos.x - gi.wx) / T) * T, hz = gi.wz + Math.round((state.pos.z - gi.wz) / T) * T;
   const W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 6 - 8, g = radarCtx;
   const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
   const dx = hx - state.pos.x, dz = hz - state.pos.z, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
-  const x = cx + Math.sin(rel) * rr, y = cy - Math.cos(rel) * rr, s = 5;
+  const x = cx + Math.sin(rel) * rr, y = cy - Math.cos(rel) * rr;
   g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(x - s, y); g.lineTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x + s * 0.7, y); g.lineTo(x + s * 0.7, y + s * 0.9);
-  g.lineTo(x - s * 0.7, y + s * 0.9); g.lineTo(x - s * 0.7, y); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.stroke();             // weisser Punkt: Godzilla-Insel
   g.restore();
   return r;
 };
