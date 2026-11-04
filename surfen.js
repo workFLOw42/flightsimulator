@@ -48,7 +48,15 @@ let _rbN = 0;
 // modus: 'aus' | 'tragen' | 'paddeln' | 'surfen'; brett.ort: 'heim' | 'hand' | 'unter' | 'liegt' | 'treibt'
 // Brettplatz einer Surfinsel (lokal zur Inselmitte) – fuer die Wegweiser (inselwelt.js)
 function brettLokal(nr){ const S = SURF_NR.get(nr), e = S && FS.archipel.ARCHIPEL.find(a => a.nr === nr); return e ? heimLokal(e, S) : null; }
-const sf = FS.surfen = { brettLokal, modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
+// Ringe (ringe.js): das Brett am Strand (GREIF m) und ein liegengelassenes/treibendes Brett
+function ringZonen(){
+  const Z = [];
+  if(islandCells) for(const [, isl] of islandCells){ const h = isl && isl.userData.surfHeim; if(!h || !h.visible) continue;
+    Z.push({ art: 'surf', x: isl.position.x + h.position.x, z: isl.position.z + h.position.z, y: ISLAND_Y, r: GREIF }); }
+  const B = sf.brett; if(B.ort === 'liegt' || B.ort === 'treibt') Z.push({ art: 'surf', x: B.x, z: B.z, y: B.y || ISLAND_Y, r: GREIF });
+  return Z;
+}
+const sf = FS.surfen = { ringZonen, brettLokal, modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
 const ab = { x: 0, z: 0, y: 0, vy: 0, a: 0, vb: 0, drift: 0, luft: false, luftT: 0, spin: 0, spin0: 0, flip: 0, qv: 0, lx: 0, lz: 0,
   wH: 0, vp: 0, yaw: 0, t: 0, kalT: 0, camW: 0, v: 0, vz: 0 };
 

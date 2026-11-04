@@ -89,6 +89,11 @@ function zugStellen(){
 const naechsteKopie = (x, z, cx, cz) => ({ ox: Math.round((cx - x) / TK) * TK, oz: Math.round((cz - z) / TK) * TK });
 const inKachel = (v) => ((v % TK) + TK) % TK, umlauf = (d) => d - Math.round(d / TK) * TK;
 // Bahnhof, an dem der Kopf gerade steht (oder null)
+// Ring (ringe.js): der Bahnsteig, an dem der Zug steht (dort steigt man mit Y ein), auf den Bahnsteigen
+FS.zugRingZone = function(){
+  if(fahrt || !zug.g || zug.v > 0.3) return null; const b = bahnhofAm(); if(!b) return null;
+  return { art: 'zug', x: b.x + zug.kopie.ox, z: b.z + zug.kopie.oz, y: Y_BODEN + 0.78, hx: 6.4, hz: b.lang / 2, yaw: Math.atan2(b.ux, b.uz) };
+};
 function bahnhofAm(){
   if(zug.linie !== 'ring') return null;
   for(const b of BAHNHOF){ let d = zug.s - b.i; d -= Math.round(d / NR) * NR; if(Math.abs(d) * DS < b.lang / 2 + 30) return b; }

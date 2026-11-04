@@ -165,6 +165,36 @@ evaExit = function(){
   }
   return r;
 };
+// Einstiegszonen fuer die Ringe (ringe.js, Wunsch 04.11.2026): dieselben Grenzen wie beim Einsteigen – eigenes Flugzeug (Umriss + EINSTIEG_RAND),
+// Vorfeld-Stellplaetze (parkPlaneNear), Steg: Segelboot, Feuerwehrboot, U-Boot (amLiegeplatz / segelboot.js amStegBoot)
+FS.ringZonen = function(px, pz){
+  const Z = [];
+  if(locale !== 'earth') return Z;
+  if(eva && eva.planeAt && planeGroup.visible && !istPlatzhalter()){
+    const b = modellBox();
+    if(b){ const c = new THREE.Vector3((b.min.x + b.max.x) / 2, 0, (b.min.z + b.max.z) / 2).applyQuaternion(state.quat), yaw = new THREE.Euler().setFromQuaternion(state.quat, 'YXZ').y;
+      const x = eva.planeAt.x + c.x, z = eva.planeAt.z + c.z;
+      Z.push({ art: 'flugzeug', x, z, y: evaFootY(x, z), hx: (b.max.x - b.min.x) / 2 + EINSTIEG_RAND, hz: (b.max.z - b.min.z) / 2 + EINSTIEG_RAND, yaw }); }
+  }
+  const pcx = Math.round(px / CELL), pcz = Math.round(pz / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const cx = pcx + dx, cz = pcz + dz, info = islandInfo(cx, cz); if(!info) continue;
+    const pk = parkLocal(cx, cz);
+    if(pk){ const nRow = Math.max(1, Math.floor(pk.len / PARK_SLOT));
+      for(const s of parkSlots(cx, cz)){
+        const nm = parkPlaneAt(cx, cz, s.row * nRow + s.idx, 0); if(!nm || eigenFehlt(nm) || !glbTemplates[nm]) continue;
+        const halb = (s.w !== undefined ? s.w / 2 + PARK_LUFT / 2 : PARK_SLOT / 2) - 1.5;
+        Z.push({ art: 'flugzeug', x: info.wx + (pk.xa + pk.xb) / 2, z: info.wz + s.z, y: ISLAND_Y, hx: (pk.xb - pk.xa) / 2 - 1.5, hz: halb, yaw: 0 }); } }
+    const Rs = stegRahmen(cx, cz), isl = islandCells.get(cx + ',' + cz); if(!Rs || !isl) continue;
+    const yaw = Math.atan2(Rs.rx, Rs.rz), steg = (art, d0, d1) => { d1 = Math.min(d1, STEG.dEnde); const dm = (d0 + d1) / 2, p = stegLokal(Rs, dm, 0);
+      Z.push({ art, x: Rs.info.wx + p.x, z: Rs.info.wz + p.z, y: stegY(dm), hx: STEG.B / 2, hz: (d1 - d0) / 2, yaw }); };
+    const SB = FS.segelboot && FS.segelboot.SB, sbL = FS.segelboot && FS.segelboot.BOOT_L, sbB = isl.userData.segelboot;
+    if(SB && sbB && sbB.g && sbB.g.visible) steg('segelboot', SB.d - sbL / 2 - 0.5, SB.d + sbL / 2 + 0.5);
+    if(isl.userData.harborBoat && isl.userData.harborBoat.visible !== false) steg('feuerwehrboot', BOOT_D - BOOT_HALB_L - SUB_ZONE, BOOT_D + BOOT_HALB_L + SUB_ZONE);
+    if(isl.userData.harborSub && isl.userData.harborSub.visible !== false) steg('uboot', SUB_D - SUB_HALB - SUB_ZONE, SUB_D + SUB_HALB + SUB_ZONE);
+  }
+  return Z;
+};
 // Den Platzhalter kann man nicht besteigen
 const evaCanBoardOrig = evaCanBoard;
 // Wieder einsteigen (Live-Befund 04.11.2026): seit man neben der Fluegelspitze aussteigt, war man fuer die 8 m der Engine (EVA_BOARD_R ab der

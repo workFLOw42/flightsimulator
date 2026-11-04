@@ -323,6 +323,14 @@ function hafenBei(x, z, rad){
   return null;
 }
 // Hafenkoordinaten -> Welt (fuer eine Kopie mit Kranturm ox, oz)
+// Ringe (ringe.js): Kranfuss, solange es zu laden gibt (amKran: Rechteck hx -4..8, hz -6..6 plus 6 m), Gangway, solange ein Schiff liegt (5 m)
+function ringZonen(px, pz){
+  const K = hafenBei(px, pz, 300); if(!K) return [];
+  const Z = [], yaw = Math.atan2(-K.P.sa, K.P.ca);
+  if(kranMoeglich(K.nr)){ const p = welt(K, 2, 0); Z.push({ art: 'kran', x: p.x, z: p.z, y: KAI_Y, hx: 12, hz: 12, yaw }); }
+  if(schiffDa(K.nr)){ const p = welt(K, KAI_X - 2.5, GANG_Z); Z.push({ art: 'schiff', x: p.x, z: p.z, y: KAI_Y, r: 5 }); }
+  return Z;
+}
 const welt = (K, hx, hz) => ({ x: K.ox + hx * K.P.ca - hz * K.P.sa, z: K.oz + hx * K.P.sa + hz * K.P.ca });
 // naechste Kopie des Hafens nr zu (x, z)
 function kopieNah(nr, x, z){
@@ -1063,7 +1071,7 @@ updateCamera = function(){
 // Inseln mit Hafen neu rechnen (Tuerme, Baeume, Laternen auf dem Kai weg)
 FS.inselwelt.neuRechnen();
 modelleLaden();
-FS.hafen = { radarZiel, ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
+FS.hafen = { ringZonen, radarZiel, ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
   greifbar, LUECKEN, STAPEL, PLAETZE, KAI_X, KAI_Y, KAI_IN, RAMPE_IN, KAI_L, SCHIFF_X, GANG_Z, RUMPF, vorlage, wind,
   _intern: { kranB, kranEinsteigen, kranAussteigen, schiffEinsteigen, anlegen, trifftHafen, kaiHoehe, aufKaiFlaeche, hinweisText: () => hinwEl ? hinwEl._t : '' } };
 })();
