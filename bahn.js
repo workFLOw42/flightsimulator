@@ -603,7 +603,7 @@ function weicheBauen(W){
 }
 function bahnhofBauen(b){
   const g = new THREE.Group(); g.position.set(b.x, Y_BODEN - 0.35, b.z); g.rotation.y = Math.atan2(b.ux, b.uz);
-  const e = inselNr(b.nr).e, dachFarbe = e.stil === 'asien' ? 0x3d434b : e.stil === 'wueste' ? 0xe3cba0 : 0x8c3a2b;
+  const e = inselNr(b.nr).e, dachFarbe = e.stil === 'asien' ? 0x3d434b : e.stil === 'wueste' ? 0xe3cba0 : e.stil === 'amerika' ? 0x5c6670 : 0x8c3a2b;
   for(const s of [-1, 1]){
     const st = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.1, b.lang), MAT.steig); st.position.set(s * 4.4, 0.55, 0); st.receiveShadow = true; g.add(st);
     const da = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, b.lang * 0.6), new THREE.MeshLambertMaterial({ color: dachFarbe })); da.position.set(s * 4.6, 4.8, 0); da.castShadow = true; g.add(da);

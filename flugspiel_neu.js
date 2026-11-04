@@ -1548,7 +1548,9 @@ const ARCHIPEL = [
 ];
 const ARCHIPEL_MAP = new Map(ARCHIPEL.map((e, i) => { e.nr = i + 1; return [e.zelle[0] + ',' + e.zelle[1], e]; }));
 // Inselnamen (Wunsch 04.11.2026; die uebrigen bleiben vorerst "Insel n" und werden spaeter ergaenzt). Wolkenkratzerstaedte: 4, 9, 15.
-const INSEL_NAME = { 1: 'München', 2: 'Mosbach (Baden)', 4: 'Tokio', 5: 'Madeira', 6: 'Amman', 9: 'Berlin', 12: 'Binz', 15: 'Minneapolis' };
+// Die uebrigen (04.11.2026, ausgesucht nach Stil, ueber alle Kontinente): Hauptstaedte; Vulkan-/Berginseln bekamen Staedte an Vulkanen/Bergen.
+const INSEL_NAME = { 1: 'München', 2: 'Mosbach (Baden)', 3: 'Jakarta', 4: 'Tokio', 5: 'Madeira', 6: 'Amman', 7: 'Hanoi', 8: 'Kairo', 9: 'Berlin',
+  10: 'Manila', 11: 'Lima', 12: 'Binz', 13: 'Kathmandu', 14: 'Canberra', 15: 'Minneapolis', 16: 'Reykjavík', 17: 'Ottawa' };
 for(const e of ARCHIPEL) e.name = INSEL_NAME[e.nr] || null;
 FS.inselName = (nr) => INSEL_NAME[nr] || ('Insel ' + nr);
 FS.archipel = { KACHEL, ARCHIPEL, kachel, inselAn: (cx, cz) => ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)) || null };
@@ -1654,7 +1656,11 @@ const footTargetsFS = footTargets;
 footTargets = function(){
   if(locale !== 'earth') return footTargetsFS.apply(this, arguments);
   const z = FS.hafen && FS.hafen.radarZiel && FS.hafen.radarZiel();      // im Frachtschiff: der Zielhafen (gelb)
-  return z ? [{ x: z.x, z: z.z, col: '#ffd84a' }] : [];
+  if(!z || !eva) return [];
+  // Die Engine misst draussen (eva) im Fussgaenger-Massstab (500 m = Rand), im Fahrzeug mit 2500 m: der Punkt wird auf ein Fuenftel
+  // der Entfernung gemeldet – so zeigt das Radar im Frachtschiff denselben Massstab wie im Flugzeug und das Feuerwehrboot
+  const p = eva.group.position;
+  return [{ x: p.x + (z.x - p.x) / 5, z: p.z + (z.z - p.z) / 5, col: '#ffd84a' }];
 };
 const updateRadarHeimat = updateRadar;
 updateRadar = function(){

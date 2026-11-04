@@ -907,7 +907,7 @@ function fahrtKamera(dt){
   if(!fahrt.kam) fahrt.kam = _fk.clone(); else fahrt.kam.lerp(_fk, Math.min(1, dt * 2.5));
   camera.position.copy(fahrt.kam); camera.up.set(0, 1, 0); camera.lookAt(_fz);
 }
-const STIL_NAME = { europa: 'Europa-Stadt', asien: 'Asien-Stadt', wueste: 'Wüsten-Stadt' };
+const STIL_NAME = { europa: 'Europa-Stadt', asien: 'Asien-Stadt', wueste: 'Wüsten-Stadt', amerika: 'Amerika-Stadt' };
 function fahrtAnzeige(){
   if(!fahrt.anzeige){ fahrt.anzeige = document.createElement('div');
     fahrt.anzeige.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'

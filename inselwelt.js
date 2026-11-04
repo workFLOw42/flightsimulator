@@ -49,7 +49,7 @@ const STECKBRIEF = {
   12: { stil: 'europa', fuji: true },
   13: { stil: 'asien', fuji: true },
   14: { stil: 'wueste', see: true },
-  15: { stil: 'wueste' },              // Stadt (Wuestenstadt)
+  15: { stil: 'amerika' },             // Stadt Minneapolis (04.11.2026: amerikanisch statt Wuestenstadt – dunkle Glastuerme, Antennen)
   16: { stil: 'europa', fuji: true },
   17: { stil: 'europa', godzilla: true },   // Insel 17: Wildnis mit Riesen-Godzilla
 };
@@ -237,7 +237,7 @@ const BAUM_MIX = {                                       // Anteil je Art (Rest:
   asien: [['kiefer', 0.55], ['kirsche', 0.45]],
   wueste: [['palme', 0.45], ['kaktus', 0.55]],
 };
-const STADT_BAUM = { europa: 'laub', asien: 'kirsche', wueste: 'palme' };
+const STADT_BAUM = { europa: 'laub', asien: 'kirsche', wueste: 'palme', amerika: 'laub' };
 const baumMat = new THREE.MeshLambertMaterial({ vertexColors: true });
 const baumGeo = {};
 const geoVon = (art) => baumGeo[art] || (baumGeo[art] = BAUM[art].bau());
@@ -1260,7 +1260,8 @@ function seeMaskeSchritt(){
 // Wolkenkratzer je Stil: asien mit "Kronen" (wie Kuala Lumpur, SFG Etappe 4), wueste sandfarben mit Nadel, europa mit Glasaufsatz
 const UNIT_ZYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); GETEILT.add(UNIT_ZYL);
 const turmMat = { gold: new THREE.MeshLambertMaterial({ color: 0xc9b27a }), sand: new THREE.MeshLambertMaterial({ color: 0xd9c4a0 }),
-  silber: new THREE.MeshLambertMaterial({ color: 0xc8ccd2 }), glas: new THREE.MeshLambertMaterial({ color: 0x8fb4cc }) };
+  silber: new THREE.MeshLambertMaterial({ color: 0xc8ccd2 }), glas: new THREE.MeshLambertMaterial({ color: 0x8fb4cc }),
+  nacht: new THREE.MeshLambertMaterial({ color: 0x3e5368 }), stahl: new THREE.MeshLambertMaterial({ color: 0x5c6670 }), rot: new THREE.MeshLambertMaterial({ color: 0xc03a2b }) };
 const makeTowerVorher = makeTower;
 makeTower = function(x, z, rnd, rnd2){
   const t = makeTowerVorher.apply(this, arguments);
@@ -1271,6 +1272,12 @@ makeTower = function(x, z, rnd, rnd2){
     for(let i = 0; i < 2; i++){ teil(UNIT_ZYL, turmMat.silber, r, h * 0.05, r, y + h * 0.025); y += h * 0.05; r *= 0.7; }   // 2 Stufen (Staedte mit 480 m: Meshes sparen)
     teil(UNIT_CONE16, turmMat.silber, r * 0.5, h * 0.16, r * 0.5, y + h * 0.08);
     t.h = y + h * 0.16;
+  } else if(bauStil === 'amerika'){                        // Minneapolis: dunkles Glas, Ruecksprung oben, Antenne mit roter Spitze
+    if(g.children[0]) g.children[0].material = turmMat.nacht;
+    teil(UNIT_BOX, turmMat.stahl, w * 0.72, h * 0.08, w * 0.72, h + h * 0.04);
+    teil(UNIT_ZYL, turmMat.stahl, w * 0.05, h * 0.16, w * 0.05, h * 1.08 + h * 0.08);
+    teil(UNIT_ZYL, turmMat.rot, w * 0.08, h * 0.02, w * 0.08, h * 1.25);
+    t.h = h * 1.26;
   } else if(bauStil === 'wueste'){
     if(g.children[0]) g.children[0].material = turmMat.sand;
     teil(UNIT_BOX, turmMat.sand, w * 0.7, h * 0.12, w * 0.7, h + h * 0.06);
