@@ -145,11 +145,13 @@ function fahren(dt){
   B.weichenStellung = {}; if(zug.gestellt >= 0) B.weichenStellung[zug.gestellt] = true;
 }
 // Naechster Halt auf dem Weg: Ring -> der naechste Bahnhof voraus; Express -> der Bahnhof der Zielstadt. Abstand in m bis zur Bahnhofsmitte.
-function naechsterHalt(){
+const MITTE = WAGEN;                                          // m: Kopf vor der Bahnhofsmitte, damit der Mittelwagen in der Mitte steht
+function naechsterHalt(){ const h = naechsterHaltRoh(); if(h) h.m += MITTE; return h; }
+function naechsterHaltRoh(){
   if(zug.linie === 'express'){ const T = EXPRESS_TEILE[zug.ex], Bz = BAHNHOF.find(b => b.nr === T.nach); if(!Bz) return null;
     let r = Bz.i - T.bisRing; r -= Math.floor(r / NR) * NR; return { b: Bz, m: ((T.P.length - 1 - zug.s) + r) * DS }; }
   let best = null;
-  for(const b of BAHNHOF){ let d = b.i - zug.s; d -= Math.floor(d / NR) * NR; if(d * DS < 20) continue; if(!best || d < best.d) best = { b, d }; }
+  for(const b of BAHNHOF){ let d = b.i - zug.s; d -= Math.floor(d / NR) * NR; if(d * DS < 20 - MITTE && d * DS > NR * DS - MITTE - 5) continue; if(d * DS > NR * DS - MITTE - 5) d -= NR; if(!best || d < best.d) best = { b, d }; }
   if(zug.gestellt >= 0){ const T = EXPRESS_TEILE[zug.gestellt], Bz = BAHNHOF.find(b => b.nr === T.nach);      // Express gestellt: dorthin
     if(Bz){ let a = T.vonRing - zug.s; a -= Math.floor(a / NR) * NR; let r = Bz.i - T.bisRing; r -= Math.floor(r / NR) * NR; return { b: Bz, m: (a + T.P.length - 1 + r) * DS }; } }
   return best ? { b: best.b, m: best.d * DS } : null;
@@ -217,7 +219,7 @@ function warten(){
   if(!best) return;
   const k = lage(WAGEN), dz = Math.hypot(umlauf(X - inKachel(k.x)), umlauf(Z - inKachel(k.z)));
   if(dz > 1500 || (zug.v === 0 && bahnhofAm() !== best && dz > 900)){
-    zug.linie = 'ring'; zug.ex = -1; zug.s = best.i + (best.lang / 2 - 10) / DS; zug.v = 0; zug.schub = 0; zug.spurZiel = 0; zug.gestellt = -1; zug.kommtVon = -1;
+    zug.linie = 'ring'; zug.ex = -1; zug.s = best.i + MITTE / DS; zug.v = 0; zug.schub = 0; zug.spurZiel = 0; zug.gestellt = -1; zug.kommtVon = -1;
   }
 }
 
@@ -273,13 +275,15 @@ function paxSchritt(dt){
 let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null;
 const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
 function balkenZeigen(an){
-  if(typeof schubEl !== 'undefined' && schubEl && schubEl.style.display !== 'none') balkenStil = schubEl.style.cssText;   // Lage des Flugzeug-Balkens merken
   if(!balken){ balken = document.createElement('div');
     balken.style.cssText = 'position:absolute;right:62px;top:292px;width:24px;height:240px;padding:3px;border-radius:7px;background:rgba(0,0,0,.45);display:none;flex-direction:column-reverse;gap:2px;pointer-events:none;z-index:15;';
     for(let i = 0; i < 10; i++){ const q = document.createElement('div'); q.style.cssText = 'flex:1;border-radius:3px;opacity:.15;' + SCHRIFT; balken.appendChild(q); balkenSeg.push(q); }
     document.body.appendChild(balken); }
   if(!an){ balken.style.display = 'none'; return; }
-  if(balkenStil && balken.dataset.stil !== balkenStil){ balken.dataset.stil = balkenStil; balken.style.cssText = balkenStil; }
+  // Lage wie der Standard-Schubbalken im Flugzeug (flugspiel_neu.js schubWieJFG): rechts, unter dem Radar, so breit wie das Radar
+  const ra = document.getElementById('radar'), rw = ra && ra.getBoundingClientRect ? Math.round((ra.getBoundingClientRect().width || 130) - 6) : 124;
+  const stil = 'position:absolute;right:12px;top:162px;width:' + rw + 'px;height:293px;padding:3px;border-radius:9px;background:rgba(0,0,0,.45);display:flex;flex-direction:column-reverse;gap:3px;pointer-events:none;z-index:15;';
+  if(balken.dataset.stil !== stil){ balken.dataset.stil = stil; balken.style.cssText = stil; }
   balken.style.display = 'flex'; balken.style.opacity = '1';
   const gap = parseFloat(balken.style.gap) || 2;
   if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.schub, gap);
@@ -304,7 +308,7 @@ function tafelStellen(H){
 }
 function anzeigen(){
   if(!anzeige){ anzeige = document.createElement('div');
-    anzeige.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
+    anzeige.style.cssText = 'position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
       + 'color:#fff;font:700 18px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;';
     document.body.appendChild(anzeige); }
   balkenZeigen(fahrt);
