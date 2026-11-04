@@ -306,6 +306,7 @@ function haltFuerAnzeige(){
   const H = fahrt ? naechsterHalt() : null; if(!H) return null;
   if(zug.v < 0.5 && H.m < H.b.lang / 2 + MITTE + 10){ zug.abBf = H.b.nr; zug.abfahrtWeg = 0; }   // steht im Bahnhof: der zaehlt nicht
   if(zug.abBf === H.b.nr) return null;
+  if(zug.zielBf !== H.b.nr){ zug.zielBf = H.b.nr; zug.abfahrtWeg = 0; }   // Bahnhof durchfahren (neuer naechster Halt): 500 m lang anzeigen
   zug.abBf = null; return H;
 }
 let balkenStufe = null;
@@ -353,7 +354,6 @@ function anzeigen(){
   } else if(H && (zug.abfahrtWeg || 0) < ANZEIGE_BIS) teile.push('🚉 Bahnhof ' + inselName(H.b.nr) + ' in ' + km(H.m));
   if(zug.autoHalt !== null && zug.autoHalt !== undefined) teile.push('Hält in ' + inselName(zug.autoHalt));
   if(zug.linie === 'express') teile.push('<b style="color:' + EX_BLAU + '">EXPRESS ➡ ' + inselName(EXPRESS_TEILE[zug.ex].nach) + '</b>');
-  if(tunnel) teile.push('Tunnel');
   if(zug.pax) teile.push(['👩', '🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join(''));
   anzeige.innerHTML = teile.join(' · '); anzeige.style.display = teile.length ? 'block' : 'none';
 }
