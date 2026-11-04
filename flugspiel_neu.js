@@ -1161,7 +1161,7 @@ function hudKlassen(){
   setze('imall', locale === 'space');
   setze('ohneRadar', false);                     // Feuerwehrboot mit Radar (Wunsch 03.11.2026; in Trip to Japan hat es keins)
   // kein Gyroskop im Schlauchboot und beim Fallschirmsprung (es zeigte dort die Lage des abgestellten Flugzeugs)
-  setze('ohneGyro', !!(eva && eva.boat) || !!(FS.sprung && FS.sprung.aktiv));
+  setze('ohneGyro', !!(eva && eva.boat) || !!(FS.sprung && FS.sprung.aktiv) || imSchiff);   // Containerschiff: ein Boot, kein Gyroskop (04.11.2026)
 }
 
 // ============================================================================================================================

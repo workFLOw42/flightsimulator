@@ -36,8 +36,11 @@ const naechsteStadt = (nr) => REIHE[(REIHE.indexOf(nr) + 1) % REIHE.length];
 const KAI_X = 14.5;               // Kaikante (SFG 12: dort ragten die Lager-Container ueber die Kante)
 const KAI_Y = ISLAND_Y + 2.2;     // Kaihoehe (2,5 m wie SFG)
 const KAI_IN = -70, RAMPE_IN = -82, KAI_L = 160, KAI_GRUND = -10;   // Kai bis x -70, Rampe bis -82 hinunter auf die Wiese
-const DECK_Y = 7;                 // Boden des Laderaums
-const SCHIFF_X = 31, SCHIFF_Y = -3.2, SCHIFF_L = 96;   // Schiffsmitte, Lage im Wasser, Laenge
+// TIEFER (Live-Wunsch 04.11.2026, Bild: Schraube und Ruder ragten aus dem Wasser): das Schiff liegt 1 m tiefer – Modell, Laderaumboden
+// und Gangway gemeinsam, damit Container und Kran stimmen
+const TIEFER = 1.0;
+const DECK_Y = 7 - TIEFER;         // Boden des Laderaums
+const SCHIFF_X = 31, SCHIFF_Y = -3.2 - TIEFER, SCHIFF_L = 96;   // Schiffsmitte, Lage im Wasser, Laenge
 const RUMPF = { x0: 18, x1: 44, z: 48, h: 29 };       // Rumpf fuer Grenzen (Modell gemessen: 26,2 m breit, Aufbau hinten bis 28,6 m)
 const GANG_Z = 30;                // Gangway (Einstieg ins Schiff) am Kai
 const BUCHT = 6.4, REIHE_ABST = 2.6;
@@ -384,8 +387,8 @@ function hafenBauen(insel, cx, cz, e, P){
   const schiffG = new THREE.Group(); hg.add(schiffG);
   const ersatz = new THREE.Mesh(RUMPF_BOX, MAT.rumpf); ersatz.position.set(SCHIFF_X, 1.3, 0); schiffG.add(ersatz);
   const fueller = fuellerBauen(schiffG, 0);
-  const gl = Math.hypot(RUMPF.x0 + 1.5 - KAI_X, 9 - KAI_Y), gang = new THREE.Mesh(GANG_GEO, MAT.gang);
-  gang.scale.x = gl; gang.position.set((KAI_X + RUMPF.x0 + 1.5) / 2 - 0.6, (KAI_Y + 9) / 2, GANG_Z); gang.rotation.z = Math.atan2(9 - KAI_Y, RUMPF.x0 + 1.5 - KAI_X); schiffG.add(gang);
+  const DECK_OBEN = 9 - TIEFER, gl = Math.hypot(RUMPF.x0 + 1.5 - KAI_X, DECK_OBEN - KAI_Y), gang = new THREE.Mesh(GANG_GEO, MAT.gang);
+  gang.scale.x = gl; gang.position.set((KAI_X + RUMPF.x0 + 1.5) / 2 - 0.6, (KAI_Y + DECK_OBEN) / 2, GANG_Z); gang.rotation.z = Math.atan2(DECK_OBEN - KAI_Y, RUMPF.x0 + 1.5 - KAI_X); schiffG.add(gang);
   // volles Schiff (eigenes Modell) mit eigener Gangway
   const vollG = new THREE.Group(); hg.add(vollG);
   const gang2 = gang.clone(); vollG.add(gang2);
