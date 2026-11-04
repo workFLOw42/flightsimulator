@@ -113,12 +113,13 @@ buildIsland = function(cx, cz){
 // ---- Wahrzeichen am Surfstrand (Live-Wunsch 04.11.2026): Torii neben dem Brett, Meoto-Iwa vor dem Strand ------------------------------
 // Wie im SFG-Finale (etappe6.js baueTorii / baueMeotoIwa): das weisse Ryobu-Torii steht auf dem Sand ~TORII_Q m seitlich vom Brett (die
 // andere Seite als der Leuchtturm, inselwelt.js), Saeulen laengs des Strands, Durchgang zum Meer. Die zwei Felsen mit dem Strohseil
-// stehen im Meer seitlich vom Wellenfeld (|q| > WEL.Q + 40: man surft nicht hinein), MEOTO_D m vor der Sandkante.
+// stehen im Meer vor dem Strand, in einer Linie vor Brett, Tor und Leuchtturm (Live-Wunsch 04.11.2026, wie im SFG), MEOTO_D m vor der
+// Sandkante; vorher seitlich vom Wellenfeld (gut 370 m daneben). Beim Surfen sind sie Grenze: dagegen = Waschgang, paddelnd = stehen bleiben.
 // Plaetze werden geprueft (frei von Gleis, Roehren, Bruecken, Steg, Hafen, Haeusern, Baeumen; Felsen ganz im offenen Meer), sonst die
 // naechste Stelle. Grenzen genau nach dem Modell (trifftSurfDeko in hitsBuilding): Saeulen und Gestell, Balken oben (Flieger), Felsen
 // als Ellipsoide etwas innerhalb der Oberflaeche – keine unsichtbaren Waende; zwischen den Saeulen und zwischen den Felsen ist frei.
 const TORII_Q = [-20, -30, -42, 20, 30], TORII = { SA: 4.2, H: 12, R: 0.52, Y: -0.3 };
-const MEOTO_Q = [WEL.Q + 80, -(WEL.Q + 80), WEL.Q + 140, -(WEL.Q + 140)], MEOTO_D = [140, 200, 90];
+const MEOTO_Q = [0, -15, 15, -30, 30, -50, 50], MEOTO_D = [170, 210, 140];
 const MEOTO_FELS = [{ dz: -26, h: 16, b: 13 }, { dz: 24, h: 22, b: 16 }], MEOTO_FREI = 34;   // m Pruefradius um die Mitte (Sockel bis ~20 m)
 const _deko = new Map();
 let _dekoSucht = false;
@@ -467,6 +468,7 @@ function hud(dt){
   else if(sf.modus === 'paddeln') t = sf.aufFront ? '🌊 Jetzt <b style="color:#ffd84a">A</b>: aufstehen!' : '🏄 Paddeln: Stick · auf einer Welle A = aufstehen · Y: ins Wasser';
   else if(sf.modus === 'surfen') t = '🏄 ' + Math.round(ab.v * 3.6) + ' km/h · Stick lenken · A/B springen · LT/RT drehen · rechter Stick Flip';
   else if(sw() && sw().aktiv && sf.brett.ort === 'treibt' && brettNah()) t = '🏄 Y: wieder aufs Brett';
+  t = '';                                                         // seit 04.11.2026 keine Erklaerung mehr (Live-Wunsch)
   sf.hudText = t;
   if(!hudEl) return;
   if(!t){ hudEl.style.display = 'none'; return; }
@@ -565,6 +567,7 @@ function paddelSchritt(dt){
   if(sf.strand && welle.amp > 0){ wellenY(ab.x, ab.z);           // die Front nimmt mit (nicht mehr im Auslauf am Strand)
     if(_wF >= 0){ const F = rahmen(ab.x, ab.z); if(F.d < -10){ const m = WEL.V * PADDEL.WELLE * welle.amp; nx += F.ux * m * dt; nz += F.uz * m * dt; } } }
   if(FS.schwimmSperre && FS.schwimmSperre(g.position, nx, nz)){ nx = ab.x; nz = ab.z; ab.vp = 0; }
+  if(trifftSurfDeko(nx, wasserY(nx, nz) + 0.5, nz)){ nx = ab.x; nz = ab.z; ab.vp = 0; }   // Felsen: paddelnd davor stehen bleiben
   if(landBei(nx, nz)){
     if(ab.t > 1.5){ absteigen(nx, nz); return; }                    // gerade erst hinein: nicht gleich wieder absteigen
     nx = ab.x; nz = ab.z;
@@ -633,7 +636,7 @@ function waschSchritt(dt){
   ab.wasch -= dt;
   const wy = wasserY(ab.x, ab.z), k = 1 - ab.wasch / WASCH_T, tief = Math.sin(Math.min(1, k * 1.5) * Math.PI) * 1.6, F = rahmen(ab.x, ab.z);
   const nx = ab.x + F.ux * WEL.V * 0.3 * welle.amp * dt, nz = ab.z + F.uz * WEL.V * 0.3 * welle.amp * dt;
-  if(!landBei(nx, nz)){ ab.x = nx; ab.z = nz; }
+  if(!landBei(nx, nz) && !trifftSurfDeko(nx, wy, nz)){ ab.x = nx; ab.z = nz; }
   const g = eva.group, t = WASCH_T - ab.wasch;
   g.position.set(ab.x, wy - tief, ab.z); g.rotation.set(Math.sin(t * 7) * 0.8, (eva.yaw || 0) + t * 2, Math.cos(t * 5) * 0.6, 'YXZ');
   brettG.visible = true; brettG.position.set(ab.x + 1.4, wy - 0.02, ab.z); brettG.rotation.set(0, (eva.yaw || 0) + t * 0.6, 0);
@@ -695,6 +698,7 @@ function surfSchritt(dt){
   const nx = ab.x + (ux * vx + tx * wz) * dt, nz = ab.z + (uz * vx + tz * wz) * dt;
   if(!ab.luft && landBei(nx, nz)){ if(ab.t > 1.5){ absteigen(nx, nz); return; } ab.vb = 1; return; }   // gerade erst drauf: nicht gleich wieder absteigen
   if(FS.schwimmSperre && FS.schwimmSperre(eva.group.position, nx, nz)){ ab.vb = 1; return; }   // an der Sperre stehen bleiben (nicht stuerzen)
+  if(trifftSurfDeko(nx, ab.y + 0.6, nz) || trifftSurfDeko(nx, ab.y + 1.8, nz)){ waschgangStart(); return; }   // gegen einen Felsen: Waschgang (wie im SFG)
   ab.x = nx; ab.z = nz;
   ab.v = Math.hypot(vx, wz); ab.vz = wz;
   const wy = wellenY(ab.x, ab.z), aufFront = _wF >= 0; ab.wH = _wH;
@@ -771,7 +775,7 @@ const enterVorher = evaEnterDinghy;
 evaEnterDinghy = function(x, z){
   if(sf.modus === 'tragen' && eva && !eva.boat && locale === 'earth'){
     if(FS.watGrund && FS.watGrund(x, z) !== null) return;
-    losSurfen(x, z); return;                                     // ab Schwimmtiefe: auf dem Brett (wie im SFG)
+    paddelnStart(x, z); return;                                  // ab Schwimmtiefe: paddelnd auf dem Brett, A = aufstehen (Live-Wunsch 04.11.2026)
   }
   if(sf.modus === 'paddeln' || sf.modus === 'surfen') return;
   return enterVorher.apply(this, arguments);
