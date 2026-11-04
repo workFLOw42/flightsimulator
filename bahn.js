@@ -244,8 +244,8 @@ hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) retu
 // ---- Bauen ------------------------------------------------------------------------------------------------------------------
 const MAT = {
   schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
-  bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x8f9296 }),
-  pylon: new THREE.MeshLambertMaterial({ color: 0xa4a8ad }), seil: new THREE.LineBasicMaterial({ color: 0x9aa0a6 }),
+  bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
+  pylon: new THREE.MeshLambertMaterial({ color: 0xb4432f }), seil: new THREE.LineBasicMaterial({ color: 0x4a3a30 }),   // rostrote Pylonen, dunkle Seile
   glas: new THREE.MeshLambertMaterial({ color: 0x9fd8f0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
   glasRing: new THREE.MeshLambertMaterial({ color: 0xd0d6dc }), portal: new THREE.MeshLambertMaterial({ color: 0x8f9398 }),
   sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
