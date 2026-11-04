@@ -4,7 +4,8 @@
 // auf den Strand zu (hier: auf den runden Inselstrand zu, die Kaemme liegen als Ringe um die Insel), freie Fahrt mit Schwung im
 // Bezugssystem der Wellen, Tricks, Monsterwellen bis 30 m, die Engine-Duenung wird dabei abgesenkt.
 // - Seit 04.11.2026 wie im SFG (Live-Wunsch): mit dem Brett ins Wasser = ab Schwimmtiefe steht man darauf und faehrt frei (auch ohne Welle);
-//   kein Paddeln, keine Erklaertexte; Sturz = gleich wieder drauf; an den Strand gefahren = Brett in der Hand, Y = zurueck an seinen Platz.
+//   keine Erklaertexte; A wechselt jederzeit zwischen Stehen und Paddeln, B springt; Sturz = Waschgang (wie im SFG), danach paddelnd auf
+//   dem Brett; an den Strand gefahren = Brett in der Hand, Y = zurueck an seinen Platz.
 //   (Die Beschreibung darunter ist der fruehere Ablauf.)
 // - Surfstraende auf 4 Inseln (SURF): am Strand steckt ein Brett im Sand (gelbes Y = nehmen). Mit dem Brett ins Wasser laufen =
 //   lospaddeln (auf dem Brett liegen), auf der Front einer Welle A (oder B) = aufstehen und surfen.
@@ -37,7 +38,7 @@ const SAND = 1.12;                             // BEACH_FACTOR der Engine
 const HEIM_R = 1.06;                           // Brettplatz: mitten auf dem Sandring (Anteil des Radius)
 const WEG_R = 700;                             // so weit vom Strand weg kommt das Brett wieder an seinen Platz
 const GREIF = 3.2;                             // Y-Reichweite am Brett (m)
-const TRICK_NAMEN = true;                      // kurz den Namen eines gelungenen Tricks zeigen (keine Zaehlung)
+const TRICK_NAMEN = false;                     // kurz den Namen eines gelungenen Tricks zeigen (seit 04.11.2026 aus: keine Statistik, keine Texte)
 
 // ---- Wellen (aus finale.js; d = Abstand zur Sandkante, negativ = draussen, waechst zum Strand; q = Bogen laengs des Strands) ----
 const WEL = { L: 70, V: 10, C0: -440, ANLAUF: 120, BRICHT: -30, SEE: -3.5, Q: 220, QRAND: 60,
@@ -545,7 +546,7 @@ function amStrand(x, z, q){
 function paddelnStart(x, z){
   const F = fig();
   sf.modus = 'paddeln'; sf.brett.ort = 'unter'; brettG.visible = true;
-  ab.x = x; ab.z = z; ab.yaw = eva.yaw; ab.vp = 1.2; ab.t = 0; ab.luft = false;
+  ab.x = x; ab.z = z; ab.yaw = eva.yaw; ab.vp = 1.2; ab.t = 0; ab.luft = false; ab.wasch = 0;
   taste.a = false; taste.prevA = true;                         // ein frueheres A (Sprung an Land) zaehlt nicht
   if(F){ F.aktion = 'surfen'; F.kniet = false; }
   const S = sw(); if(S){ S.aktiv = false; S.eintauchen = null; }
@@ -577,7 +578,7 @@ function paddelSchritt(dt){
   eva.yaw = ab.yaw; eva.vy = 0; eva.onGround = true;
   figurClip('swim', 0.35 + Math.abs(ab.vp) / PADDEL.V * 0.6);
   ab.v = Math.abs(ab.vp);
-  if(aGedrueckt()) aufstehen();
+  if(aGedrueckt()) aufstehen(true);                              // A: jederzeit aufstehen (keine Welle noetig)
 }
 function aufstehen(sofort){
   if(sf.modus !== 'paddeln') return;
@@ -607,12 +608,7 @@ function absteigen(x, z){
 }
 // vom Brett ins Wasser: das Brett treibt, man schwimmt (fgr.js)
 function abwerfen(sturz){
-  if(sturz && sf.modus === 'surfen'){                         // seit 04.11.2026: gleich wieder auf dem Brett (wie im SFG)
-    if(typeof rumble === 'function') try { rumble(450, 0.8, 0.6); } catch(e){}
-    if(typeof flashFade === 'function') flashFade(0.35);
-    const yaw = Math.atan2(-(ab.dirX || 0), -(ab.dirZ === undefined ? -1 : ab.dirZ));
-    figurFrei(); sf.modus = 'aus'; losSurfen(ab.x, ab.z, yaw); return;
-  }
+  if(sturz && sf.modus === 'surfen'){ waschgangStart(); return; }   // seit 04.11.2026: Waschgang (wie im SFG), danach paddelnd auf dem Brett
   const B = sf.brett, y = wasserY(ab.x, ab.z);
   const yaw = sf.modus === 'surfen' ? Math.atan2(-(ab.dirX || 0), -(ab.dirZ === undefined ? -1 : ab.dirZ)) : ab.yaw;
   let ux = 0, uz = 0; if(sturz && sf.strand){ const F = rahmen(ab.x, ab.z); ux = F.ux; uz = F.uz; }
@@ -622,9 +618,27 @@ function abwerfen(sturz){
   figurFrei(); sf.modus = 'aus';
   eva.group.quaternion.identity(); eva.yaw = yaw; eva.group.rotation.set(0, yaw, 0);
   eva.group.position.set(ab.x, y + (sturz ? 0.8 : 0.05), ab.z); eva.vy = sturz ? -5 : 0; eva.onGround = false;
-  if(sturz){ zeige('🌊 Runtergefallen! Schwimm zum Brett – Y: wieder drauf', 3); if(typeof rumble === 'function') try { rumble(450, 0.8, 0.6); } catch(e){} }
+  if(sturz){ if(typeof rumble === 'function') try { rumble(450, 0.8, 0.6); } catch(e){} }
   evaEnterDinghy(ab.x, ab.z);
   const S = sw(); if(!(S && S.aktiv) && eva && !eva.boat){ eva.onGround = true; }
+}
+// Waschgang (SFG finale.js): kurz unter Wasser gewirbelt, das Brett treibt daneben, die Welle schiebt zum Strand; dann paddelnd drauf
+const WASCH_T = 1.8;
+function waschgangStart(){
+  ab.wasch = WASCH_T; ab.luft = false; ab.spin = 0; ab.flip = 0; ab.qv = 0; ab.vy = 0;
+  if(typeof rumble === 'function') try { rumble(500, 0.9, 0.7); } catch(e){}
+  figurClip('swim', 1);
+}
+function waschSchritt(dt){
+  ab.wasch -= dt;
+  const wy = wasserY(ab.x, ab.z), k = 1 - ab.wasch / WASCH_T, tief = Math.sin(Math.min(1, k * 1.5) * Math.PI) * 1.6, F = rahmen(ab.x, ab.z);
+  const nx = ab.x + F.ux * WEL.V * 0.3 * welle.amp * dt, nz = ab.z + F.uz * WEL.V * 0.3 * welle.amp * dt;
+  if(!landBei(nx, nz)){ ab.x = nx; ab.z = nz; }
+  const g = eva.group, t = WASCH_T - ab.wasch;
+  g.position.set(ab.x, wy - tief, ab.z); g.rotation.set(Math.sin(t * 7) * 0.8, (eva.yaw || 0) + t * 2, Math.cos(t * 5) * 0.6, 'YXZ');
+  brettG.visible = true; brettG.position.set(ab.x + 1.4, wy - 0.02, ab.z); brettG.rotation.set(0, (eva.yaw || 0) + t * 0.6, 0);
+  eva.vy = 0; eva.onGround = true; ab.v = 0;
+  if(ab.wasch <= 0){ ab.wasch = 0; g.rotation.set(0, eva.yaw || 0, 0); hinlegen(); }
 }
 function wiederDrauf(){
   const B = sf.brett, S = sw();
@@ -659,7 +673,8 @@ const _pv = new THREE.Vector3();
 function surfSchritt(dt){
   ab.t += dt; ab.kalT += dt;
   const st = stick(), rs = rStick();
-  if(aGedrueckt()) springen();
+  if(ab.wasch > 0){ waschSchritt(dt); return; }                 // Waschgang (nach einem Sturz)
+  if(aGedrueckt() && !ab.luft){ hinlegen(); return; }           // A: hinlegen und paddeln (seit 04.11.2026; springen = B)
   ab.a += st.x * (ab.luft ? 0.8 : 2.0) * dt;
   const dx = Math.cos(ab.a), dz = Math.sin(ab.a);
   let F = rahmen(ab.x, ab.z); const ux = F.ux, uz = F.uz, tx = F.tx, tz = F.tz;
@@ -700,7 +715,7 @@ function surfSchritt(dt){
   F = rahmen(ab.x, ab.z);
   const nS = reiheBei(F.d) + 1;
   for(let n = nS; n <= nS + 1; n++){ const H = reiheH(n);
-    if(H >= 10 && !welle.angesagt.has(n) && wellenZone(reiheX(n)) > 0.4){ welle.angesagt.add(n); zeige('🌊 Monsterwelle im Anmarsch: ' + Math.round(H) + ' m!', 3); } }
+    if(H >= 10 && !welle.angesagt.has(n) && wellenZone(reiheX(n)) > 0.4){ welle.angesagt.add(n); /* keine Ansage mehr (04.11.2026) */ } }
   // aus dem Feld hinaus (seitlich oder weit draussen): hinlegen und paddeln
   // (frueher: aus dem Feld hinaus = hinlegen und paddeln; seit 04.11.2026 faehrt man einfach weiter)
   // Pose: Neigung und Schraeglage aus dem Wasser unter dem Brett
@@ -717,7 +732,6 @@ function hinlegen(){
   ab.yaw = Math.atan2(-fxW, -fzW); ab.vp = 1;
   sf.modus = 'paddeln'; ab.luft = false;
   const F = fig(); if(F && F.obj){ F.obj.rotation.y = 0; F.obj.position.x = 0; F.obj.position.z = 0; }
-  zeige('🏄 Hier gibt es keine Wellen mehr – zurück zum Strand paddeln!', 2.5);
 }
 function pose(tx, tz, neig){
   const g = eva.group, h = Math.atan2(-tx, -tz);
@@ -799,7 +813,7 @@ FS.yZusatz = function(){
 const buttonBSurf = buttonB;
 buttonB = function(){
   if(sf.modus === 'surfen'){ springen(); return; }
-  if(sf.modus === 'paddeln'){ aufstehen(); return; }
+  if(sf.modus === 'paddeln'){ aufstehen(true); return; }
   return buttonBSurf.apply(this, arguments);
 };
 // Bewegung: beim Paddeln und Surfen uebernimmt diese Datei (die Engine und fgr.js laufen nicht)
@@ -863,7 +877,7 @@ updateCamera = function(){
   return r;
 };
 // fuer Tests und die Konsole
-sf._intern = { wellenY, wellenMesh, wellenBauen, wellenWeg, rahmen, reiheH, reiheX, profil, ab, feldGewicht, strandAus, heimNah, brettG, get kal(){ return kal; }, front: () => _wF };
+sf._intern = { taste, waschgangStart, wellenY, wellenMesh, wellenBauen, wellenWeg, rahmen, reiheH, reiheX, profil, ab, feldGewicht, strandAus, heimNah, brettG, get kal(){ return kal; }, front: () => _wF };
 // Live-Befund 04.11.2026 (Heimatinsel: Leuchtturm nicht beim Brett): die Engine baut die Startinsel schon beim Laden, bahn.js rechnet sie neu
 // und baut sie wieder auf - bevor diese Datei geladen war. Der Leuchtturm (inselwelt.js leuchtturmAnlegen) kannte den Surfstrand noch nicht.
 // Darum hier noch einmal alles neu rechnen (Bauwerkslisten und Inseln), jetzt mit FS.surfen.
