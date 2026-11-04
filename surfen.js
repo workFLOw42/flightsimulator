@@ -195,12 +195,26 @@ function meotoBauen(){
   });
   const a = spitzen[0].clone().add(new THREE.Vector3(0, -1.2, 4)), b = spitzen[1].clone().add(new THREE.Vector3(0, -2.5, -4));
   const kurve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -17, 0)), b);
+  if(!MEOTO_SEIL.length) for(let i = 0; i <= 30; i++){ const p = kurve.getPoint(i / 30); MEOTO_SEIL.push({ v: p.z, y: p.y }); }   // fuer seilBei
   M.add(new THREE.Mesh(new THREE.TubeGeometry(kurve, 24, 0.32, 8, false), seilMat));
   const shideG = new THREE.PlaneGeometry(0.35, 1.3);
   for(let i = 1; i < 6; i++){ const p = kurve.getPoint(i / 6), sh = new THREE.Mesh(shideG, shideMat); sh.position.copy(p).add(new THREE.Vector3(0, -0.75, 0)); sh.rotation.y = Math.PI / 2; M.add(sh); }
   return M;
 }
 // in den Rahmen eines Wahrzeichens (lokal x = zum Meer u, z = laengs v)
+const MEOTO_SEIL = [];                                       // Seil im Meoto-Rahmen: { v (laengs des Strands), y (Hoehe) }, alle gleich
+// Hoehe des Seils ueber (x, z), wenn der Punkt in der Luecke zwischen den Felsen liegt (quer hoechstens 1,2 m vom Seil), sonst null
+function seilBei(x, z){
+  if(!MEOTO_SEIL.length) return null;
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const E = _dekoN.get((pcx + dx) * 100003 + (pcz + dz)); if(!E || !E.D.meoto) continue;
+    const { u, v } = rahmenDeko(x - E.wx, z - E.wz, E.D.meoto); if(Math.abs(u) > 1.2) continue;
+    const L = MEOTO_SEIL; if(v < L[0].v || v > L[L.length - 1].v) continue;
+    for(let i = 1; i < L.length; i++) if(v <= L[i].v){ const k = (v - L[i - 1].v) / Math.max(1e-6, L[i].v - L[i - 1].v); return L[i - 1].y + (L[i].y - L[i - 1].y) * k; }
+  }
+  return null;
+}
 function rahmenDeko(lx, lz, P){ const dx = lx - P.x, dz = lz - P.z, c = Math.cos(P.a), s = Math.sin(P.a); return { u: dx * c + dz * s, v: -dx * s + dz * c }; }
 // hitsBuilding wird sehr oft gefragt: Zahlen-Schluessel je Zelle, Inselmitte gemerkt, Hoehe und Abstand vorab
 const _dekoN = new Map(), DEKO_WEIT = 720;          // m um die Inselmitte, ausserhalb steht nichts (Felsen bei Sand + 200 m)
@@ -628,6 +642,7 @@ function abwerfen(sturz){
 // Waschgang (SFG finale.js): kurz unter Wasser gewirbelt, das Brett treibt daneben, die Welle schiebt zum Strand; dann paddelnd drauf
 const WASCH_T = 1.8;
 function waschgangStart(){
+  landeWeg();
   ab.wasch = WASCH_T; ab.luft = false; ab.spin = 0; ab.flip = 0; ab.qv = 0; ab.vy = 0;
   if(typeof rumble === 'function') try { rumble(500, 0.9, 0.7); } catch(e){}
   figurClip('swim', 1);
@@ -678,7 +693,7 @@ function surfSchritt(dt){
   const st = stick(), rs = rStick();
   if(ab.wasch > 0){ waschSchritt(dt); return; }                 // Waschgang (nach einem Sturz)
   if(aGedrueckt() && !ab.luft){ hinlegen(); return; }           // A: hinlegen und paddeln (seit 04.11.2026; springen = B)
-  ab.a += st.x * (ab.luft ? 0.8 : 2.0) * dt;
+  ab.a -= st.x * (ab.luft ? 0.8 : 2.0) * dt;                     // (seit 04.11.2026 -=: vorher links/rechts vertauscht)
   const dx = Math.cos(ab.a), dz = Math.sin(ab.a);
   let F = rahmen(ab.x, ab.z); const ux = F.ux, uz = F.uz, tx = F.tx, tz = F.tz;
   let wx, wz;
@@ -699,6 +714,7 @@ function surfSchritt(dt){
   if(!ab.luft && landBei(nx, nz)){ if(ab.t > 1.5){ absteigen(nx, nz); return; } ab.vb = 1; return; }   // gerade erst drauf: nicht gleich wieder absteigen
   if(FS.schwimmSperre && FS.schwimmSperre(eva.group.position, nx, nz)){ ab.vb = 1; return; }   // an der Sperre stehen bleiben (nicht stuerzen)
   if(trifftSurfDeko(nx, ab.y + 0.6, nz) || trifftSurfDeko(nx, ab.y + 1.8, nz)){ waschgangStart(); return; }   // gegen einen Felsen: Waschgang (wie im SFG)
+  { const ys = seilBei(nx, nz); if(ys !== null && ab.y < ys + 0.3 && ab.y + 1.8 > ys - 0.35){ waschgangStart(); return; } }   // am Seil haengen geblieben (darueber gesprungen: frei)
   ab.x = nx; ab.z = nz;
   ab.v = Math.hypot(vx, wz); ab.vz = wz;
   const wy = wellenY(ab.x, ab.z), aufFront = _wF >= 0; ab.wH = _wH;
@@ -729,6 +745,7 @@ function surfSchritt(dt){
   ab.qv = ab.luft ? 0 : -roll / 0.03 + st.x * 8;
   ab.dirX = wxW; ab.dirZ = wzW;
   pose(wxW, wzW, ab.luft ? 0 : neig);
+  landeRing();
   gischt(dt, wxW, wzW);
 }
 function hinlegen(){
@@ -737,6 +754,32 @@ function hinlegen(){
   sf.modus = 'paddeln'; ab.luft = false;
   const F = fig(); if(F && F.obj){ F.obj.rotation.y = 0; F.obj.position.x = 0; F.obj.position.z = 0; }
 }
+// Landering wie im SFG (finale.js landeSchatten, Live-Wunsch 04.11.2026): im Sprung ein Schatten unter dem Brett und ein Ring, der bis zur
+// Landung auf den Schatten schrumpft – gruen, kurz davor gelb, dann rot; nach der Landung und im Waschgang sofort weg
+const lande = { g: null, sch: null, ring: null, mat: null, rmat: null };
+function landeBauen(){
+  if(lande.g) return;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d');
+  const gr = x && x.createRadialGradient && x.createRadialGradient(32, 32, 2, 32, 32, 31); if(gr){ gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); }
+  lande.mat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, depthTest: false, fog: false });
+  lande.rmat = new THREE.MeshBasicMaterial({ color: 0x5dff7a, transparent: true, opacity: 0.9, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false });
+  lande.g = new THREE.Group(); lande.g.renderOrder = 3; lande.g.userData.deko = true;
+  lande.sch = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lande.mat); lande.sch.rotation.x = -Math.PI / 2; lande.sch.renderOrder = 3; lande.g.add(lande.sch);
+  lande.ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 40), lande.rmat); lande.ring.rotation.x = -Math.PI / 2; lande.ring.renderOrder = 4; lande.g.add(lande.ring);
+  lande.g.visible = false; scene.add(lande.g);
+}
+function landeWeg(){ if(lande.g) lande.g.visible = false; }
+function landeRing(){
+  if(sf.modus !== 'surfen' || !ab.luft || ab.wasch > 0){ landeWeg(); return; }
+  landeBauen();
+  const wy = wellenY(ab.x, ab.z), h = Math.max(0, ab.y - wy), T = (Math.max(0, ab.vy) + Math.sqrt(Math.max(0, ab.vy) ** 2 + 28 * h)) / 14;   // Zeit bis zur Landung (g 14)
+  const gx = wellenY(ab.x + 1, ab.z) - wellenY(ab.x - 1, ab.z), gz = wellenY(ab.x, ab.z + 1) - wellenY(ab.x, ab.z - 1);
+  lande.g.visible = true; lande.g.position.set(ab.x, wy + 0.15, ab.z); lande.g.rotation.set(Math.atan2(gz, 2), 0, -Math.atan2(gx, 2), 'XZY');
+  const s = 1.6 + Math.min(4, h * 0.12); lande.sch.scale.set(s, s, 1); lande.mat.opacity = Math.max(0.35, 1 - h / 40);
+  const rr = s * 0.55 + Math.min(1.2, T) * 2.6; lande.ring.scale.set(rr, rr, 1);
+  lande.rmat.color.setHex(T > 0.45 ? 0x5dff7a : T > 0.2 ? 0xffd23f : 0xff4a3d);
+}
+const STEH_TIEF = 0.2;
 function pose(tx, tz, neig){
   const g = eva.group, h = Math.atan2(-tx, -tz);
   _qa.setFromAxisAngle(_Y, h + ab.spin).multiply(_qb.setFromAxisAngle(_X, -(neig || 0) + ab.flip)).multiply(_qc.setFromAxisAngle(_Z, -ab.qv * 0.03));
@@ -744,7 +787,7 @@ function pose(tx, tz, neig){
   _pv.set(0, mitte, 0).applyQuaternion(_qa);
   const bx = ab.x - _pv.x, by = ab.y + 0.03 + mitte - _pv.y, bz = ab.z - _pv.z;    // Brett-Ursprung
   brettG.quaternion.copy(_qa); brettG.position.set(bx, by, bz);
-  _pv.set(0, brettOben, 0).applyQuaternion(_qa);
+  _pv.set(0, brettOben - STEH_TIEF, 0).applyQuaternion(_qa);        // STEH_TIEF: die Figur stand ~20 cm ueber dem Brett (Live-Befund 04.11.2026)
   g.quaternion.copy(_qa); g.position.set(bx + _pv.x, by + _pv.y, bz + _pv.z);
   eva.yaw = h; eva.vy = 0; eva.onGround = true;
   figurClip('skate', 1);
@@ -826,6 +869,7 @@ updateEva = function(dt, inp){
   if(!eva || (sf.modus !== 'paddeln' && sf.modus !== 'surfen')) return updateEvaSurf.apply(this, arguments);
   try {
     if(sf.modus === 'paddeln') paddelSchritt(dt); else surfSchritt(dt);
+    if(sf.modus !== 'surfen' || !ab.luft || ab.wasch > 0) landeWeg();
     if(eva && eva.planeAt) state.pos.copy(eva.planeAt);
     try { evaKmh = ab.v * 3.6; } catch(e){}
   } catch(e){ console.warn('Surfen:', e); figurFrei(); sf.modus = 'aus'; }
@@ -881,7 +925,7 @@ updateCamera = function(){
   return r;
 };
 // fuer Tests und die Konsole
-sf._intern = { taste, waschgangStart, wellenY, wellenMesh, wellenBauen, wellenWeg, rahmen, reiheH, reiheX, profil, ab, feldGewicht, strandAus, heimNah, brettG, get kal(){ return kal; }, front: () => _wF };
+sf._intern = { taste, waschgangStart, seilBei, MEOTO_SEIL, wellenY, wellenMesh, wellenBauen, wellenWeg, rahmen, reiheH, reiheX, profil, ab, feldGewicht, strandAus, heimNah, brettG, get kal(){ return kal; }, front: () => _wF };
 // Live-Befund 04.11.2026 (Heimatinsel: Leuchtturm nicht beim Brett): die Engine baut die Startinsel schon beim Laden, bahn.js rechnet sie neu
 // und baut sie wieder auf - bevor diese Datei geladen war. Der Leuchtturm (inselwelt.js leuchtturmAnlegen) kannte den Surfstrand noch nicht.
 // Darum hier noch einmal alles neu rechnen (Bauwerkslisten und Inseln), jetzt mit FS.surfen.

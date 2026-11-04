@@ -253,8 +253,10 @@ function updateFigur(dt){
   if(fig.obj && fig.obj.position.y !== 0 && !(fig.aktion === 'headspin' && fig.hsFlug != null) && !(fig.aktion === 'backflip' && fig.bf && fig.bf.t !== null)){
     fig.hsFlug = null; fig.hsAb = null;
     fig.obj.position.y *= Math.max(0, 1 - 4 * dt); if(Math.abs(fig.obj.position.y) < 0.005) fig.obj.position.y = 0; }
-  if(SP.aktiv || !eva) return;
-  if(eva.boat || sw.aktiv || fig.aktion || fig.kniet || !eva.onGround) fig.steht = 0;   // nur echtes Stehen zaehlt fuer den Tanz
+  // Tanz-Zaehler nur, wenn die Figur wirklich zu Fuss steht (Live-Befund 04.11.2026: im Auto lief er weiter, die Figur tanzte beim Aussteigen;
+  // im Flugzeug und beim Sprung blieb er stehen statt zurueckzugehen)
+  if(SP.aktiv || !eva){ fig.steht = 0; return; }
+  if(eva.boat || eva.rover || eva.jet || sw.aktiv || fig.aktion || fig.kniet || !eva.onGround) fig.steht = 0;   // nur echtes Stehen zaehlt fuer den Tanz
   if(eva.boat){ figurAnim(fig.acts.kneel ? 'kneel' : 'idle', 0.4, 1); return; }   // im Schlauchboot kniet er (Wunsch 03.11.2026), im Segelboot ebenso (segelboot.js: an Joshis Platz im Heck)
   if(sw.aktiv){ if(sw.eintauchen && sw.eintauchen.luft) figurAnim('fall', 0.2, 1); else figurAnim('swim', 0.3, 0.6 + fig.ausschlag * 0.6); return; }
   if(fig.aktion){ aktionSchritt(dt); if(fig.aktion) return; }
