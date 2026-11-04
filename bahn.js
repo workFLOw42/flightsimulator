@@ -344,25 +344,33 @@ FS.bahn.durchstich = DURCHSTICH.length;
 // Jetzt: unter jeder Roehre liegt ein eigener Grundstreifen (bis GB_FLACH m flach unter der Sohle, bis GB_RAND m schraeg auf GB_TIEF
 // darunter), das Gitter liegt bis GG_FLACH m plan auf GB_TIEF und laeuft bis GG_AUS m ins Relief der Engine aus. Objekte (2 Argumente)
 // bekommen die Hoehe des Streifens, das Gitter (3 Argumente) seine eigene.
-const GB_SOHLE = 2.4, GB_FLACH = 25, GB_RAND = 45, GB_TIEF = 6.5, GG_FLACH = 180, GG_AUS = 320, GRZ = 160, GNG = Math.round(TK / GRZ);
-const GRUND = new Map(), grk = (gx, gz) => (((gx % GNG) + GNG) % GNG) * GNG + (((gz % GNG) + GNG) % GNG);   // Zahl statt Text (schneller)
+// GB_TIEF: Rand des Streifens taucht unter das Gitter (GG_TIEF unter dem Gleis)
+const GB_SOHLE = 2.4, GB_FLACH = 25, GB_RAND = 45, GB_TIEF = 10, GG_TIEF = 8.5, GG_FLACH = 180, GG_AUS = 320;
 const grundPunkt = (p) => inRoehre(p) && p.y < -3 && (p.kunst || !inselBei(p.x, p.z));
-for(const L of Object.values(LINIEN)) L.forEach((p, i) => { if(i % 4 || !grundPunkt(p)) return; const x = inKachel(p.x), z = inKachel(p.z), k = grk(Math.floor(x / GRZ), Math.floor(z / GRZ));
-  (GRUND.get(k) || GRUND.set(k, []).get(k)).push({ x, z, y: p.y }); });
-const GRUND_CACHE = new Map();                                         // je 4 m ein Ergebnis (Fische, Gitter fragen oft dieselbe Stelle)
+// Naechster-Punkt-Feld (Kachel 0, Zellen GZ m): beim Laden einmal per Chamfer-Ausbreitung, danach je Abfrage nur die Punkte der 3x3
+// Nachbarzellen (vorher Rastersuche ueber 320 m: 50 us je Abfrage, beim Neuaufbau des Gitters ~300 Abfragen je Bild).
+const GZ = 20, GN = Math.ceil(TK / GZ), GX = [], GZz = [], GY = [];
+for(const L of Object.values(LINIEN)) L.forEach((p) => { if(!grundPunkt(p)) return; GX.push(inKachel(p.x)); GZz.push(inKachel(p.z)); GY.push(p.y); });
+const G_NAH = new Int32Array(GN * GN).fill(-1), G_D = new Float32Array(GN * GN).fill(1e9);
+const gIdx = (i, j) => (((i % GN) + GN) % GN) * GN + (((j % GN) + GN) % GN);
+function gAbst(k, i, j){ return Math.hypot(umlauf((i + 0.5) * GZ - GX[k]), umlauf((j + 0.5) * GZ - GZz[k])); }
+for(let k = 0; k < GX.length; k++){ const i = Math.floor(GX[k] / GZ), j = Math.floor(GZz[k] / GZ), c = gIdx(i, j), d = gAbst(k, i, j); if(d < G_D[c]){ G_D[c] = d; G_NAH[c] = k; } }
+if(GX.length) for(let r = 0; r < 3; r++) for(const dir of [1, -1]){
+  for(let a = 0; a < GN; a++) for(let b = 0; b < GN; b++){
+    const i = dir > 0 ? a : GN - 1 - a, j = dir > 0 ? b : GN - 1 - b, c = i * GN + j;
+    for(const [di, dj] of [[-dir, 0], [0, -dir], [-dir, -dir], [-dir, dir]]){ const k = G_NAH[gIdx(i + di, j + dj)]; if(k < 0) continue;
+      const d = gAbst(k, i, j); if(d < G_D[c] && d < GG_AUS + GZ * 2){ G_D[c] = d; G_NAH[c] = k; } }
+  }
+}
 function grundNah(x, z){
-  const ck = Math.round(inKachel(x) / 4) * 4096 + Math.round(inKachel(z) / 4);
-  if(GRUND_CACHE.has(ck)) return GRUND_CACHE.get(ck);
-  if(GRUND_CACHE.size > 40000) GRUND_CACHE.clear();
-  const r = grundSuche(x, z); GRUND_CACHE.set(ck, r); return r;
+  if(!GX.length) return null;
+  const X = inKachel(x), Z = inKachel(z), i = Math.floor(X / GZ), j = Math.floor(Z / GZ);
+  let bd = GG_AUS, best = -1;
+  for(let di = -1; di <= 1; di++) for(let dj = -1; dj <= 1; dj++){ const k = G_NAH[gIdx(i + di, j + dj)]; if(k < 0) continue;
+    const d = Math.hypot(umlauf(X - GX[k]), umlauf(Z - GZz[k])); if(d < bd){ bd = d; best = k; } }
+  return best < 0 ? null : { d: bd, y: GY[best] };
 }
-function grundSuche(x, z){
-  const X = inKachel(x), Z = inKachel(z), gx = Math.floor(X / GRZ), gz = Math.floor(Z / GRZ), w = Math.ceil(GG_AUS / GRZ);
-  let bd = GG_AUS, best = null;
-  for(let dz = -w; dz <= w; dz++) for(let dx = -w; dx <= w; dx++){ const L = GRUND.get(grk(gx + dx, gz + dz)); if(!L) continue;
-    for(const q of L){ const ex = umlauf(X - q.x), ez = umlauf(Z - q.z); if(Math.abs(ex) >= bd || Math.abs(ez) >= bd) continue; const d = Math.hypot(ex, ez); if(d < bd){ bd = d; best = q; } } }
-  return best ? { d: bd, y: best.y } : null;
-}
+const GRUND = { size: GX.length };
 function grundStreifen(d, ty){ return d < GB_FLACH ? ty - GB_SOHLE : ty - GB_SOHLE - (GB_TIEF - GB_SOHLE) * glatt01((d - GB_FLACH) / (GB_RAND - GB_FLACH)); }
 if(typeof seabedY === 'function'){
   const seabedVorher = seabedY;
@@ -370,9 +378,8 @@ if(typeof seabedY === 'function'){
     const y = seabedVorher.apply(this, arguments);
     if(locale !== 'earth' || !GRUND.size) return y;
     const g = grundNah(x, z); if(!g) return y;
-    const plan = g.y - GB_TIEF;
-    if(!islands && g.d < GB_RAND) return grundStreifen(g.d, g.y);                       // Objekte: auf dem Grundstreifen
-    if(islands && g.d < GB_RAND) return plan - 0.3;                                   // Gitter knapp unter dem Streifen
+    const plan = g.y - GG_TIEF;
+    if(!islands && g.d < GB_RAND) return Math.max(plan, grundStreifen(g.d, g.y) - 0.3);   // Objekte: auf dem Grundstreifen (leicht eingesunken; am Rand auf dem Gitter)
     if(g.d < GG_FLACH) return plan;
     return plan + (y - plan) * glatt01((g.d - GG_FLACH) / (GG_AUS - GG_FLACH));
   };
@@ -523,7 +530,7 @@ function stueckBauen(L, a, linie){
     im.count = k; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); }
   Q.forEach((p, i) => {
     const glob = a + i;
-    if(inRoehre(p) && glob % 2 === 0){ const r = new THREE.Mesh(RING_GEO, MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
+    if(inRoehre(p) && glob % 6 === 0){ const r = new THREE.Mesh(RING_GEO, MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
     if((p.typ === 'bruecke' || p.typ === 'glas') && !p.kunst && p.y > ISLAND_Y + 6 && glob % 12 === 0){ const h = p.y - (typeof seabedY === 'function' ? seabedY(p.x, p.z) : -30); const pf = new THREE.Mesh(PFEILER, MAT.beton); pf.scale.set(1, h, 1); pf.position.set(p.x, p.y - 0.8 - h / 2, p.z); g.add(pf); p.pfeiler = true; }
     const q = Q[i + 1], unten = (r) => r.y < ISLAND_Y - 1.5;
     if(q && unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z)) && !p.kueste && !q.kueste){
