@@ -24,7 +24,7 @@ const leben = { key: null, geher: [], autos: [], netz: null, info: null, heim: n
 FS.stadtleben = leben;
 
 function zuFuss(){
-  if(locale !== 'earth' || !eva || eva.boat || eva.rover || eva.jet) return false;
+  if(locale !== 'earth' || !eva || eva.boat || eva.jet || (eva.rover && !eva.rover.userData.feuerAuto)) return false;   // im Feuerwehrauto (auto.js) bleibt das Leben
   if(FS.zugFahrt && FS.zugFahrt()) return false;
   if(FS.hafen && FS.hafen.fahrt && FS.hafen.fahrt.aktiv) return false;
   return true;
@@ -97,7 +97,7 @@ function imWeg(x, z, r){ const p = eva.group.position; return Math.hypot(p.x - x
 // steht ein Feuerwehrauto auf (x, z)? (Rechteck plus rand)
 function inBox(a, x, z, rand){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
   return Math.abs(dx * c - dz * s) < AUTO_HALB.b + rand && Math.abs(dx * s + dz * c) < AUTO_HALB.l + rand; }
-function imAuto(x, z, rand){ return leben.autos.some(a => inBox(a, x, z, rand)); }
+function imAuto(x, z, rand){ return leben.autos.some(a => inBox(a, x, z, rand)) || !!(FS.auto && FS.auto.g && FS.autoIntern && FS.autoIntern.imAuto(x, z, rand)); }
 // ist jemand (Figur, Tier, man selbst) naeher als r an (x, z)?
 function jemandNah(x, z, r){ if(imWeg(x, z, r)) return true; return leben.geher.some(w => Math.hypot(w.g.position.x - x, w.g.position.z - z) < r || (w.tier && Math.hypot(w.tier.position.x - x, w.tier.position.z - z) < r)); }
 // Figur einen Schritt weiter: an einer Ecke ggf. abbiegen (weit vom Flughafen: zu ihm hin), am Ende umdrehen

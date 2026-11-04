@@ -435,6 +435,10 @@ function dorfAnlegen(cx, cz, e, list){
     setze(x, z0 + HAUS_VERSATZ, Math.PI, 'haus');
     setze(x, z0 - HAUS_VERSATZ, 0, 'haus');
   }
+  // Feuerwehr (Live-Wunsch 04.11.2026): das erste Haus an der Zufahrt hinter dem Vorfeld; dahinter parkt das Feuerwehrauto (auto.js)
+  const fw = list.filter(b => b.dorf && b.dorf.art === 'haus' && Math.abs(Math.abs(b.z - z0) - HAUS_VERSATZ) < 0.01 && (b.x - xi) * side > 0)
+    .sort((a, b) => Math.abs(a.x - xi) - Math.abs(b.x - xi))[0];
+  if(fw){ fw.dorf.art = 'feuerwehr'; fw.hh = fw.dorf.m.h + 0.5; }
 }
 // Stadt: Betonstrassen im Raster zwischen den Tuermen (Engine: STEP 46, Schneise |x| < 26 um die Bahn)
 function stadtStrassen(cx, cz, list){
@@ -502,6 +506,16 @@ function fenster(t, w, h, d, y, farbe, nVorn){
   for(let i = 0; i < n; i++){ const x = (i - (n - 1) / 2) * (w / (n + 0.5)); if(Math.abs(x) < 1.2 && n > 1 && n % 2) continue;
     t.push({ geo: kiste(1.1, 1.1, 0.12), farbe, pos: [x + (x === 0 ? 0 : 0), y, d / 2 + 0.03] }); }
   for(const s of [-1, 1]) t.push({ geo: kiste(0.12, 1.1, 1.1), farbe, pos: [s * (w / 2 + 0.03), y, 0] });
+}
+// Feuerwehr: rote Halle mit Flachdach, zwei weisse Rolltore zur Strasse, weisser Streifen (Schild in makeHouse)
+function feuerwacheGeo(m){
+  const t = [], { w, d, h } = m;
+  t.push({ geo: kiste(w, h, d), farbe: 0xb3261e, pos: [0, h / 2, 0] });
+  t.push({ geo: kiste(w + 0.5, 0.45, d + 0.5), farbe: 0x3a3f45, pos: [0, h + 0.22, 0] });
+  t.push({ geo: kiste(w + 0.04, 0.35, d + 0.04), farbe: 0xf2f2f2, pos: [0, h * 0.72, 0] });
+  for(const s of [-1, 1]){ t.push({ geo: kiste(w * 0.36, h * 0.62, 0.14), farbe: 0xf2f2f2, pos: [s * w * 0.22, h * 0.31, d / 2 + 0.05] });
+    for(let k = 1; k < 4; k++) t.push({ geo: kiste(w * 0.36, 0.06, 0.16), farbe: 0xbdbdbd, pos: [s * w * 0.22, h * 0.62 * k / 4, d / 2 + 0.06] }); }
+  return bunt(t, true);
 }
 function hausGeo(stil, m, r){
   const t = [], { w, d, h } = m, wand = wahl(WAND[stil] || WAND.europa, r[0]), dach = wahl(DACH[stil] || DACH.europa, r[1]);
@@ -601,10 +615,11 @@ makeHouse = function(x, z, rnd, rnd2){
   if(b.dorf.art === 'wegweiser'){ const g = wegweiserBauen(x, z); g.position.set(x, ISLAND_Y, z); return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh }; }
   if(b.dorf.art === 'leuchtturm'){ const g = leuchtturmBauen(b.dorf); g.position.set(x, ISLAND_Y, z); g.rotation.y = b.dorf.dreh; return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh }; }
   const D = b.dorf, geo = D.art === 'wahrzeichen' ? wahrzeichenGeo(D.stil) : D.art === 'terminal' ? terminalGeo(D.stil)
-    : D.art === 'flugturm' ? flugturmGeo(D.stil) : hausGeo(D.stil, D.m, D.r);
+    : D.art === 'flugturm' ? flugturmGeo(D.stil) : D.art === 'feuerwehr' ? feuerwacheGeo(D.m) : hausGeo(D.stil, D.m, D.r);
   const g = new THREE.Group(), m = new THREE.Mesh(geo, dorfMat);
   m.castShadow = true; m.receiveShadow = true; g.add(m);
   g.position.set(x, ISLAND_Y, z); g.rotation.y = D.dreh;
+  if(D.art === 'feuerwehr'){ const sch = namensSchild('\u{1F692} Feuerwehr', D.m.w * 0.8, 1.2, '#c62828'); sch.position.set(0, D.m.h * 0.86, D.m.d / 2 + 0.12); g.add(sch); }
   if(D.art === 'terminal'){
     const fl = [-1, 1].map(sx => { const f = new THREE.Mesh(TUER_GEO, tuerMat); f.position.set(sx * 0.75, 1.42, 6.14); g.add(f); return f; });
     terminalTueren.push({ g, fl, auf: 0 });
@@ -873,7 +888,7 @@ const WW_STADT_R = 0.75, WW_STADT_ABST = 110, WW_ECKE = 1.6, WW_HW = 0.35, WW_H 
 const WW_ZIELE = [
   { art: 'airport', text: 'Airport', bild: '✈', farbe: '#1f5fa8' }, { art: 'bahnhof', text: 'Bahnhof', bild: '\u{1F689}', farbe: '#2e7d32' },
   { art: 'hafen', text: 'Hafen', bild: '⚓', farbe: '#16708f' }, { art: 'uboot', text: 'U-Boot', bild: null, farbe: '#d9a400' },
-  { art: 'surfen', text: 'Surfen', bild: '\u{1F3C4}', farbe: '#e8642c' }];
+  { art: 'surfen', text: 'Surfen', bild: '\u{1F3C4}', farbe: '#e8642c' }, { art: 'feuerwehr', text: 'Feuerwehr', bild: '\u{1F692}', farbe: '#c62828' }];
 function wegweiserAnlegen(cx, cz, e, list){
   const d = dorfVon(cx, cz); if(!d || e.godzilla) return;
   const info = islandInfo(cx, cz), S = d.strassen, gesetzt = [];
@@ -902,6 +917,7 @@ function wegweiserZiele(cx, cz){
   const e = A.inselAn(cx, cz), info = islandInfo(cx, cz); if(!e || !info) return {};
   const out = {}, list = islandBuildings(cx, cz) || [];
   const t = list.find(b => b.dorf && b.dorf.art === 'terminal'); if(t) out.airport = { x: t.x, z: t.z };
+  const fw = list.find(b => b.dorf && b.dorf.art === 'feuerwehr'); if(fw) out.feuerwehr = { x: fw.x, z: fw.z };   // Feuerwehr (auto.js)
   const bf = FS.bahn && FS.bahn.BAHNHOF && FS.bahn.BAHNHOF.find(b => b.nr === e.nr);
   if(bf){ const I0 = islandInfo(e.zelle[0], e.zelle[1]); out.bahnhof = { x: bf.x - I0.wx, z: bf.z - I0.wz }; }
   const K = e.stadt && FS.hafen && FS.hafen.kopieNah ? FS.hafen.kopieNah(e.nr, info.wx, info.wz) : null;
@@ -1863,5 +1879,6 @@ FS.inselwelt = { wegweiserZiele, namensSchild, wuesteMat, STECKBRIEF, BAUM, inse
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen
+FS.tiere = tiere;                                          // fuer auto.js (das Feuerwehrauto haelt vor Tieren)
 FS.tierInfo = () => { const n = {}; for(const t of tiere) n[t.art] = (n[t.art] || 0) + 1; return { tiere: n, vorlagen: Object.keys(tierVorlagen).filter(k => tierVorlagen[k].tpl) }; };
 })();

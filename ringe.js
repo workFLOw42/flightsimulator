@@ -10,7 +10,7 @@ const FS = window.FS_NEU;
 if(!FS) return;
 // Farben wie die Wegweiser (inselwelt.js WW_ZIELE, Wunsch 04.11.2026: einheitlich): Airport, Bahnhof, Hafen, Steg (U-Boot-Schild meint den Steg:
 // alle drei Zonen dort), Surfen
-const RING_FARBE = { flugzeug: 0x1f5fa8, zug: 0x2e7d32, kran: 0x16708f, schiff: 0x16708f, feuerwehrboot: 0xd9a400, uboot: 0xd9a400, segelboot: 0xd9a400, surf: 0xe8642c };
+const RING_FARBE = { flugzeug: 0x1f5fa8, zug: 0x2e7d32, kran: 0x16708f, schiff: 0x16708f, feuerwehrboot: 0xd9a400, uboot: 0xd9a400, segelboot: 0xd9a400, surf: 0xe8642c, feuerwehrauto: 0xc62828 };
 const RING_W = 0.4, RING_SICHT = 150;                     // Breite des Rahmens (m), so nah muss die Zone sein
 const mats = new Map(), geos = new Map(), pool = [];
 function mat(art){
@@ -48,6 +48,7 @@ function zonen(){
   try { const z = FS.zugRingZone && FS.zugRingZone(); if(z) L.push(z); } catch(e){}
   try { if(FS.hafen && FS.hafen.ringZonen) L.push(...FS.hafen.ringZonen(p.x, p.z)); } catch(e){}
   try { if(FS.surfen && FS.surfen.ringZonen) L.push(...FS.surfen.ringZonen()); } catch(e){}
+  try { if(FS.autoRingZonen) L.push(...FS.autoRingZonen()); } catch(e){}
   return L.filter(Z => Number.isFinite(Z.x) && Number.isFinite(Z.z) && Math.hypot(Z.x - p.x, Z.z - p.z) < RING_SICHT + Math.max(Z.r || 0, Z.hx || 0, Z.hz || 0));
 }
 function schritt(){
