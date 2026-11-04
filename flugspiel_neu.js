@@ -1546,6 +1546,10 @@ const ARCHIPEL = [
   { zelle: [8, 4], d: [0, 0.1], r: 300, godzilla: true },      // Insel 17: Riesen-Godzilla, nur Wildnis (inselwelt.js Abschnitt 8)
 ];
 const ARCHIPEL_MAP = new Map(ARCHIPEL.map((e, i) => { e.nr = i + 1; return [e.zelle[0] + ',' + e.zelle[1], e]; }));
+// Inselnamen (Wunsch 04.11.2026; die uebrigen bleiben vorerst "Insel n" und werden spaeter ergaenzt). Wolkenkratzerstaedte: 4, 9, 15.
+const INSEL_NAME = { 1: 'München', 2: 'Mosbach (Baden)', 4: 'Tokio', 5: 'Madeira', 6: 'Amman', 9: 'Berlin', 12: 'Binz', 15: 'Minneapolis' };
+for(const e of ARCHIPEL) e.name = INSEL_NAME[e.nr] || null;
+FS.inselName = (nr) => INSEL_NAME[nr] || ('Insel ' + nr);
 FS.archipel = { KACHEL, ARCHIPEL, kachel, inselAn: (cx, cz) => ARCHIPEL_MAP.get(kachel(cx) + ',' + kachel(cz)) || null };
 // Insel einer Zelle aus der Liste (die Weltlage folgt der echten Zelle: die Kopien stehen je Kachel versetzt)
 _islandInfoCalc = function(cx, cz){

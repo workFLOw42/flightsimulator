@@ -1692,7 +1692,7 @@ _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(
 refreshIslands();
 // Meeres-Kulisse nach dem Abstand zum Strand (Live-Wunsch 04.11.2026: "in der Inselmitte keine Wellen und nur leise die Moewen, vor allem in
 // den Wolkenkratzerstaedten"; im Zug weder Moewen noch Wellen). Ersetzt updateAmbient der Engine: draussen wie bisher (Moewen bis
-// AMB_GULL_R vom Ufer, Wellen draussen laut); an Land laufen die Wellen bis KUL_WELLE m hinter der Strandkante aus, die Moewen sinken bis
+// Strandradius vom Ufer – Live-Wunsch 04.11.2026 "die Moewen sind rund um die Inseln", vorher pauschal AMB_GULL_R –, Wellen draussen laut); an Land laufen die Wellen bis KUL_WELLE m hinter der Strandkante aus, die Moewen sinken bis
 // KUL_MOEWE m auf KUL_MOEWE_REST (Stadt KUL_MOEWE_STADT).
 const KUL_WELLE = 70, KUL_MOEWE = 140, KUL_MOEWE_REST = 0.25, KUL_MOEWE_STADT = 0.08;
 const glatt = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -1710,16 +1710,16 @@ updateAmbient = function(dt){
     const F = worldFocus(), y = eva ? eva.group.position.y : state.pos.y;
     if(y < AMB_MAX_Y){
       const hoehe = 1 - Math.max(0, Math.min(1, y / AMB_MAX_Y));
-      let nah = 1e9, stadt = false;                                       // Abstand zur Strandkante (innen negativ)
+      let nah = 1e9, stadt = false, rand = 1;                             // Abstand zur Strandkante (innen negativ), Strandradius
       const pcx = Math.round(F.x / CELL), pcz = Math.round(F.z / CELL);
       for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
         const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
         const d = Math.hypot(F.x - info.wx, F.z - info.wz) - info.radius * 1.12;
-        if(d < nah){ nah = d; const e = A.inselAn(pcx + dx, pcz + dz); stadt = !!(e && e.stadt); }
+        if(d < nah){ nah = d; rand = info.radius * 1.12; const e = A.inselAn(pcx + dx, pcz + dz); stadt = !!(e && e.stadt); }
       }
       if(nah >= 0){                                                       // auf dem Wasser: wie bisher
         const gRoh = 1 - Math.max(0, Math.min(1, nah / AMB_GULL_R));
-        gull = glatt(gRoh) * AMB_GULL_VOL * hoehe;
+        gull = (1 - glatt(nah / rand)) * AMB_GULL_VOL * hoehe;          // Moewen rund um die Insel: aus nach so viel Wasser wie Strand bis Mitte
         ocean = (0.33 + 0.67 * (1 - gRoh)) * AMB_MEER_VOL * hoehe;
       } else {                                                            // an Land: nach innen leiser
         const innen = -nah, rest = stadt ? KUL_MOEWE_STADT : KUL_MOEWE_REST;

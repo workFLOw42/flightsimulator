@@ -920,7 +920,7 @@ function fahrtAnzeige(){
     const b = welt(K, SCHIFF_X, 0), dx = b.x - fahrt.x, dz = b.z - fahrt.z, d = Math.hypot(dx, dz);
     const fx = Math.sin(fahrt.psi), fz = Math.cos(fahrt.psi), rx = -fz, rz = fx;
     const grad = Math.round(Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz) * 180 / Math.PI);
-    const e = A.ARCHIPEL.find(a => a.nr === fahrt.ziel), name = (e && STIL_NAME[e.stil]) || ('Insel ' + fahrt.ziel);
+    const e = A.ARCHIPEL.find(a => a.nr === fahrt.ziel), name = (e && e.name) || (e && STIL_NAME[e.stil]) || ('Insel ' + fahrt.ziel);   // echter Inselname, sonst der Stil
     ziel = ' · Ziel: ' + name + ' <span style="display:inline-block;transform:rotate(' + grad + 'deg);color:#ffd84a">⬆</span> '
       + (d >= 1000 ? (d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(d) + ' m');
   }
