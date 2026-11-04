@@ -229,6 +229,24 @@ function nahe(x, z, f){
 // Liegt ein Punkt (Weltkoordinaten) naeher als rand am Gleis an der Oberflaeche oder am Bahnsteig?
 FS.aufGleis = (x, z, rand) => nahe(x, z, (q, X, Z) => (q.art === 'boden' || q.art === 'steig' || q.art === 'huegel') && Math.hypot(X - q.x, Z - q.z) < q.r + (rand || 0));
 if(FS.inselwelt && FS.inselwelt.neuRechnen) FS.inselwelt.neuRechnen();
+// Meeresgrund entlang der Glastunnel glaetten (Wunsch 04.11.2026: "die Strecke verlaeuft manchmal im Boden, dann sieht's komisch aus"):
+// bis GRUND_FLACH m neben der Roehre liegt der Grund genau unter ihrer Sohle, bis GRUND_AUS m laeuft er weich ins Relief der Engine ueber.
+// Gilt fuer das Bodengitter der Engine, Pflanzen, Steine, U-Boot und Tiere (alle fragen seabedY).
+const GRUND_FLACH = 22, GRUND_AUS = 48;
+if(typeof seabedY === 'function'){
+  const seabedVorher = seabedY;
+  seabedY = function(x, z){
+    const y = seabedVorher.apply(this, arguments);
+    if(locale !== 'earth') return y;
+    let best = null, bd = GRUND_AUS;
+    nahe(x, z, (q, X, Z) => { if(q.art !== 'glas') return false; const d = Math.hypot(X - q.x, Z - q.z); if(d < bd){ bd = d; best = q; } return false; });
+    if(!best) return y;
+    const f = bd < GRUND_FLACH ? 1 : 1 - glatt01((bd - GRUND_FLACH) / (GRUND_AUS - GRUND_FLACH));
+    return y + (best.y - 0.4 - y) * f;
+  };
+  if(typeof seabedAtX !== 'undefined'){ seabedAtX = null; seabedAtZ = null; }          // Bodengitter neu rechnen
+}
+function glatt01(t){ t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 // harte Grenze: Bruecke (Fahrbahn, Pfeiler, Pylonen ueber die ganze Hoehe), Glasroehren (U-Boot, Boote), Tunnelhuegel
 function trifftBahn(x, y, z){
   return nahe(x, z, (q, X, Z) => {
@@ -253,7 +271,7 @@ const MAT = {
   schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
   bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
   pylon: new THREE.MeshLambertMaterial({ color: 0xb4432f }), seil: new THREE.LineBasicMaterial({ color: 0x4a3a30 }),   // rostrote Pylonen, dunkle Seile
-  glas: new THREE.MeshLambertMaterial({ color: 0x9fd8f0, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }),
+  glas: new THREE.MeshLambertMaterial({ color: 0x8fd0f0, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),   // 04.11.2026: deutlicher
   glasRing: new THREE.MeshLambertMaterial({ color: 0xd0d6dc }), portal: new THREE.MeshLambertMaterial({ color: 0x8f9398 }),
   sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
   steig: new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }),
@@ -321,7 +339,7 @@ function floraBauen(g, Q, a){
     ring.add(im); g.add(sw); schwaerme.push({ ring, g, v: (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.2) });
   });
 }
-const SEIL = new THREE.CylinderGeometry(0.25, 0.25, 1, 5); MAT.seilM = new THREE.MeshLambertMaterial({ color: 0x4a3a30 });
+const SEIL = new THREE.CylinderGeometry(0.25, 0.25, 1, 5), RING_GEO = new THREE.TorusGeometry(4.6, 0.42, 6, 16); MAT.seilM = new THREE.MeshLambertMaterial({ color: 0x4a3a30 });
 const SCHWELLE = new THREE.BoxGeometry(2.6, 0.18, 0.3), PFEILER = new THREE.CylinderGeometry(1.6, 2.0, 1, 10), PORTAL = new THREE.BoxGeometry(9, 8, 2);
 // Tunnelportal: kleiner Erdhuegel ueber dem Gleis (laenglich, 60 m), vorn ein Betonrahmen mit dunkler Oeffnung; das Gleis taucht darin ab
 const HUEGEL = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), RAHMEN = new THREE.BoxGeometry(1, 1, 1), OEFFNUNG = new THREE.PlaneGeometry(6.4, 6.2);
@@ -354,7 +372,7 @@ function stueckBauen(L, a, linie){
     im.count = k; im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; g.add(im); }
   Q.forEach((p, i) => {
     const glob = a + i;
-    if(p.typ === 'glas' && p.y < -2 && glob % 4 === 0){ const r = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.25, 6, 14), MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
+    if(((p.typ === 'glas' && p.y < -2) || p.kueste) && glob % 2 === 0){ const r = new THREE.Mesh(RING_GEO, MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
     if(p.typ === 'bruecke' && p.y > ISLAND_Y + 6 && glob % 12 === 0){ const h = p.y - (typeof seabedY === 'function' ? seabedY(p.x, p.z) : -30); const pf = new THREE.Mesh(PFEILER, MAT.beton); pf.scale.set(1, h, 1); pf.position.set(p.x, p.y - 0.8 - h / 2, p.z); g.add(pf); p.pfeiler = true; }
     const q = Q[i + 1], unten = (r) => r.y < ISLAND_Y - 1.5;
     if(q && unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z)) && !p.kueste && !q.kueste){
@@ -445,7 +463,7 @@ function bahnSchritt(){
     if(!gebaut.has(key)){ const g = weicheBauen(W); g.position.set(o.ox, 0, o.oz); scene.add(g); gebaut.set(key, g); } });
   for(let i = weichenLampen.length - 1; i >= 0; i--){ const L = weichenLampen[i]; let o = L.lampe; while(o.parent) o = o.parent; if(o !== scene){ weichenLampen.splice(i, 1); continue; }
     L.lampe.material.color.setHex(FS.bahn.weichenStellung[L.W.ex] ? 0x30ff60 : 0xff3030); }
-  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && ![SCHWELLE, PFEILER, PORTAL, HUEGEL, RAHMEN, OEFFNUNG, SEIL].includes(o.geometry) && !Object.values(FLORA).includes(o.geometry)) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
+  for(const [k, g] of gebaut) if(!soll.has(k)){ scene.remove(g); g.traverse(o => { if(o.geometry && ![SCHWELLE, PFEILER, PORTAL, HUEGEL, RAHMEN, OEFFNUNG, SEIL, RING_GEO].includes(o.geometry) && !Object.values(FLORA).includes(o.geometry)) o.geometry.dispose(); if(o.isInstancedMesh) o.dispose(); }); gebaut.delete(k); }
 }
 let takt = 0;
 const camVorher = updateCamera;
