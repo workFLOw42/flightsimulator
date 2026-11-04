@@ -99,8 +99,9 @@ makeHill = function(x, z, rnd, rnd2){
 function fujiPlatz(cx, cz){
   const info = islandInfo(cx, cz); if(!info) return null;
   const R = info.radius, pk = parkLocal(cx, cz), side = pk ? -pk.side : 1, rl = rocketLocal(cx, cz);
-  const r = Math.min(75, R * 0.38, R * 0.55 - 35); if(r < 30) return null;
-  const h = Math.min(60, Math.max(20, r * 0.8)), x = side * R * 0.55;
+  // seit 04.11.2026 weiter aussen: auf dieser Seite liegt der Bahnhof neben der Landebahn (bahn.js BF_X 84 m + Bahnsteig + Rand)
+  const r = Math.min(75, R * 0.38, (R * 0.9 - 102) / 2); if(r < 30) return null;
+  const h = Math.min(60, Math.max(20, r * 0.8)), x = side * (R * 0.9 - r);
   for(const z of [0, 45, -45, 90, -90]){
     if(Math.hypot(x, z) + r > R * 0.95) continue;
     if(rl && Math.hypot(rl.x - x, rl.z - z) < r + PAD_R + 10) continue;
@@ -130,6 +131,8 @@ islandBuildings = function(cx, cz){
   // es Platz fuer Hafen und Bahnhof
   if(e.stadt){ const info = islandInfo(cx, cz);
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.hypot(b.x, b.z) > info.radius * 0.62 && cellRnd(cx, cz, 5800 + i) > 0.33) list.splice(i, 1); } }
+  if(e.stadt && FS.aufGleis){ const info = islandInfo(cx, cz);                      // Tuerme weichen Gleis und Bahnhof (bahn.js)
+    for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && FS.aufGleis(info.wx + b.x, info.wz + b.z, 16)) list.splice(i, 1); } }
   if(e.stadt){ stadtFlughafen(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)

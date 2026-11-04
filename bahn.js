@@ -22,7 +22,8 @@ const RING_ART = ['bruecke', 'glas', 'oeresund', 'glas', 'bruecke', 'oeresund', 
 const EXPRESS_ART = ['bruecke', 'glas', 'oeresund'];
 const DS = 5, STUECK = 80, SICHT = 2600;                      // m je Punkt · Punkte je Baustueck (400 m) · Bauweite
 const Y_BODEN = ISLAND_Y + 0.35, Y_ERDE = -14, Y_GLAS = -24, BR_H = 62, STEIG = 0.11, KORRIDOR = 72, BAHNSTEIG = 150;
-const STEIG_ERDE = 0.3, STEIG_GLAS = 0.16, KUESTE_ERDE = 6;   // Landtunnel unter dem Huegel steil · unter Wasser · Punkte vor dem Strand im Tunnel
+const STEIG_ERDE = 0.3, STEIG_GLAS = 0.16, KUESTE_ERDE = 6;
+const BF_X = KORRIDOR + 12, BF_HALB = 100, QUER_Z = 45;   // Bahnhof: Abstand zur Bahnmitte, halbe Laenge des geraden Stuecks   // Landtunnel unter dem Huegel steil · unter Wasser · Punkte vor dem Strand im Tunnel
 const inselNr = (nr) => { const e = AR.ARCHIPEL[nr - 1]; return { nr, e, x: (e.zelle[0] + e.d[0]) * CELL, z: (e.zelle[1] + e.d[1]) * CELL, r: e.r }; };
 const ALLE = AR.ARCHIPEL.map((e, i) => inselNr(i + 1));
 // Insel unter einem Punkt (Kachel 0): { I, lx, lz } oder null (mit Strand)
@@ -35,7 +36,11 @@ function gesperrt(h, eigene){
   if(!eigene.includes(h.I.nr)) return true;                                   // fremde Insel: unten durch
   if(h.I.e.godzilla) return true;
   if(Math.hypot(h.lx, h.lz) > h.I.r * 0.97) return false;                     // Strand
-  if(Math.abs(h.lx) < KORRIDOR) return true;                                  // Landebahn samt Anflug, Vorfeld, Terminal
+  const rwH = Math.min(260, h.I.r * 1.4) / 2;
+  if(Math.abs(h.lx) < KORRIDOR && Math.abs(h.lz) < rwH + 30) return true;     // Landebahn, Rollweg, Vorfeld (hinter dem Bahnende: ebenerdige Querung)
+  { const cx0 = Math.round(h.I.x / CELL), cz0 = Math.round(h.I.z / CELL), L0 = islandBuildings(cx0, cz0) || [], rl = rocketLocal(cx0, cz0);
+    if(L0.some(b => b.dorf && (b.dorf.art === 'terminal' || b.dorf.art === 'flugturm') && Math.abs(h.lx - b.x) < b.hw + 8 && Math.abs(h.lz - b.z) < b.hw + 8)) return true;
+    if(rl && Math.hypot(h.lx - rl.x, h.lz - rl.z) < 20) return true; }
   const cx = Math.round(h.I.x / CELL), cz = Math.round(h.I.z / CELL);
   const f = (islandBuildings(cx, cz) || []).find(b => b.fuji);
   if(f && Math.hypot(h.lx - f.x, h.lz - f.z) < 30 + f.r1 * 50 + 12) return true;
@@ -50,7 +55,17 @@ function linieBauen(folge, arten){
     const ein = norm(V.x - I.x, V.z - I.z), aus = norm(N.x - I.x, N.z - I.z), nein = norm(I.x - N.x, I.z - N.z);
     const E = { x: I.x + ein.x * I.r * 1.06, z: I.z + ein.z * I.r * 1.06 }, X = { x: I.x + aus.x * I.r * 1.06, z: I.z + aus.z * I.r * 1.06 };
     const N2 = { x: N.x + nein.x * N.r * 1.06, z: N.z + nein.z * N.r * 1.06 };
-    strecke(P, E.x, E.z, X.x, X.z, 'insel', [I.nr]);
+    // Bahnhof neben der Landebahn, gegenueber von Terminal und Vorfeld (Wunsch 04.11.2026: "dann muss man nicht so weit laufen"):
+    // Bahnsteig parallel zur Bahn bei x = -Vorfeldseite * BF_X; das Gleis faehrt vom Strand dorthin, am Bahnsteig entlang, zum naechsten Strand
+    const pk = parkLocal(I.e.zelle[0], I.e.zelle[1]), sx = (pk ? -pk.side : 1) * BF_X, zA = (E.z - I.z) < (X.z - I.z) ? -BF_HALB : BF_HALB;
+    const A = { x: I.x + sx, z: I.z + zA }, Bp = { x: I.x + sx, z: I.z - zA };
+    // liegt der Strandpunkt nicht auf der Bahnhofsseite, quert das Gleis die Bahnachse ebenerdig QUER_Z m hinter dem Bahnende
+    // (Anflugwiese, weit weg von Vorfeld, Terminal und Tower) statt im Tunnel unter dem Flughafen
+    const rwH = Math.min(260, I.r * 1.4) / 2, quer = (Q) => ((Q.x - I.x) * Math.sign(sx) < 30) ? { x: I.x, z: I.z + Math.sign((Q.z - I.z) || zA) * (rwH + QUER_Z) } : null;
+    const KE = quer(E), KX = quer(X);
+    if(KE){ strecke(P, E.x, E.z, KE.x, KE.z, 'insel', [I.nr]); strecke(P, KE.x, KE.z, A.x, A.z, 'insel', [I.nr]); } else strecke(P, E.x, E.z, A.x, A.z, 'insel', [I.nr]);
+    const a0 = P.length; strecke(P, A.x, A.z, Bp.x, Bp.z, 'insel', [I.nr]); for(let j = a0; j < P.length; j++) P[j].bf = I.nr;
+    if(KX){ strecke(P, Bp.x, Bp.z, KX.x, KX.z, 'insel', [I.nr]); strecke(P, KX.x, KX.z, X.x, X.z, 'insel', [I.nr]); } else strecke(P, Bp.x, Bp.z, X.x, X.z, 'insel', [I.nr]);
     strecke(P, X.x, X.z, N2.x, N2.z, arten[k % arten.length], [I.nr, N.nr]);
   }
   runden(P, true);
@@ -116,10 +131,12 @@ function bahnhoefe(P, linie){
   const B = [], n = P.length, stuecke = [];
   let i = 0;
   while(i < n){ if(P[i].typ === 'boden' && P[i].nr){ const a = i, nr = P[i].nr; while(i < n && P[i].typ === 'boden' && P[i].nr === nr) i++; stuecke.push({ a, b: i - 1, nr }); } else i++; }
-  const best = {};
-  for(const s of stuecke) if(!best[s.nr] || s.b - s.a > best[s.nr].b - best[s.nr].a) best[s.nr] = s;
+  const best = {}, wert = (s) => (s.b - s.a) + (P.slice(s.a, s.b + 1).some(p => p.bf === s.nr) ? 1e6 : 0);   // das Stueck neben der Bahn zuerst
+  for(const s of stuecke) if(!best[s.nr] || wert(s) > wert(best[s.nr])) best[s.nr] = s;
   for(const nr in best){
-    const s = best[nr], m = Math.floor((s.a + s.b) / 2), p = P[m], lang = Math.min(BAHNSTEIG, (s.b - s.a) * DS - 10);
+    const s = best[nr], bf = []; for(let j = s.a; j <= s.b; j++) if(P[j].bf === +nr) bf.push(j);
+    const m = bf.length ? bf[Math.floor(bf.length / 2)] : Math.floor((s.a + s.b) / 2), p = P[m];   // Mitte des Stuecks neben der Landebahn
+    const lang = Math.min(BAHNSTEIG, 2 * Math.min(m - s.a, s.b - m) * DS - 10);
     if(lang < 50) continue;
     B.push({ nr: +nr, i: m, x: p.x, z: p.z, ux: p.ux, uz: p.uz, lang, linie, stadt: !!inselNr(+nr).e.stadt });
   }
