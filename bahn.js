@@ -210,7 +210,7 @@ const rk = (gx, gz) => (((gx % NG) + NG) % NG) + ',' + (((gz % NG) + NG) % NG);
 function eintragen(p, art, r){ const x = inKachel(p.x), z = inKachel(p.z), k = rk(Math.floor(x / RZ), Math.floor(z / RZ)); (RASTER.get(k) || RASTER.set(k, []).get(k)).push({ x, z, y: p.y, art, r }); }
 for(const L of Object.values(LINIEN)) L.forEach((p, i) => {
   if(p.typ === 'boden') eintragen(p, 'boden', 3);
-  else if(p.y > ISLAND_Y + 3 && !inselBei(p.x, p.z)){ eintragen(p, 'bruecke', 5); if(i % 12 === 0 && p.typ === 'bruecke' && p.y > ISLAND_Y + 6) eintragen(p, 'pfeiler', 2.6); }
+  else if(p.y > ISLAND_Y + 3 && !inselBei(p.x, p.z)){ eintragen(p, 'bruecke', 7.5); if(i % 12 === 0 && p.typ === 'bruecke' && p.y > ISLAND_Y + 6) eintragen(p, 'pfeiler', 2.6); }
   if(p.typ === 'bruecke' && p.y >= BR_H - 1 && i % 60 === 30) eintragen(p, 'pylon', 8);              // A-Pylon (92 m ueber der Fahrbahn)
   if(p.typ === 'glas' && p.y < ISLAND_Y) eintragen(p, 'glas', 5);                                     // Glasroehre (Radius 4,6 m)
 });
@@ -339,6 +339,7 @@ function floraBauen(g, Q, a){
     ring.add(im); g.add(sw); schwaerme.push({ ring, g, v: (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.2) });
   });
 }
+const FAHRBAHN_B = 14, SEIL_Q = 6.2;                            // Breite der Brueckenfahrbahn, Seil-Einhaengung neben dem Gleis
 const SEIL = new THREE.CylinderGeometry(0.25, 0.25, 1, 5), RING_GEO = new THREE.TorusGeometry(4.6, 0.42, 6, 16); MAT.seilM = new THREE.MeshLambertMaterial({ color: 0x4a3a30 });
 const SCHWELLE = new THREE.BoxGeometry(2.6, 0.18, 0.3), PFEILER = new THREE.CylinderGeometry(1.6, 2.0, 1, 10), PORTAL = new THREE.BoxGeometry(9, 8, 2);
 // Tunnelportal: kleiner Erdhuegel ueber dem Gleis (laenglich, 60 m), vorn ein Betonrahmen mit dunkler Oeffnung; das Gleis taucht darin ab
@@ -359,7 +360,8 @@ function stueckBauen(L, a, linie){
   const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
   auf(band(Q, 3.4, 0.0, (p) => p.typ === 'boden' || p.typ === 'kunst'), linie.startsWith('express') ? MAT.bettExpress : MAT.bett);   // Schotterbett (Express blau)
   if(linie.startsWith('express')) auf(band(Q, 1.2, -0.45, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.bettExpress);   // blauer Streifen auf der Bruecke
-  auf(band(Q, 9, -0.6, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.beton);   // Bruecken-Fahrbahn
+  // Bruecken-Fahrbahn 14 m breit (04.11.2026: mit 9 m trafen die Seile die Auflage nicht); Express 5 cm tiefer (kein Flimmern, wo beide nebeneinander laufen)
+  auf(band(Q, FAHRBAHN_B, linie.startsWith('express') ? -0.65 : -0.6, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.beton);
   for(const s of [-0.75, 0.75]){                                                                     // Schienen
     const R = Q.map(p => ({ x: p.x - p.uz * s, z: p.z + p.ux * s, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ }));
     auf(band(R, 0.12, 0.32, sicht), MAT.schiene);
@@ -394,7 +396,7 @@ function stueckBauen(L, a, linie){
     for(const v of [-1, 1]) for(const s of [-1, 1]) for(let k = 1; k <= 4; k++){
       let j = glob + v * k * 6; if(zu) j = ((j % nL) + nL) % nL; else if(j < 0 || j >= nL) continue;
       const r = L[j]; if(r.typ !== 'bruecke') continue;
-      const a = new THREE.Vector3(s * 3.4, 72 - k * 4, 0), b = lokal(r.x + r.uz * s * 4.4, r.y + 0.5, r.z - r.ux * s * 4.4), m = a.clone().add(b).multiplyScalar(0.5), l = a.distanceTo(b);
+      const a = new THREE.Vector3(s * 3.4, 72 - k * 4, 0), b = lokal(r.x + r.uz * s * SEIL_Q, r.y + 0.5, r.z - r.ux * s * SEIL_Q), m = a.clone().add(b).multiplyScalar(0.5), l = a.distanceTo(b);
       const seil = new THREE.Mesh(SEIL, MAT.seilM); seil.scale.set(1, l, 1); seil.position.copy(m); seil.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); pg.add(seil); }
     g.add(pg);
   }
