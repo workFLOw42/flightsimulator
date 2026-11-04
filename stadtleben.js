@@ -74,14 +74,21 @@ function figur(name){
   if(typeof spurQuelle === 'function') spurQuelle(g, { groesse: STAUB[name] || 1 });   // Staub, Spuren, Wasserringe je Untergrund
   return g;
 }
+// Start (Live-Wunsch 04.11.2026, Bild: alle liefen als Pulk am Terminal): je ein Paar jeder Art nahe dem Flughafen (bleibt dort, heimR),
+// die uebrigen auf der anderen Seite der Insel (weiter als FERN_ANTEIL des groessten Abstands), auf den Flughafen zu – sie kommen einem
+// entgegen und laufen danach frei. Jedes Paar fuer sich: mindestens START_ABSTAND m zu den schon gesetzten.
+const FERN_ANTEIL = 0.6, START_ABSTAND = 40;
 function geherNeu(netz, k){
-  const S = netz.S, H = leben.heim, paar = PAARE[k % PAARE.length];
-  const nah = S.map((s, i) => ({ i, n: amNaechsten(s, H) })).filter(o => o.n.d < leben.art.start);
-  const wahl = nah.length ? nah[Math.floor(Math.random() * nah.length)] : { i: Math.floor(Math.random() * S.length), n: { t: S[0].l / 2 } };
+  const S = netz.S, H = leben.heim, paar = PAARE[k % PAARE.length], nahPaar = k < PAARE.length;
+  const L = []; for(let i = 0; i < S.length; i++) for(let t = 3; t < S[i].l - 3; t += 8){ const x = S[i].ax + S[i].ux * t, z = S[i].az + S[i].uz * t; L.push({ i, t, x, z, d: Math.hypot(x - H.x, z - H.z) }); }
+  const dMax = Math.max(...L.map(o => o.d)), frei = (o) => leben.geher.every(w => Math.hypot(w.g.position.x - o.x, w.g.position.z - o.z) >= START_ABSTAND);
+  let kand = L.filter(o => nahPaar ? o.d < leben.art.start : o.d > dMax * FERN_ANTEIL); if(!kand.length) kand = L;
+  const freieK = kand.filter(frei), wahl = (freieK.length ? freieK : kand)[Math.floor(Math.random() * (freieK.length || kand.length))];
   const i = wahl.i, s = S[i], rand = s.b / 2 - GEH_RAND;
-  const st = Math.max(2, Math.min(s.l - 2, wahl.n.t + (Math.random() - 0.5) * 40));
+  const zuH = ((H.x - wahl.x) * s.ux + (H.z - wahl.z) * s.uz) >= 0 ? 1 : -1;               // Richtung Flughafen auf diesem Stueck
   const g = figur(paar[0]), tier = figur(paar[1]);
-  const w = { g, tier, i, s: st, dir: Math.random() < 0.5 ? 1 : -1, q: (Math.random() < 0.5 ? 1 : -1) * rand, v: 1.0 + Math.random() * 0.6, warte: 0, kehr: 0 };
+  const w = { g, tier, i, s: wahl.t, dir: nahPaar ? (Math.random() < 0.5 ? 1 : -1) : zuH, q: (Math.random() < 0.5 ? 1 : -1) * rand, v: 1.0 + Math.random() * 0.6, warte: 0, kehr: 0,
+    heimR: nahPaar ? leben.art.heim : Infinity };
   const p = lage(S, w); g.position.set(p.x, p.y, p.z); tier.position.set(p.x - s.ux * w.dir * TIER_ABSTAND, p.y, p.z - s.uz * w.dir * TIER_ABSTAND);
   return w;
 }
@@ -93,7 +100,7 @@ function geherSchritt(netz, w, dt){
   if(w.warte > 0){ w.warte -= dt; return; }
   const vor = lage(S, { i: w.i, s: w.s + w.dir * 0.6, q: w.q });
   if(imWeg(vor.x, vor.z, R_MENSCH + 0.35)){ w.warte = 0.4; return; }           // man steht im Weg: kurz warten
-  const p0 = lage(S, w), weit = Math.hypot(p0.x - H.x, p0.z - H.z) > leben.art.heim;
+  const p0 = lage(S, w), weit = Math.hypot(p0.x - H.x, p0.z - H.z) > w.heimR;
   w.kehr -= dt;
   if(weit && w.kehr <= 0 && ((p0.x - H.x) * s.ux + (p0.z - H.z) * s.uz) * w.dir > 0){ w.dir = -w.dir; w.kehr = 6; }   // laeuft weg: umdrehen
   const alt = w.s; w.s += w.dir * w.v * dt;
@@ -181,6 +188,7 @@ function schritt(dt){
   const I = inselHier(), key = I ? I.cx + ',' + I.cz : null;
   if(key !== leben.key){
     aufraeumen(); if(!I) return;
+    if(FS.figurBereit && !PAARE.every(p => p.every(n => FS.figurBereit(n)))) return;   // Modelle noch nicht geladen: spaeter
     leben.key = key; leben.info = I.info; leben.heim = heimVon(I.cx, I.cz, I.info); leben.netz = netzBauen(I.cx, I.cz, I.info);
     const N = leben.netz; if(!N) return;
     const haeuser = (islandBuildings(I.cx, I.cz) || []).filter(b => b.dorf).length;   // alle Bauten des Dorfs (wie die Uebersicht im Test)

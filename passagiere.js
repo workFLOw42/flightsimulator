@@ -36,6 +36,8 @@ function laden(A){
     A.tpl = tpl;
   }, (e) => console.warn('Passagier ' + A.name, e));
 }
+// Ist die Figur schon geladen? (stadtleben.js wartet, bis alle da sind – sonst vergab makePerson(name) reihum eine andere)
+if(window.FS_NEU) window.FS_NEU.figurBereit = (name) => !!ARTEN.find(A => A.name === name && A.tpl);
 // Reihum: Joshi, Samu, Fuchsi, Barki, Joshi, ...
 let reihe = 0;
 const laufend = new Set();
