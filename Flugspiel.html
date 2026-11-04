@@ -6519,7 +6519,7 @@ function updateTransallMission(dt){
 // ================= Airbus: Menschen zwischen Landebahnen transportieren =================
 // Prinzip GENAU wie Transall-Kisten: auf einer Bahn STEHEN lädt graduell 4 Menschen ein (2 s = 4).
 // Ist der Airbus voll und steht auf der ZIEL-Bahn, steigen sie aus -> 👍, neues Ziel.
-const PAX_MAX = 4;          // max. Passagiere
+const PAX_MAX = 5;          // max. Passagiere (seit 04.11.2026: HCH, Joshi, Samu, Fuchsi, Barki – passagiere.js / ladung.js)
 const PAX_LOAD_TIME = 2;    // Sekunden Stehen für volle Ladung (4 Menschen)
 let paxLoad = 0;            // eingestiegene Menschen (0..4)
 let paxLoadT = 0;           // Ladefortschritt (Sekunden gestanden)
@@ -16116,6 +16116,7 @@ requestAnimationFrame(loop);
 <script src="flugspiel_neu.js"></script>
 <script src="fgr_glb.js"></script>
 <script src="fgr.js"></script>
+<script src="hch_glb.js"></script>
 <script src="joshi_glb.js"></script>
 <script src="samu_glb.js"></script>
 <script src="fuchsi_glb.js"></script>

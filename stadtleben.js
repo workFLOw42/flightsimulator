@@ -13,13 +13,13 @@
 'use strict';
 const FS = window.FS_NEU;
 if(!FS) return;
-const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki']];
+const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki'], ['HCH']];   // Gruppen; HCH (vierte Person, 04.11.2026) allein
 // Wie oft (Live-Wunsch 04.11.2026): jede Figur 2x im Dorf, 4x in der kleinen Stadt (Dorf ab KLEINSTADT Haeusern), 8x in der Wolkenkratzer-
 // stadt – also doppelt so viele Paare; Feuerwehrautos 1 / 2 / 6. HEIM_R / START_R: m um den Flughafen, in der grossen Stadt weiter.
-const ART = { dorf: { paare: 4, autos: 1, heim: 150, start: 120 }, kleinstadt: { paare: 8, autos: 2, heim: 150, start: 120 }, stadt: { paare: 16, autos: 6, heim: 220, start: 160 } };
+const ART = { dorf: { je: 2, autos: 1, heim: 150, start: 120 }, kleinstadt: { je: 4, autos: 2, heim: 150, start: 120 }, stadt: { je: 8, autos: 6, heim: 220, start: 160 } };   // je: wie oft jede Gruppe
 const KLEINSTADT = 40, GEH_RAND = 0.9, GEH_ABBIEGEN = 0.4, AUTO_V = 7, AUTO_ABBIEGEN = 0.5, AUTO_FOLGE = 14;
 const R_MENSCH = 0.55, R_TIER = 0.45, AUTO_HALB = { b: 1.5, l: 4.3 };   // Grenzen (die eigene Figur hat selbst etwa 0,3 m)
-const SCHATTEN = { Joshi: 0.6, Samu: 0.7, Fuchsi: 0.5, Barki: 0.5 }, STAUB = { Joshi: 1.1, Samu: 1.3, Fuchsi: 0.9, Barki: 0.8 };
+const SCHATTEN = { HCH: 0.7, Joshi: 0.6, Samu: 0.7, Fuchsi: 0.5, Barki: 0.5 }, STAUB = { HCH: 1.3, Joshi: 1.1, Samu: 1.3, Fuchsi: 0.9, Barki: 0.8 };
 const leben = { key: null, geher: [], autos: [], netz: null, info: null, heim: null, art: ART.dorf };
 FS.stadtleben = leben;
 
@@ -86,10 +86,10 @@ function geherNeu(netz, k){
   const freieK = kand.filter(frei), wahl = (freieK.length ? freieK : kand)[Math.floor(Math.random() * (freieK.length || kand.length))];
   const i = wahl.i, s = S[i], rand = s.b / 2 - GEH_RAND;
   const zuH = ((H.x - wahl.x) * s.ux + (H.z - wahl.z) * s.uz) >= 0 ? 1 : -1;               // Richtung Flughafen auf diesem Stueck
-  const g = figur(paar[0]), tier = figur(paar[1]);
+  const g = figur(paar[0]), tier = paar[1] ? figur(paar[1]) : null;
   const w = { g, tier, i, s: wahl.t, dir: nahPaar ? (Math.random() < 0.5 ? 1 : -1) : zuH, q: (Math.random() < 0.5 ? 1 : -1) * rand, v: 1.0 + Math.random() * 0.6, warte: 0, kehr: 0,
     heimR: nahPaar ? leben.art.heim : Infinity };
-  const p = lage(S, w), pt = tierZiel(S, w); g.position.set(p.x, p.y, p.z); tier.position.set(pt.x, pt.y, pt.z);
+  const p = lage(S, w), pt = tierZiel(S, w); g.position.set(p.x, p.y, p.z); if(tier) tier.position.set(pt.x, pt.y, pt.z);
   return w;
 }
 // steht die eigene Figur an (x, z)? (dann warten die anderen)
@@ -129,6 +129,7 @@ function geherSchritt(netz, w, dt){
 const TIER_AUSSEN = 0.7, TIER_HINTER = 0.3;
 function tierZiel(S, w){ return lage(S, { i: w.i, s: w.s - w.dir * TIER_HINTER, q: Math.sign(w.q || 1) * (Math.abs(w.q) + TIER_AUSSEN) }); }
 function tierSchritt(netz, w, dt){
+  if(!w.tier) return;
   const z = tierZiel(netz.S, w), a = w.tier.position, dx = z.x - a.x, dz = z.z - a.z, d = Math.hypot(dx, dz);
   if(d < 0.01) return;
   const schritt = Math.min(d, Math.max(w.v * 1.6, d * 3) * dt), nx = a.x + dx / d * schritt, nz = a.z + dz / d * schritt;
@@ -156,7 +157,7 @@ function autoSchritt(netz, a, dt){
   const S = netz.S; let s = S[a.i];
   a.t += dt;
   const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - AUTO_HALB.b - AUTO_LUFT));   // n zeigt links von u
-  const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position, w.tier.position); }
+  const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position); if(w.tier) anderen.push(w.tier.position); }
   const frei = (spur) => !anderen.some(p => imKorridor(a, s, p.x, p.z, spur));
   const ich = eva.group.position, ichVorn = imKorridor(a, s, ich.x, ich.z, a.q);
   let soll = rechts, halt = ichVorn;
@@ -190,14 +191,14 @@ hitsBuilding = function(x, y, z){
   if(!leben.key || !eva || y > ISLAND_Y + 4) return false;
   for(const w of leben.geher){
     if(Math.hypot(x - w.g.position.x, z - w.g.position.z) < R_MENSCH) return true;
-    if(Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER) return true;
+    if(w.tier && Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER) return true;
   }
   for(const a of leben.autos){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
     const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < AUTO_HALB.b && Math.abs(lz) < AUTO_HALB.l) return true; }
   return false;
 };
 function aufraeumen(){
-  for(const w of leben.geher){ scene.remove(w.g); scene.remove(w.tier); }
+  for(const w of leben.geher){ scene.remove(w.g); if(w.tier) scene.remove(w.tier); }
   for(const a of leben.autos) scene.remove(a.g);
   leben.geher.length = 0; leben.autos.length = 0; leben.key = null; leben.netz = null;
 }
@@ -211,7 +212,7 @@ function schritt(dt){
     const N = leben.netz; if(!N) return;
     const haeuser = (islandBuildings(I.cx, I.cz) || []).filter(b => b.dorf).length;   // alle Bauten des Dorfs (wie die Uebersicht im Test)
     leben.art = N.stadt ? ART.stadt : haeuser >= KLEINSTADT ? ART.kleinstadt : ART.dorf;
-    for(let k = 0; k < leben.art.paare; k++) leben.geher.push(geherNeu(N, k));
+    for(let k = 0; k < leben.art.je * PAARE.length; k++) leben.geher.push(geherNeu(N, k));
     for(let k = 0; k < leben.art.autos; k++){ const a = autoNeu(N); if(a) leben.autos.push(a); }   // d) auf jeder Insel mit Strassen
   }
   const N = leben.netz; if(!N || dt <= 0) return;

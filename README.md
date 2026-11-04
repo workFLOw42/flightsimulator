@@ -1169,6 +1169,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Ring-Billed Gull (sitzend und in Flight), CC-BY-4.0 | **Oregon State University Ecampus** (osuecampus) |
 | Spielfigur FGR (eigenes Foto → Google Gemini → Bambu Lab MakerWorld → Adobe Mixamo, 24 Animationen) | **workFLOw42** |
 | Passagiere im A380: Joshi und Samu (Figuren aus „Das Geheimland“ und „Reise nach Japan“, gleicher Weg wie FGR) | **workFLOw42** |
+| Vierte Person HCH (Passagier im A380, Stadtleben): eigenes Modell (Tripo) → Adobe Mixamo (Gehen, Laufen, Stehen) | **workFLOw42** |
 | Fox (Fuchsi), CC-BY-4.0 | **pxltiger** |
 | Shiba Inu Doggy (Barki), CC-BY-4.0 | **aaadragon** |
 

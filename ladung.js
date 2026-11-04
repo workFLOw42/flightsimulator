@@ -15,7 +15,10 @@ const FS = window.FS_NEU;
 // ============================================================================================================================
 // 1. Ladebalken
 // ============================================================================================================================
-const PAX_SYMBOL = ['🧒', '🧑', '🦊', '🐕'];             // in der Reihenfolge, in der passagiere.js die Figuren vergibt
+// Plaetze in fester Reihenfolge (04.11.2026): HCH zuerst, dann Joshi, Samu, Fuchsi, Barki – wer einsteigt, nimmt den naechsten freien Platz,
+// ausgestiegen wird von vorn (Platz 1 zuerst). Symbole im Ladebalken in derselben Reihenfolge.
+const PAX_FOLGE = ['HCH', 'Joshi', 'Samu', 'Fuchsi', 'Barki'];
+const PAX_SYMBOL = ['👩', '🧒', '🧑', '🦊', '🐕'];
 let el = null, wasserEl = null, zellen = [], modusAlt = '';
 function bauen(){
   el = document.createElement('div');
@@ -34,7 +37,7 @@ function modusSetzen(m){
     rahmen.appendChild(wasserEl); el.appendChild(rahmen);
   } else if(m){
     const reihe = document.createElement('div'); reihe.style.cssText = 'display:flex;gap:6px;';
-    for(let i = 0; i < 4; i++){
+    for(let i = 0; i < (m === 'kisten' ? 4 : PAX_MAX); i++){
       const z = document.createElement('div');
       z.style.cssText = 'width:54px;height:34px;border-radius:6px;background:rgba(255,255,255,.12);display:flex;align-items:center;'
         + 'justify-content:center;font-size:24px;opacity:.25;';
@@ -84,8 +87,8 @@ function terminalBei(x, z){
   return null;
 }
 FS.terminalBei = terminalBei;
-function geherNeu(x, z, einsteiger, T){
-  const g = makePerson(); g.position.set(x, ISLAND_Y, z); scene.add(g);
+function geherNeu(x, z, einsteiger, T, platz){
+  const g = makePerson(PAX_FOLGE[platz % PAX_FOLGE.length]); g.position.set(x, ISLAND_Y, z); scene.add(g);
   const w = { g, einsteiger, ziel: einsteiger ? 'flug' : 'terminal', T };
   geher.push(w); return w;
 }
@@ -98,14 +101,14 @@ updatePax = function(dt){
     if(!halt || halt.key !== T.key) halt = { key: T.key, phase: null, t: 0 };
     const steht = airbusStanding(), tuer = airbusDoorSide(1);
     if(steht){
-      if(halt.phase === null) halt.phase = paxLoad > 0 ? 'aus' : 'ein';
+      if(halt.phase === null){ halt.phase = paxLoad > 0 ? 'aus' : 'ein'; halt.n0 = paxLoad; }   // n0: so viele waren an Bord (Platz 1 steigt zuerst aus)
       halt.t -= dt;
       if(halt.phase === 'aus'){
-        if(paxLoad > 0 && halt.t <= 0){ geherNeu(tuer.x, tuer.z, false, T); paxLoad--; halt.t = PAX_ABSTAND; }
+        if(paxLoad > 0 && halt.t <= 0){ geherNeu(tuer.x, tuer.z, false, T, halt.n0 - paxLoad); paxLoad--; halt.t = PAX_ABSTAND; }
         if(paxLoad === 0){ halt.phase = 'ein'; halt.t = 1.2; }
       } else if(halt.phase === 'ein'){
         const unterwegs = geher.filter(w => w.einsteiger).length;
-        if(paxLoad + unterwegs < PAX_MAX && halt.t <= 0){ geherNeu(T.x, T.z, true, T); halt.t = PAX_ABSTAND; }
+        if(paxLoad + unterwegs < PAX_MAX && halt.t <= 0){ geherNeu(T.x, T.z, true, T, paxLoad + unterwegs); halt.t = PAX_ABSTAND; }
         if(paxLoad >= PAX_MAX && !unterwegs) halt.phase = 'fertig';
       }
       for(const w of geher) if(w.einsteiger) w.ziel = 'flug';                       // (wieder) zur Tuer, wo sie jetzt ist

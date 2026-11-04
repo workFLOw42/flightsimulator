@@ -6,6 +6,7 @@
 'use strict';
 const PAX_T = 5;                                   // s fuer die 14 m (statt 1,5 s)
 const ARTEN = [
+  { name: 'HCH',    daten: 'HCH_GLB',    hoch: 1.65, gehen: 'walk', rennen: 'run', stehen: 'idle', mensch: true },   // vierte Person (04.11.2026), steigt zuerst ein
   { name: 'Joshi',  daten: 'JOSHI_GLB',  hoch: 1.20, gehen: 'walk', rennen: null, mensch: true },
   { name: 'Samu',   daten: 'SAMU_GLB',   hoch: 1.55, gehen: 'walk', rennen: 'run', mensch: true },
   { name: 'Fuchsi', daten: 'FUCHSI_GLB', lang: 0.90, gehen: 'Fox_Walk_InPlace', rennen: 'Fox_Run_InPlace', stehen: 'Fox_Idle' },
