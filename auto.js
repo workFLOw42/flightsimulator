@@ -505,12 +505,12 @@ function autoTon(a){
   // Drehzahl, Lautstaerke ausgeglichen, auto_snd.js), mit der Fahrt etwas hoeher und lauter; das Standgas nur im Stand und beim Anfahren
   // (bis FAHRT_AB der Hoechstfahrt uebergeblendet).
   // Weicher Uebergang (Live-Wunsch 04.11.2026): ueber das erste Viertel der Hoechstfahrt, leistungsgleich (cos/sin, keine Delle in der
-  // Mitte); das Standgas (~66 Hz) steigt dabei auf die Tonhoehe der Fahrschleife beim Anfahren (~92 Hz = Rate 0,7 von 132 Hz)
+  // Mitte). Fahren ist seit 04.11.2026 das gleichmaessige Blubbern ("engine-47745", ~22 Hz): mit der Fahrt etwas schneller und lauter.
   const FAHRT_AB = 0.25, fahr = klemme(f / FAHRT_AB, 0, 1), wl = Math.cos(fahr * Math.PI / 2), wf = Math.sin(fahr * Math.PI / 2);
   TON.q.leer.g.gain.setTargetAtTime(an ? TON.VOL * wl : 0, t, 0.3);
-  TON.q.fahrt.g.gain.setTargetAtTime(an ? TON.VOL * (0.75 + 0.35 * f) * wf : 0, t, 0.3);
-  TON.q.leer.s.playbackRate.setTargetAtTime(tief * (1 + 0.4 * fahr), t, 0.4);
-  TON.q.fahrt.s.playbackRate.setTargetAtTime(tief * (0.7 + 0.45 * f), t, 0.5);
+  TON.q.fahrt.g.gain.setTargetAtTime(an ? TON.VOL * (0.8 + 0.3 * f) * wf : 0, t, 0.3);
+  TON.q.leer.s.playbackRate.setTargetAtTime(tief * (1 + 0.2 * fahr), t, 0.4);
+  TON.q.fahrt.s.playbackRate.setTargetAtTime(tief * (0.85 + 0.4 * f), t, 0.5);
 }
 
 // ---- jedes Bild ------------------------------------------------------------------------------------------------------------------
