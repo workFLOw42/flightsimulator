@@ -129,6 +129,7 @@ function wahlbereich(){
 function fahren(dt){
   const e = eingabe(dt);
   const ziel = zug.schub * V_MAX;
+  zug.bremst = !!e.bremse;                                               // Balken: beim Bremsen ganz rot (wie der Standard)
   if(e.bremse) zug.v = Math.max(0, zug.v - BREMS * dt);
   else if(zug.v < ziel) zug.v = Math.min(ziel, zug.v + BESCHL * dt);
   else zug.v = Math.max(ziel, zug.v - ROLL * dt - (zug.v - ziel) * 0.05 * dt);
@@ -294,9 +295,9 @@ function balkenZeigen(an){
   if(balken.dataset.stil !== stil){ balken.dataset.stil = stil; balken.style.cssText = stil; }
   balken.style.display = 'flex'; balken.style.opacity = Math.max(0, Math.min(1, 1 - (balkenZeit - BALKEN_SICHT) / BALKEN_AUS)).toFixed(2);
   const gap = parseFloat(balken.style.gap) || 2;
-  if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.schub, gap);
+  if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.bremst ? -1 : zug.schub, gap);   // -1 = Bremse: alle Segmente rot (Engine SCHUB_BREMSE)
   const st = Math.round(zug.schub * 10), kmh = Math.round(zug.v * 3.6) + ' km/h';
-  balkenSeg.forEach((q, i) => { const t = (st >= 1 ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
+  balkenSeg.forEach((q, i) => { const t = (st >= 1 && !zug.bremst ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
 }
 function tafelStellen(H){
   if(!tafel){ const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');

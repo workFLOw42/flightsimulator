@@ -529,11 +529,21 @@ function schirmAuf(){
   figurAnim('hang', 0.3, 1);
   SP.v.y = Math.max(SP.v.y, -20);
 }
+// Einsatz ohne eigenen Absturz (der verlassene Flieger schlaegt allein auf): die Engine raeumt Feuerwehr und Sirene nur im
+// Absturz-Reset ab (state.crashed, 3 s) – hier lief die Sirene endlos weiter (Live-Wunsch 04.11.2026). Eigener Takt: EINSATZ_T s
+// loeschen, dann abziehen.
+const EINSATZ_T = 6; FS.einsatzT = 0;
+function einsatzSchritt(dt){
+  if(!(FS.einsatzT > 0)) return;
+  if(state.crashed){ FS.einsatzT = 0; return; }          // eigener Absturz: ab hier macht es die Engine
+  updateRescue(dt); FS.einsatzT -= dt;
+  if(FS.einsatzT <= 0) clearRescue();
+}
 function sprungSchritt(dt){
   const f = SP.flieger;
   if(f){ f.t += dt;
     if(f.faellt){ f.v.y -= 26 * dt; f.g.rotateX(1.0 * dt); f.g.rotateY(1.4 * dt); f.g.rotateZ(2.2 * dt);
-      if(f.g.position.y + f.v.y * dt <= surfaceY(f.g.position.x, f.g.position.z)){ playCrash(); crashRescue(f.g.position.x, f.g.position.z, isOnLand(f.g.position.x, f.g.position.z)); scene.remove(f.g); SP.flieger = null; } }
+      if(f.g.position.y + f.v.y * dt <= surfaceY(f.g.position.x, f.g.position.z)){ playCrash(); crashRescue(f.g.position.x, f.g.position.z, isOnLand(f.g.position.x, f.g.position.z)); FS.einsatzT = EINSATZ_T; scene.remove(f.g); SP.flieger = null; } }
     if(SP.flieger){ f.g.position.addScaledVector(f.v, dt); if(f.t > 14 && !f.faellt){ scene.remove(f.g); SP.flieger = null; } } }
   SP.t += dt;
   const st = sprungStick(), p = SP.g.position, h = p.y - bodenUnter(p.x, p.z);
@@ -821,6 +831,7 @@ updateCamera = function(){
   schrittTon();
   updateBoote(dt);
   aktionXTakt();
+  einsatzSchritt(dt);
   if(SP.aktiv && SP.g){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; sprungKamera(); }
   else if(eva && sw.aktiv){ schwimmKamera(dt); tanzW = 0; tanzCam = null; }
   else { schwimmCam = null; tanzKamera(dt); }
