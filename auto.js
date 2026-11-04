@@ -486,11 +486,17 @@ function autoTon(a){
     }).catch(() => { TON.laedt = false; }); }
   if(!TON.q) return;
   const t = audioCtx.currentTime, T = a ? TYP[a.typ] : null, f = a ? klemme(Math.abs(a.v) / T.VMAX, 0, 1) : 0;
-  const gas = a ? klemme(Math.abs(state.throttle), 0, 1) : 0, tief = a && a.typ === 'feuer' ? TON.TIEF : 1;
-  const zieh = klemme(f * 1.4 + gas * 0.25, 0, 1);              // Anteil "Fahren": mit der Fahrt, beim Gasgeben etwas frueher
-  TON.q.leer.g.gain.setTargetAtTime(an ? TON.VOL * (1 - zieh * 0.85) : 0, t, 0.15);
-  TON.q.fahrt.g.gain.setTargetAtTime(an ? TON.VOL * zieh : 0, t, 0.15);
-  TON.q.leer.s.playbackRate.setTargetAtTime(tief * (1 + 0.25 * gas), t, 0.3);
+  const tief = a && a.typ === 'feuer' ? TON.TIEF : 1;
+  // Live-Befund 04.11.2026: gleichmaessiges Fahren kam "in Wellen" – die Fahr-Schleife ist ein Hochdrehen (sie schwillt alle 1,2 s an und ab).
+  // Jetzt: Grundton ist das gleichmaessige Standgas, mit der Fahrt hoeher und lauter (Drehzahl); das Hochdrehen nur, solange beschleunigt
+  // oder gebremst wird (Aenderung der Fahrt, weich gemittelt).
+  const dv = a ? Math.abs(a.v - (TON.vAlt === undefined ? a.v : TON.vAlt)) : 0, jetzt = t, dtT = TON.tAlt ? Math.max(1e-3, jetzt - TON.tAlt) : 0.016;
+  TON.vAlt = a ? a.v : undefined; TON.tAlt = jetzt;
+  TON.acc = (TON.acc || 0) + (dv / dtT - (TON.acc || 0)) * Math.min(1, dtT * 4);
+  const zieh = a ? klemme(TON.acc / (T.ACC * 0.7), 0, 1) : 0;   // Anteil "Hochdrehen": beim Beschleunigen und Bremsen
+  TON.q.leer.g.gain.setTargetAtTime(an ? TON.VOL * (0.75 + 0.35 * f) * (1 - zieh * 0.6) : 0, t, 0.2);
+  TON.q.fahrt.g.gain.setTargetAtTime(an ? TON.VOL * zieh : 0, t, 0.25);
+  TON.q.leer.s.playbackRate.setTargetAtTime(tief * (1 + 1.1 * f), t, 0.4);
   TON.q.fahrt.s.playbackRate.setTargetAtTime(tief * (0.8 + 0.45 * f), t, 0.3);
 }
 
