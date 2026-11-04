@@ -80,7 +80,7 @@ function kuestenTunnel(P, zu){
   for(let i = 0; i < n; i++){ if(P[i].typ !== 'glas') continue;
     for(const s of [-1, 1]){ const j0 = zu ? (i + s + n) % n : i + s; if(j0 < 0 || j0 >= n || P[j0].typ === 'glas') continue;
       for(let k = 1; k <= KUESTE_ERDE; k++){ const j = zu ? (i + s * k + n * 4) % n : i + s * k; if(j < 0 || j >= n) break; const q = P[j];
-        if(q.typ === 'glas' || q.fest) break; if(!inselBei(q.x, q.z)) continue; if(q.typ === 'boden'){ q.typ = 'erde'; q.soll = Y_ERDE; q.nr = 0; } } } }
+        if(q.typ === 'glas' || q.fest) break; if(!inselBei(q.x, q.z)) continue; if(q.typ === 'boden'){ q.typ = 'erde'; q.soll = Y_ERDE; q.nr = 0; q.kueste = true; } } } }
 }
 function bogen(P, X, dA, E, dB, art, eigene){
   const L = Math.hypot(E.x - X.x, E.z - X.z), k = 0.42 * L;
@@ -215,7 +215,7 @@ for(const L of Object.values(LINIEN)) L.forEach((p, i) => {
   if(p.typ === 'glas' && p.y < ISLAND_Y) eintragen(p, 'glas', 5);                                     // Glasroehre (Radius 4,6 m)
 });
 for(const L of Object.values(LINIEN)) L.forEach((p, i) => { const q = L[i + 1]; if(!q) return; const unten = (r) => r.y < ISLAND_Y - 1.5;
-  if(unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z))){ const ux = unten(q) ? p.ux : -p.ux, uz = unten(q) ? p.uz : -p.uz, o = unten(q) ? p : q;
+  if(unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z)) && !p.kueste && !q.kueste){ const ux = unten(q) ? p.ux : -p.ux, uz = unten(q) ? p.uz : -p.uz, o = unten(q) ? p : q;
     for(const t of [10, 25, 40, 55]) eintragen({ x: o.x + ux * t, z: o.z + uz * t, y: ISLAND_Y + 9 }, 'huegel', 14); } });
 for(const b of BAHNHOF) for(let s = -b.lang / 2; s <= b.lang / 2; s += 5) for(const q of [-6, 6]) eintragen({ x: b.x + b.ux * s - b.uz * q, z: b.z + b.uz * s + b.ux * q, y: Y_BODEN }, 'steig', 4.5);
 function nahe(x, z, f){
@@ -329,9 +329,9 @@ MAT.huegel = new THREE.MeshLambertMaterial({ color: 0x5c8a3e }); MAT.loch = new 
 function huegelPortal(p, q, hinein){
   const ux = hinein ? p.ux : -p.ux, uz = hinein ? p.uz : -p.uz, o = hinein ? p : q;      // Blick in den Tunnel hinein
   const pg = new THREE.Group(); pg.position.set(o.x, ISLAND_Y, o.z); pg.rotation.y = Math.atan2(ux, uz);
-  const h = new THREE.Mesh(HUEGEL, MAT.huegel); h.scale.set(15, 10, 34); h.position.z = 32; h.castShadow = true; h.receiveShadow = true; pg.add(h);
-  for(const [sx, sy, sz, x, y] of [[1.2, 7.4, 2.2, -3.8, 3.7], [1.2, 7.4, 2.2, 3.8, 3.7], [8.8, 1.4, 2.2, 0, 7.2]]){ const r = new THREE.Mesh(RAHMEN, MAT.portal); r.scale.set(sx, sy, sz); r.position.set(x, y, 0.6); pg.add(r); }
-  const l = new THREE.Mesh(OEFFNUNG, MAT.loch); l.position.set(0, 3.1, 1.2); pg.add(l);
+  const h = new THREE.Mesh(HUEGEL, MAT.huegel); h.scale.set(15, 10, 34); h.position.z = 36;   // Vorderkante bei z = 2: Rahmen und Oeffnung davor sichtbar h.castShadow = true; h.receiveShadow = true; pg.add(h);
+  for(const [sx, sy, sz, x, y] of [[1.2, 7.4, 2.2, -3.8, 3.7], [1.2, 7.4, 2.2, 3.8, 3.7], [8.8, 1.4, 2.2, 0, 7.2]]){ const r = new THREE.Mesh(RAHMEN, MAT.portal); r.scale.set(sx, sy, sz); r.position.set(x, y, 0.4); pg.add(r); }
+  const l = new THREE.Mesh(OEFFNUNG, MAT.loch); l.position.set(0, 3.1, 0.9); pg.add(l);
   return pg;
 }
 function stueckBauen(L, a, linie){
@@ -346,7 +346,7 @@ function stueckBauen(L, a, linie){
     const R = Q.map(p => ({ x: p.x - p.uz * s, z: p.z + p.ux * s, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ }));
     auf(band(R, 0.12, 0.32, sicht), MAT.schiene);
   }
-  auf(roehre(Q, 4.6, (p) => p.typ === 'glas' && p.y < ISLAND_Y), MAT.glas);                                // Glastunnel
+  auf(roehre(Q, 4.6, (p) => (p.typ === 'glas' && p.y < ISLAND_Y) || p.kueste), MAT.glas);   // am Strand beginnt die Glasroehre (04.11.2026)                                // Glastunnel
   // Schwellen alle 2 Punkte (10 m wirken bei der Geschwindigkeit wie ein Gleis; naeher ist mehr Last), Glasringe, Pfeiler, Portale
   const sch = Q.filter((p, i) => i % 1 === 0 && sicht(p)), m4 = new THREE.Matrix4(), qd = new THREE.Quaternion(), ach = new THREE.Vector3(0, 1, 0);
   if(sch.length){ const im = new THREE.InstancedMesh(SCHWELLE, MAT.schwelle, sch.length * 2);
@@ -357,7 +357,7 @@ function stueckBauen(L, a, linie){
     if(p.typ === 'glas' && p.y < -2 && glob % 4 === 0){ const r = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.25, 6, 14), MAT.glasRing); r.position.set(p.x, p.y + 2.2, p.z); r.rotation.y = Math.atan2(p.ux, p.uz); g.add(r); }
     if(p.typ === 'bruecke' && p.y > ISLAND_Y + 6 && glob % 12 === 0){ const h = p.y - (typeof seabedY === 'function' ? seabedY(p.x, p.z) : -30); const pf = new THREE.Mesh(PFEILER, MAT.beton); pf.scale.set(1, h, 1); pf.position.set(p.x, p.y - 0.8 - h / 2, p.z); g.add(pf); p.pfeiler = true; }
     const q = Q[i + 1], unten = (r) => r.y < ISLAND_Y - 1.5;
-    if(q && unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z))){
+    if(q && unten(p) !== unten(q) && (inselBei(p.x, p.z) || inselBei(q.x, q.z)) && !p.kueste && !q.kueste){
       g.add(huegelPortal(p, q, unten(q))); }
     if(p.kunst && glob % 20 === 0){ const k = new THREE.Mesh(new THREE.CircleGeometry(70, 24), MAT.sand); k.rotation.x = -Math.PI / 2; k.position.set(p.x, ISLAND_Y - 0.1, p.z); g.add(k); }
   });
