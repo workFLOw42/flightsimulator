@@ -374,6 +374,9 @@ function kamera(dt){
   const fx = k.x - w.x, fz = k.z - w.z, l = Math.hypot(fx, fz) || 1;
   _cz.set(k.x + zug.kopie.ox + fx / l * 20, k.y + 3, k.z + zug.kopie.oz + fz / l * 20);
   _ck.set(k.x + zug.kopie.ox - fx / l * 42, k.y + 13, k.z + zug.kopie.oz - fz / l * 42);
+  // LB/RB gehalten (Engine sideView, 04.11.2026): Blick von links bzw. rechts auf den Zug
+  if(typeof sideView !== 'undefined' && sideView){ const lx = fz / l, lz = -fx / l, m = lage(WAGEN);
+    _ck.set(m.x + zug.kopie.ox - lx * sideView * 38, m.y + 9, m.z + zug.kopie.oz - lz * sideView * 38); _cz.set(m.x + zug.kopie.ox, m.y + 2, m.z + zug.kopie.oz); }
   const land = isOnLand(_ck.x, _ck.z) || isOnBeach(_ck.x, _ck.z);
   if(land && k.typ === 'erde') _ck.y = Math.max(_ck.y, ISLAND_Y + 16);         // im Tunnel unter der Insel: ueber dem Boden bleiben
   if(!kamWeich) kamWeich = _ck.clone(); else kamWeich.lerp(_ck, Math.min(1, dt * 4));

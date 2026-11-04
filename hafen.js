@@ -36,9 +36,10 @@ const naechsteStadt = (nr) => REIHE[(REIHE.indexOf(nr) + 1) % REIHE.length];
 const KAI_X = 14.5;               // Kaikante (SFG 12: dort ragten die Lager-Container ueber die Kante)
 const KAI_Y = ISLAND_Y + 2.2;     // Kaihoehe (2,5 m wie SFG)
 const KAI_IN = -70, RAMPE_IN = -82, KAI_L = 160, KAI_GRUND = -10;   // Kai bis x -70, Rampe bis -82 hinunter auf die Wiese
-// TIEFER (Live-Wunsch 04.11.2026, Bild: Schraube und Ruder ragten aus dem Wasser): das Schiff liegt 1 m tiefer – Modell, Laderaumboden
-// und Gangway gemeinsam, damit Container und Kran stimmen
-const TIEFER = 1.0;
+// TIEFER (Live-Wunsch 04.11.2026, Bild: Schraube und Ruder ragten aus dem Wasser): Modell, Laderaumboden und Gangway gemeinsam tiefer,
+// damit Container und Kran stimmen. Gemessen (C:/tmp/fz/schiff_heck.py): Schraube 2..6 m, Ruderoeffnung bis 7 m ueber dem Kiel – die
+// Wasserlinie liegt jetzt 8 m ueber dem Kiel (Kiel bei SCHIFF_Y = -8), so bleibt das Heck auch auf der Welle unter Wasser.
+const TIEFER = 4.8;
 const DECK_Y = 7 - TIEFER;         // Boden des Laderaums
 const SCHIFF_X = 31, SCHIFF_Y = -3.2 - TIEFER, SCHIFF_L = 96;   // Schiffsmitte, Lage im Wasser, Laenge
 const RUMPF = { x0: 18, x1: 44, z: 48, h: 29 };       // Rumpf fuer Grenzen (Modell gemessen: 26,2 m breit, Aufbau hinten bis 28,6 m)
@@ -934,6 +935,8 @@ function fahrtKamera(dt){
   const fx = Math.sin(fahrt.psi), fz = Math.cos(fahrt.psi);
   _fk.set(fahrt.x - fx * 120, 48, fahrt.z - fz * 120);
   _fz.set(fahrt.x + fx * 40, 8, fahrt.z + fz * 40);
+  // LB/RB gehalten (Engine sideView, Live-Wunsch 04.11.2026): Blick von links bzw. rechts aufs Schiff – links von der Fahrt ist (fz, -fx)
+  if(typeof sideView !== 'undefined' && sideView){ const lx = fz, lz = -fx; _fk.set(fahrt.x - lx * sideView * 110 - fx * 15, 40, fahrt.z - lz * sideView * 110 - fz * 15); _fz.set(fahrt.x, 10, fahrt.z); }
   if(!fahrt.kam) fahrt.kam = _fk.clone(); else fahrt.kam.lerp(_fk, Math.min(1, dt * 2.5));
   camera.position.copy(fahrt.kam); camera.up.set(0, 1, 0); camera.lookAt(_fz);
 }
