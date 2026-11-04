@@ -117,7 +117,6 @@ window.LADEBILD = { weg: false, updateLaedt: false,
 <script src="transall_glb.js"></script>
 <script src="parachute_glb.js"></script>
 <script src="chute2_glb.js"></script>
-<script src="falcon_glb.js"></script>
 <script src="astronaut_glb.js"></script>
 <script src="boat_glb.js"></script>
 <script src="dinghy_glb.js"></script>
@@ -145,14 +144,8 @@ window.LADEBILD = { weg: false, updateLaedt: false,
 <script src="moonbase_glb.js"></script>
 <script src="iss_glb.js"></script>
 <script src="shuttle_glb.js"></script>
-<script src="razor_glb.js"></script>
-<script src="serenity_glb.js"></script>
 <script src="rover_glb.js"></script>
 <script src="lunar_glb.js"></script>
-<script src="deathstar_glb.js"></script>
-<script src="hangar_glb.js"></script>
-<script src="destroyer_glb.js"></script>
-<script src="enterprise_glb.js"></script>
 <script src="rocket_glb.js"></script>
 <script src="pad_glb.js"></script>
 <script src="orca_glb.js"></script>
@@ -9260,10 +9253,9 @@ const BODY_DEFS = [
   { key:'moon', r:12000,  dist:150000, yaw: 0,    up:0.35, sym:'🌙', land:true  },
   { key:'mars', r:30000,  dist:400000, yaw: 2.1,  up:0.50, sym:'🔴', land:true  },
   { key:'sun',  r:120000, dist:900000, yaw:-2.1,  up:0.80, sym:'☀️', land:false },
-  { key:'death',r:20000,  dist:250000, yaw: 1.05, up:0.45, sym:'',   land:true  },   // Hangar-Landung   // bewusst ohne Symbol
+  // Todesstern (seit 04.11.2026 entfernt: Weltraum aufgeraeumt – kein Todesstern, Hangar, Sternenzerstoerer, nur noch KI-X-Wings, Shuttle, Ariane)
 ];
-const BODY_GLB = { moon:()=>window.MOON_GLB, mars:()=>window.MARS_GLB, sun:()=>window.SUN_GLB,
-                   death:()=>window.DEATHSTAR_GLB };
+const BODY_GLB = { moon:()=>window.MOON_GLB, mars:()=>window.MARS_GLB, sun:()=>window.SUN_GLB };
 const bodies = BODY_DEFS.map(def => ({ def, obj:null, center:new THREE.Vector3() }));
 const bodyOf = (key)=> bodies.find(b => b.def.key === key);
 
@@ -9546,8 +9538,7 @@ function preloadSpace(){
     lunarObj = g;
   });
   preloadShips();
-  preloadHangar();
-  preloadDestroyer();
+  // preloadHangar(), preloadDestroyer() (seit 04.11.2026 entfernt: Weltraum aufgeraeumt – kein Todesstern, Hangar, Sternenzerstoerer, nur noch KI-X-Wings, Shuttle, Ariane)
 }
 // Hyperraum-Ring (Spacedrive-Torus): liegt im Modell flach in der XZ-Ebene, wird aufgestellt und
 // zentriert, damit er als Röhre um den Flieger sitzt. Eigenes additives Material -> leuchtet immer.
@@ -11275,17 +11266,7 @@ function nearestDestroyer(from){
 // (PAD_LEN), sonst wäre die Enterprise dort 26-mal so groß wie die Razor Crest.
 const SHIP_DEFS = [
   { key:'shuttle',    glb:()=>window.SHUTTLE_GLB,    len:37,  rot:[0, Math.PI, 0],    count:9 },
-  // Razor Crest: 24,27 m laut Wookieepedia (war 30). Serenity: 82,1 m laut den offiziellen
-  // Blueprints (war 60) — sie ist also größer als gedacht, nicht kleiner.
-  { key:'razor',      glb:()=>window.RAZOR_GLB,      len:24.27, rot:[Math.PI/2, 0, 0],  count:6 },
-  { key:'serenity',   glb:()=>window.SERENITY_GLB,   len:82.1,  rot:[0, -Math.PI/2, 0], count:2 },
-  { key:'enterprise', glb:()=>window.ENTERPRISE_GLB, len:640, rot:[0, Math.PI, 0],    count:2 },
-  // Millennium Falcon (by jay2307). 40 m Länge wie gewünscht — im Kanon sind es 34,75 m, das Modell
-  // ist mit 4,38:1 (Länge:Höhe) etwas bauchiger als die genannten 40 × 8 m, bei 40 m Länge wird es
-  // also 9,1 m hoch. Die Länge zählt, weil sie das ist, was man im Vergleich zu anderen Schiffen sieht.
-  // Im Modell liegt die Längsachse auf X (ausgemessen: 359,8 × 82,1 × 270,1 roh) — also um 90°
-  // drehen, damit die Nase wie bei allen anderen auf -Z zeigt.
-  { key:'falcon',     glb:()=>window.FALCON_GLB,     len:40,  rot:[0, Math.PI/2, 0],  count:4 },
+  // Razor Crest, Serenity, Enterprise, Millennium Falcon (seit 04.11.2026 entfernt: Weltraum aufgeraeumt – kein Todesstern, Hangar, Sternenzerstoerer, nur noch KI-X-Wings, Shuttle, Ariane)
   // Die Ariane 6 von den Inseln — sie steigt dort ins All und zieht hier oben weiter ihre Bahn.
   // Sie ist AUFRECHT modelliert (Längsachse Y, 62 m gemessen), alle anderen liegen waagerecht mit
   // der Nase auf -Z. Deshalb -90 Grad um X: sonst flöge sie mit der Spitze nach oben seitwärts
@@ -11336,7 +11317,7 @@ function placeShip(s){
   // Gemischt: negativ = etwas schneller als der Spieler (überholt ihn langsam), positiv = langsamer
   // (wird überholt). Zusammen mit dem eigenen Kurs zieht mancher auch einfach quer durchs Bild.
   s.lag = -0.06 + Math.random()*0.20;
-  s.dock = Math.random() < 0.2;         // Anflug auf einen Star Destroyer statt freier Bahn
+  s.dock = false;                       // (Anflug auf einen Star Destroyer: entfernt 04.11.2026)
   s.obj.visible = true;
 }
 // (Hier stand eine Leuchtsäule über der ISS. Sie war nur nötig, weil die Station mit 120 m zu klein
@@ -11349,17 +11330,7 @@ function updateShips(dt){
   // 92 % seines Tempos plus ihrem eigenen langsamen Kurs; ist sie doch zu weit weg, kommt die
   // nächste Station in Sichtweite vorbei.
   issCenter.addScaledVector(state.vel, 0.92*dt).addScaledVector(issDrift, dt);
-  // Anflug auf die Station: sie ist wie Todesstern und Star Destroyer anfliegbar — nur wenn ihr
-  // Modell auch wirklich zu sehen ist, sonst dockte man an einer unsichtbaren Station an.
-  if(issObj && issObj.visible && issCenter.distanceTo(state.pos) < ISS_DOCK){
-    // Am JETPACK ueber evaEndJetToHangar andocken, nicht direkt ueber enterHangar: das beendet das
-    // Jetpack sauber und stellt den Astronauten in die Halle. Direkt gerufen blieb eva.jet an, der
-    // Ort wechselte im Hintergrund, und enterHangar setzte state.throttle auf VTOL_HOVER — das war
-    // der gemeldete Ruecksprung „er geht staendig zurueck auf 20 %", inklusive des Gefuehls, nicht
-    // von der ISS wegzukommen: man dockte immer wieder an, ohne es zu merken.
-    if(eva && eva.jet){ evaEndJetToHangar({ pos: issCenter.clone(), up: 400 }); return; }
-    if(enterHangar({ pos: issCenter.clone(), up: 400 })) return;
-  }
+  // (Andocken an der ISS fuehrte in den Hangar des Todessterns – entfernt 04.11.2026, die Station ist Kulisse)
   // Mit 2400 m Größe ist sie auch auf 15 km noch gut zu erkennen (rund 100 px hoch), darf also
   // entsprechend weiter wegtreiben.
   if(issCenter.distanceTo(state.pos) > 15000){
@@ -11369,20 +11340,6 @@ function updateShips(dt){
   }
   for(const s of ships){
     if(!s.obj.visible){ placeShip(s); continue; }
-    // Etwa jedes dritte Schiff steuert einen Star Destroyer an und verschwindet darin — so sieht man
-    // ständig, wie andere den Träger anfliegen.
-    if(s.dock){
-      const d = nearestDestroyer(s.obj.position);
-      if(d){
-        const to = d.obj.position.clone().sub(s.obj.position);
-        const dist = to.length();
-        s.vel.lerp(to.normalize().multiplyScalar(Math.max(260, state.vel.length()*0.9)), Math.min(1, 0.8*dt));
-        s.obj.position.addScaledVector(s.vel, dt);
-        faceAlong(s.obj, s.vel);
-        if(dist < DESTROYER_LEN*0.45){ placeShip(s); }        // eingeflogen -> neu einsetzen
-        continue;
-      }
-    }
     // wie bei den Asteroiden: Tempo des Fliegers minus kleinem Rückstand, dazu der eigene Kurs.
     // So bleiben sie im Blick, statt bei Warp 0,5 sofort nach hinten zu verschwinden.
     const want = state.vel.clone().multiplyScalar(1 - s.lag).add(s.drift);
@@ -12103,7 +12060,6 @@ function cycleModel() {
   spec = PLANE_SPECS[MODEL_NAMES[currentModel]] || DEFAULT_SPEC;
   placeAtStart(MODEL_NAMES[currentModel]);   // neues Flugzeug an passender Startposition am Boden
   // Der X-Wing gehört in den Todesstern-Hangar — auch wenn man ihn per Modellwechsel wieder wählt.
-  if(MODEL_NAMES[currentModel] === 'XWing' && hangarObj) enterHangar();
   // Inseln neu bauen: das Modell, das man SELBST fahrt, darf nicht zusaetzlich als Kulisse dastehen.
   // Beim Vorfeld war das schon so geloest (parkPlaneAt laesst den eigenen Platz frei), aber
   // cycleModel baute die Zellen nie neu — beim Wechsel per Taste blieb der alte Stand stehen.
@@ -12726,8 +12682,8 @@ function toggleSound(){
 
 // ---------- Flugzustand ----------
 function resetPlane() {
-  // Der X-Wing beginnt im Hangar des Todessterns, alle anderen Modelle in der Inselwelt.
-  const toHangar = (MODEL_NAMES[currentModel] === 'XWing') && hangarObj;
+  // Alle Modelle beginnen in der Inselwelt (der Hangar des Todessterns ist seit 04.11.2026 entfernt).
+  const toHangar = false;
   if(locale !== 'earth' && !toHangar) enterEarth();
   state.water = 0;
   state.scoopTime = 0;
@@ -16031,19 +15987,11 @@ function loop(now){
   updateStrandleben(dt);     // Forellen im Flachwasser, Seeloewen am Strand (nur wenn ein Spiel es einschaltet)
   updateSpuren(dt);          // Staub je Untergrund, Ringe und Gischt im Wasser (Spielfigur, Tiere mit spurQuelle)
   updateRockets(dt);         // Raketenstarts auf den Inseln (starten bei Annäherung, steigen ins All)
-  // Erststart: sobald der Hangar geladen IST und danach kurz Ruhe war, beginnt der X-Wing dort.
-  // Die Wartezeit ist nötig, weil beim App-Start noch weitere Modelle nachladen (siehe oben).
-  if(wantHangarStart && hangarObj && MODEL_NAMES[currentModel] === 'XWing' && locale === 'earth'
-     && !state.crashed && state.onGround){
-    hangarStartT -= dt;
-    if(hangarStartT <= 0){ wantHangarStart = false; enterHangar(); }
-  }
   stepGroundFields();        // Höhenraster von Mond und Mars in Häppchen ausmessen
   stepGroundExact();         // exakte Bodenhöhe unter dem Flieger (nur in Bodennähe)
   updateLocale();            // Erde <-> Weltall <-> Mond
   updateWarp(dt);            // Hyperraum aufbauen/abbauen + Ring-Effekt
   updateAsteroids(dt);       // Asteroiden treiben, Laserblitze fliegen, Explosionen verblassen
-  updateDestroyers(dt);      // Star Destroyer im Raum (anfliegbar wie der Todesstern)
   updateShips(dt);           // fremde Raumschiffe ziehen ihre Bahn durchs Weltall
 
   updatePads(dt);            // Start- und Landeverkehr an Mondbasis bzw. Mars-Rover
