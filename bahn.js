@@ -331,6 +331,11 @@ function roehreMaske(mat){
   mat.needsUpdate = true;
 }
 if(typeof ground !== 'undefined' && ground.material) roehreMaske(ground.material);
+// Loch im Inselboden, wo die Roehre am Strand in den Grund geht (Live-Wunsch 04.11.2026: "ein Loch im Sand mit der Groesse des Tunnels,
+// damit man nicht durch den Sand faehrt"): dieselben Kreise auf Sand, Gras und Wueste (gemeinsame Materialien aller Inseln)
+if(typeof sandMat !== 'undefined') roehreMaske(sandMat);
+if(typeof grassMat !== 'undefined') roehreMaske(grassMat);
+if(FS.inselwelt && FS.inselwelt.wuesteMat) roehreMaske(FS.inselwelt.wuesteMat);
 function roehreMaskeSchritt(){
   const cp = camera.position, nah = [];
   if(locale === 'earth') for(const p of DURCHSTICH){ const ox = Math.round((cp.x - p.x) / TK) * TK, oz = Math.round((cp.z - p.z) / TK) * TK, x = p.x + ox, z = p.z + oz, d = Math.hypot(x - cp.x, z - cp.z); if(d < 1500) nah.push([d, x, z]); }
@@ -421,6 +426,7 @@ const hitsBahnVorher = hitsBuilding;
 hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) return true; return locale === 'earth' && trifftBahn(x, y, z); };
 
 // ---- Bauen ------------------------------------------------------------------------------------------------------------------
+const MAT_SAND_MASKE = () => roehreMaske(MAT.sand);                  // kuenstliche Insel: Loch, wo die Roehre abtaucht (unten aufgerufen)
 const MAT = {
   schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
   bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
@@ -430,6 +436,7 @@ const MAT = {
   sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), grund: new THREE.MeshLambertMaterial({ color: 0xb3a27a, side: THREE.DoubleSide }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
   steig: new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }),
   bettExpress: new THREE.MeshLambertMaterial({ color: 0x3f6fa8 }), gelb: new THREE.MeshLambertMaterial({ color: 0xf2c230 }), mast: new THREE.MeshLambertMaterial({ color: 0x444a50 }) };
+MAT_SAND_MASKE();
 // Band entlang der Punkte (Breite b, Hoehe ueber den Punkten dy): ein Streifen mit Stuetzpunkten an jedem Punkt (gekruemmter Horizont)
 function band(Q, b, dy, nurTyp){
   const P = [], I = [];
