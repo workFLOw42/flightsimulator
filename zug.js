@@ -95,9 +95,10 @@ function bahnhofAm(){
 }
 
 // ---- Steuerung ---------------------------------------------------------------------------------------------------------------
-// Schub wie im Flugzeug (Wunsch 04.11.2026: "die Standard-Schubkontrolle"): rechter Stick vor/zurueck bzw. W/S in 10-%-Schritten (gehalten
-// wiederholt), Leertaste = Vollgas, A (Controller) bzw. C = Bremse (halten), X bzw. Taste X = Schub aus. Linker Stick bzw. <-/-> = Gleis.
-const tast = { t: 0, vor: false };
+// Schub wie im Flugzeug (Wunsch 04.11.2026: "die Standard-Schubkontrolle", Engine-Eingabe in Flugspiel.html): rechter Stick vor/zurueck
+// bzw. W/S in 10-%-Schritten (gehalten wiederholt), Leertaste = Vollgas, A (Controller) bzw. C halten = Bremse, beim Loslassen Schub 0;
+// X (Controller) bzw. Shift halten = Boost (100 %), beim Loslassen 50 %; Taste X = Schub aus. Linker Stick bzw. <-/-> = Gleis.
+const tast = { t: 0, vor: false, bremse: false, boost: false };
 function eingabe(dt){
   let stufe = 0, bremse = false, lenk = 0, voll = false, aus = false;
   if(keys['KeyW'] || keys['ArrowUp']) stufe = 1;
@@ -105,18 +106,22 @@ function eingabe(dt){
   if(keys['Space']) voll = true;
   if(keys['KeyC']) bremse = true;
   if(keys['KeyX']) aus = true;
+  let boost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
   if(keys['ArrowLeft'] || keys['KeyA']) lenk -= 1;
   if(keys['ArrowRight'] || keys['KeyD']) lenk += 1;
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1;
     const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.5) lenk = Math.sign(lx);
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) aus = true; }
-  // 10-%-Schritte: sofort beim Druecken, gehalten alle 0,15 s
+    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) boost = true; }
+  // 10-%-Schritte: sofort beim Druecken, gehalten alle 0,35 s (Engine THR_REPEAT_MS)
   tast.t -= dt;
-  if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = tast.vor ? 0.15 : 0.35; }
+  if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = 0.35; }
   tast.vor = !!stufe;
-  if(voll) zug.schub = 1; if(aus) zug.schub = 0;
-  if(stufe || voll || aus || bremse) balkenZeit = 0;                     // Schub betaetigt: Balken wieder ganz sichtbar
+  if(voll || boost) zug.schub = 1; if(aus) zug.schub = 0;
+  if(!bremse && tast.bremse) zug.schub = 0;                               // Bremse losgelassen: Motor aus (wie der Standard)
+  if(!boost && tast.boost) zug.schub = 0.5;                               // Boost losgelassen: 50 % (wie der Standard)
+  tast.bremse = bremse; tast.boost = boost;
+  if(stufe || voll || aus || bremse || boost) balkenZeit = 0;                     // Schub betaetigt: Balken wieder ganz sichtbar
   return { bremse, lenk };
 }
 // Lage zu den Weichen: -1 ausserhalb, sonst Index k des Express-Teils, wenn der Kopf im Wahlbereich (Bahnhof bis Weiche) steht
