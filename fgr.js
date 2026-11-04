@@ -605,10 +605,39 @@ function sprungKamera(){
   const p = SP.g.position, fx = -Math.sin(SP.yaw), fz = -Math.cos(SP.yaw), schirm = SP.phase === 'schirm';
   const hinten = schirm ? 13 : 8, hoch = schirm ? 3.2 : 4.5;
   _cp.set(p.x - fx * hinten, p.y + hoch, p.z - fz * hinten);
+  // LB/RB gehalten (Engine sideView, Live-Wunsch 04.11.2026): Blick von links bzw. rechts auf die Figur – links der Blickrichtung ist (fz, -fx)
+  const seite = typeof sideView !== 'undefined' ? sideView : 0;
+  if(seite){ const ab = schirm ? 14 : 10; _cp.set(p.x - fz * seite * ab, p.y + (schirm ? 1.5 : 1), p.z + fx * seite * ab); }
   const w = schirm ? 0.12 : 0.3;
   SP.cam.x += (_cp.x - SP.cam.x) * w; SP.cam.z += (_cp.z - SP.cam.z) * w; SP.cam.y = Math.max(_cp.y, bodenUnter(SP.cam.x, SP.cam.z) + 3);
   camera.position.copy(SP.cam); camera.up.set(0, 1, 0);
-  camera.lookAt(p.x + fx * 5, p.y + (schirm ? 0.4 : -2.5), p.z + fz * 5);
+  if(seite) camera.lookAt(p.x, p.y + (schirm ? 1.5 : 0), p.z);
+  else camera.lookAt(p.x + fx * 5, p.y + (schirm ? 0.4 : -2.5), p.z + fz * 5);
+}
+// Windfaeden im freien Fall und im Flug (Live-Wunsch 04.11.2026, wie beim Segeln): feine Striche in der Luft, die an der Figur vorbeiziehen.
+// Sie stehen in der Luft still und liegen laengs der Bewegung (senkrecht UND waagerecht: SP.v) – faellt man, kommen sie von schraeg vorn
+// unten und ziehen nach oben vorbei. Erst ab WIND_AB m/s, weich ein- und ausgeblendet; am Schirm (7 m/s) keine.
+const WIND_N = 34, WIND_AB = 18, WIND_OPAZ = 0.55, _wv = new THREE.Vector3(), _wq = new THREE.Vector3(), _wr = new THREE.Vector3();
+let windL = null, windPos = null; const windT = [];
+function windFaeden(dt){
+  if(!windL){ windPos = new Float32Array(WIND_N * 6); const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(windPos, 3));
+    windL = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+    windL.frustumCulled = false; windL.userData.deko = true; scene.add(windL); for(let i = 0; i < WIND_N; i++) windT.push({ x: 0, y: 0, z: 0, neu: true }); }
+  const an = SP.aktiv && SP.g && SP.phase !== 'schirm', v = an ? SP.v.length() : 0, st = Math.max(0, Math.min(1, (v - WIND_AB) / 15));
+  windL.material.opacity += (WIND_OPAZ * st - windL.material.opacity) * Math.min(1, dt * 3);
+  windL.visible = windL.material.opacity > 0.005;
+  if(!windL.visible || !SP.g || v < 1){ for(const w of windT) w.neu = true; return; }
+  const p = SP.g.position, d = _wv.copy(SP.v).divideScalar(v);
+  _wq.set(0, 1, 0); if(Math.abs(d.y) > 0.9) _wq.set(1, 0, 0); _wq.cross(d).normalize(); _wr.copy(d).cross(_wq);   // zwei Achsen quer zur Bewegung
+  const len = 0.6 + v * 0.05;
+  windT.forEach((w, i) => {
+    const vor = (w.x - p.x) * d.x + (w.y - p.y) * d.y + (w.z - p.z) * d.z;
+    if(w.neu || vor < -6 || vor > 40){ const ab = 8 + Math.random() * 26, a = Math.random() * Math.PI * 2, rr = 1.6 + Math.random() * 4.5;   // vorn, rund um die Bahn (Mitte frei)
+      w.x = p.x + d.x * ab + (_wq.x * Math.cos(a) + _wr.x * Math.sin(a)) * rr; w.y = p.y + d.y * ab + (_wq.y * Math.cos(a) + _wr.y * Math.sin(a)) * rr;
+      w.z = p.z + d.z * ab + (_wq.z * Math.cos(a) + _wr.z * Math.sin(a)) * rr; w.neu = false; }
+    windPos.set([w.x, w.y, w.z, w.x + d.x * len, w.y + d.y * len, w.z + d.z * len], i * 6);
+  });
+  windL.geometry.attributes.position.needsUpdate = true;
 }
 // Einhaengen: B springt ab (im Sprung nichts mehr: der Schirm oeffnet bei 75 m von selbst), waehrend des Sprungs keine Flugphysik, eigene Kamera
 const buttonBOrig = buttonB;
@@ -843,6 +872,7 @@ updateCamera = function(){
   updateBoote(dt);
   aktionXTakt();
   einsatzSchritt(dt);
+  windFaeden(dt);
   if(SP.aktiv && SP.g){ planeGroup.visible = false; if(typeof planeShadow !== 'undefined') planeShadow.visible = false; sprungKamera(); }
   else if(eva && sw.aktiv){ schwimmKamera(dt); tanzW = 0; tanzCam = null; }
   else { schwimmCam = null; tanzKamera(dt); }
