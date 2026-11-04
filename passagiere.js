@@ -40,10 +40,11 @@ function laden(A){
 let reihe = 0;
 const laufend = new Set();
 const makePersonOrig = makePerson;
-makePerson = function(){
+// Optional mit Namen (stadtleben.js: Joshi mit Fuchsi, Samu mit Barki); ohne – wie die Engine ruft – reihum
+makePerson = function(name){
   const bereit = ARTEN.filter(A => A.tpl);
   if(!bereit.length) return makePersonOrig.apply(this, arguments);
-  const A = bereit[reihe++ % bereit.length];
+  const A = (typeof name === 'string' && bereit.find(B => B.name === name)) || bereit[reihe++ % bereit.length];
   const k = cloneSkinned(A.tpl), g = new THREE.Group(); g.add(k);
   const mixer = new THREE.AnimationMixer(k.children[0].children[0]);
   const P = { g, A, mixer, acts: {}, cur: null, x: NaN, z: NaN };
