@@ -167,7 +167,17 @@ evaExit = function(){
 };
 // Den Platzhalter kann man nicht besteigen
 const evaCanBoardOrig = evaCanBoard;
-evaCanBoard = function(){ if(istPlatzhalter()) return false; return evaCanBoardOrig.apply(this, arguments); };
+// Wieder einsteigen (Live-Befund 04.11.2026): seit man neben der Fluegelspitze aussteigt, war man fuer die 8 m der Engine (EVA_BOARD_R ab der
+// Mitte) zu weit weg. Jetzt auch bis EINSTIEG_RAND m um den vermessenen Umriss (modellBox, Abschnitt Aussteigen) – Fluegelspitze, Heck, Nase.
+const EINSTIEG_RAND = 5;
+evaCanBoard = function(){
+  if(istPlatzhalter()) return false;
+  if(evaCanBoardOrig.apply(this, arguments)) return true;
+  if(!eva || eva.boat || eva.rover || eva.jet || locale !== 'earth' || !eva.planeAt || !planeGroup.visible) return false;
+  const b = modellBox(); if(!b) return false;
+  const d = eva.group.position.clone().sub(eva.planeAt).applyQuaternion(state.quat.clone().invert());   // in die Lage des Flugzeugs
+  return d.x > b.min.x - EINSTIEG_RAND && d.x < b.max.x + EINSTIEG_RAND && d.z > b.min.z - EINSTIEG_RAND && d.z < b.max.z + EINSTIEG_RAND && Math.abs(d.y) < 12;
+};
 
 // ============================================================================================================================
 // 3. KI-Verkehr: nicht auf der Bahn, auf der man steht
