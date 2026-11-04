@@ -22,7 +22,8 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 
 const TYP = {
   feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
-  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
+  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
+             DRIFT: { AB: 80 / 3.6, HAFT: 3.2, EXTRA: 0.35 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -261,7 +262,7 @@ function einsteigen(N){
     stellSichtbar();
   }
   const a = Z[typ];
-  a.v = 0; a.faehrt = true;
+  a.v = 0; a.faehrt = true; a.kurs = undefined;
   eva.rover = a.g; eva.roverVel = new THREE.Vector3(); eva.yaw = a.yaw;
   eva.group.visible = false;
   state.throttle = 0;
@@ -388,21 +389,34 @@ function fahren(dt, inp){
   }
   // lenken: nur mit Fahrt (wie ein Auto), rueckwaerts umgekehrt
   const lenk = (inp && inp.yaw) || 0, k = klemme(Math.abs(a.v) / 4, 0, 1) * Math.sign(a.v || 0);
-  const nyaw = a.yaw - lenk * T.LENK * k * dt;
-  const nx = g.position.x - Math.sin(nyaw) * a.v * dt, nz = g.position.z - Math.cos(nyaw) * a.v * dt;
+  let nyaw = a.yaw - lenk * T.LENK * k * dt;
+  // Drift (Porsche, Live-Wunsch 04.11.2026: "ab 80 km/h in den Kurven ein wenig driften"): ueber DRIFT.AB und mit Lenkeinschlag dreht das
+  // Heck etwas mehr herum (Uebersteuern), die Fahrtrichtung (kurs) folgt der Nase nur mit wenig Haftung – das Auto rutscht schraeg.
+  // Darunter (und rueckwaerts) haftet es wie bisher. Rutschen kostet etwas Tempo; hinten wirbelt Staub/Gischt auf (spurAn der Engine).
+  let kurs = a.kurs === undefined ? a.yaw : a.kurs, haft = 14;
+  const D = T.DRIFT, driftet = D && a.v > D.AB && Math.abs(lenk) > 0.25;
+  if(driftet){ nyaw -= lenk * T.LENK * D.EXTRA * klemme((a.v - D.AB) / 4, 0, 1) * dt; haft = D.HAFT; }
+  if(a.v <= 0) kurs = nyaw;
+  else { const d = Math.atan2(Math.sin(nyaw - kurs), Math.cos(nyaw - kurs)); kurs += d * Math.min(1, haft * dt); }
+  const schief = Math.atan2(Math.sin(nyaw - kurs), Math.cos(nyaw - kurs));
+  if(Math.abs(schief) > 0.05) a.v = Math.max(0, a.v - Math.abs(Math.sin(schief)) * 3 * dt);
+  const nx = g.position.x - Math.sin(kurs) * a.v * dt, nz = g.position.z - Math.cos(kurs) * a.v * dt;
+  if(D && Math.abs(schief) > 0.12 && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
+    if(a.staubT <= 0){ a.staubT = 0.06; const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
+      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, 1.6, a.v, -bx, -bz); } catch(e){} } } }
   if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
-    if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; }
+    if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }
     else if(lageFrei(g.position.x, g.position.z, nyaw, T) && Math.abs(a.v) < 0.3){ a.yaw = nyaw; a.v = 0; }
     else {                                                     // dagegen: stehen bleiben (rueckwaerts oder lenken kommt man frei)
       if(Math.abs(a.v) > 2 && typeof playCrash === 'function') playCrash(AU.CRASH);   // Aufprall: Crash-Geraeusch, leiser als im Flugzeug
-      a.v = 0;
+      a.v = 0; a.kurs = a.yaw;
     }
   }
   g.position.y = evaFootY(g.position.x, g.position.z);
   g.rotation.y = a.yaw; g.visible = true;
   eva.yaw = a.yaw;
   eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
-  eva.roverVel.set(-Math.sin(a.yaw) * a.v, 0, -Math.cos(a.yaw) * a.v);
+  const kv = a.kurs === undefined ? a.yaw : a.kurs; eva.roverVel.set(-Math.sin(kv) * a.v, 0, -Math.cos(kv) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
 }
