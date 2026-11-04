@@ -82,11 +82,11 @@ window.LADEBILD = { weg: false, updateLaedt: false,
     <div class="hrow"><span>L-Stick ↕</span><b>Nase hoch/runter</b></div>
     <div class="hrow"><span>LT / RT</span><b>Rollen — loslassen richtet wieder auf</b></div>
     <div class="hrow"><span>R-Stick ↕</span><b>Schub 0–100 % (auch im Schlauchboot) · zu Fuß: <b>umsehen</b> (↕ hoch/runter, ←→ herum)</b></div>
-    <div class="hrow"><span>A (halten)</span><b>Bremse – halten, bis man steht · loslassen: weiter mit der jetzigen Fahrt</b></div>
-    <div class="hrow"><span>Y</span><b><b>ein- und aussteigen</b> — gelandet aus dem Flieger heraus, draußen wieder hinein · vor einem geparkten Flugzeug, am Rover oder am eigenen Flieger: <b>umsteigen</b></b></div>
-    <div class="hrow"><span>B</span><b>nur noch <b>Aktion</b>: Wasser abwerfen · löschen · Kiste abwerfen · Schleudersitz · im U-Boot getaucht <b>Sonar-Ping</b> · im Weltall Laser · draußen zu Fuß <b>hüpfen</b></b></div>
+    <div class="hrow"><span>X (halten)</span><b>Bremse – halten, bis man steht · loslassen: weiter mit der jetzigen Fahrt</b></div>
+    <div class="hrow"><span>A</span><b>zu Fuß springen</b></div>
+    <div class="hrow"><span>Y</span><b>ein- und aussteigen · in der Luft: <b>abspringen</b> (Fallschirm)</b></div>
+    <div class="hrow"><span>B</span><b>Spezialfunktion: Wasser abwerfen · Kiste abwerfen · Laser · Wasserstrahl · Sonar · Horn (Schiff)</b></div>
     <div class="hrow"><span>D-Pad →</span><b>Modell wechseln</b></div>
-    <div class="hrow"><span>X (halten)</span><b>Boost (100 % Schub)</b></div>
     <div class="hrow"><span>LB / RB (halten)</span><b>Ansicht von links/rechts</b></div>
     <div class="hrow"><span>D-Pad ↑</span><b>diese Hilfe an-aus</b></div>
     <div class="hrow"><span>D-Pad ↓</span><b>Ton an/aus</b></div>
@@ -13038,17 +13038,14 @@ function readInput() {
         if(ry2 < -0.5) thrDir = +1; else if(ry2 > 0.5) thrDir = -1;
       }
 
-      // A HALTEN = Umkehrschub -20 % (Bremse); beim LOSLASSEN -> Motor 0.
-      const aDown = gp.buttons[0] && gp.buttons[0].pressed;
+      // X HALTEN = Umkehrschub -20 % (Bremse); beim LOSLASSEN weiter mit der jetzigen Fahrt. (Seit 04.11.2026 X statt A – Live-Wunsch:
+      // X bremst, B Spezialfunktion, Y ein/aus; Boost entfaellt am Controller, auf der Tastatur bleibt Shift.)
+      const aDown = gp.buttons[2] && gp.buttons[2].pressed;
       if(aDown) state.throttle = -0.2;
       else if(aPrev) state.throttle = schubHalten();   // A losgelassen: weiter mit der jetzigen Fahrt (04.11.2026, vorher Motor aus)
       aPrev = aDown;
 
-      // X HALTEN = BOOST: sofort 100 % Schub + extra Beschleunigung; beim LOSLASSEN -> 50 % Schub.
-      const xDown = gp.buttons[2] && gp.buttons[2].pressed;
-      if(xDown){ boostDruck(); }
-      else { boosting = false; if(xPrev){ state.throttle = 0.5; xwingLaunch = false; } }
-      xPrev = xDown;
+      if(!kbBoost) boosting = false;   // Boost nur noch mit Shift (Tastatur)
 
       // Y = EIN- UND AUSSTEIGEN, B = nur noch Aktionen, Modellwechsel auf D-Pad rechts.
       // Vorher lag der Modellwechsel auf Y und das Ein-/Aussteigen mit auf B — wer neben seinem

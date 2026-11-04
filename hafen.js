@@ -825,7 +825,7 @@ function fahrtEingabe(dt){
   if(keys['ArrowRight'] || keys['KeyD']) lenk += 1;
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1; const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.2) lenk = lx;
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) hupe = true; }
+    if(gp.buttons[2] && gp.buttons[2].pressed) bremse = true; }   // X = Bremse (04.11.2026); Horn: B (Spezialfunktion) bzw. Taste X
   if(hupe && !schubTast.hupe) horn(); schubTast.hupe = hupe;
   const T = schubTast; T.t -= dt || 0;
   if(stufe && (!T.vor || T.t <= 0)){ fahrt.schub = Math.round(Math.max(0, Math.min(1, fahrt.schub + stufe * 0.1)) * 10) / 10; T.t = 0.35; }

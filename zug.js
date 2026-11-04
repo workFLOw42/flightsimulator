@@ -118,7 +118,7 @@ function eingabe(dt){
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1;
     const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.5) lenk = Math.sign(lx);
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) boost = true; }
+    if(gp.buttons[2] && gp.buttons[2].pressed) bremse = true; }   // X = Bremse (04.11.2026, vorher A); Boost nur Shift
   // 10-%-Schritte: sofort beim Druecken, gehalten alle 0,35 s (Engine THR_REPEAT_MS)
   tast.t -= dt;
   if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = 0.35; }

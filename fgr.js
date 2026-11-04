@@ -613,9 +613,17 @@ buttonB = function(){
   // im Sprung tut B nichts (Live-Wunsch 03.11.2026: die Flugphase dauert bis SCHIRM_AUF = 75 m ueber dem Boden; ein zweites B oeffnete
   // den Schirm vorher sofort, auch in ueber 1.000 m) – der Schirm geht nur noch von selbst auf
   if(SP.aktiv) return;
-  // B = Fallschirm in jedem Flugzeug (Live-Wunsch 02.11.2026: einheitlich); Wasser und Kisten liegen auf X (aktionX)
-  if(!eva && !state.onGround && locale === 'earth' && !isWaterCraft()){ if(absprung()) return; }
+  // Seit 04.11.2026 ist B die Spezialfunktion (Wasser, Kisten, Laser, ...) – abgesprungen wird mit Y (Live-Wunsch: "Y = aussteigen");
+  // der Schleudersitz der Engine (Mustang, Eurofighter = AlphaJet) entfaellt ("das macht ja jetzt Y")
+  if(!eva && (isMustang() || isAlphaJet())) return;
   return buttonBOrig.apply(this, arguments);
+};
+// Y in der Luft = abspringen (Fallschirm) in jedem Flugzeug (vorher B; die Engine richtete mit Y in der Luft den Flieger gerade)
+const buttonYSprung = buttonY;
+buttonY = function(){
+  if(SP.aktiv) return;
+  if(!eva && !state.onGround && locale === 'earth' && !isWaterCraft()){ if(absprung()) return; }
+  return buttonYSprung.apply(this, arguments);
 };
 // X in Canadair und Transall: die Aktion. Die Engine ruft boostDruck jedes Bild, solange Controller-X oder Shift gehalten wird –
 // hier zaehlt nur der erste Druck von Controller-X; Shift bleibt Vollgas. Tastatur-X stellt in der Engine den Schub auf 0 – in
@@ -627,7 +635,7 @@ function aktionAusloesen(){ if(isCanadair()) dropWater(); else dropCrate(); }
 boostDruck = (function(vorher){ return function(){
   const gp = gamepadIndex !== null ? navigator.getGamepads()[gamepadIndex] : null;
   const xDruck = !!(gp && gp.buttons[2] && gp.buttons[2].pressed), shift = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-  if(xDruck && mitAktion() && !aktionX.gehalten){ aktionX.gehalten = true; aktionAusloesen(); }
+  // (Controller-X loest seit 04.11.2026 keine Aktion mehr aus: X bremst, die Aktion liegt auf B)
   if(xDruck && !shift) return;
   return vorher.apply(this, arguments);
 }; })(boostDruck);
