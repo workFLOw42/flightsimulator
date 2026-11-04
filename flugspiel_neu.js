@@ -112,9 +112,24 @@ parkPlaneNear = function(){
 };
 // Einsteigen: kurze Blende, dann sitzt man im neuen Flugzeug auf der Bahn (evaBoardParked der Engine setzt es dorthin)
 const evaBoardParkedOrig = evaBoardParked;
-evaBoardParked = function(){
+// Live-Befund 04.11.2026: die Engine setzt jedes Flugzeug ans +Z-Ende der Bahn – der A380 stand so oft am anderen Ende als das Terminal
+// (die Passagiere liefen 200 m). Jetzt: A380 ans Bahnende auf der Seite des Terminals, alle anderen ans Ende naechst ihrem Abstellplatz;
+// die Nase zeigt die Bahn entlang (yaw 0 = Nase nach -Z, am -Z-Ende also umgedreht).
+evaBoardParked = function(name, cx, cz){
   FS.ohneFlieger = false;
+  const vonZ = eva && eva.group ? eva.group.position.z : null;
   const r = evaBoardParkedOrig.apply(this, arguments);
+  const info = locale === 'earth' ? islandInfo(cx, cz) : null;
+  if(info && MODEL_NAMES[currentModel] === name){
+    const rwLen = Math.min(260, info.radius * 1.4);                    // wie buildIsland / evaBoardParked der Engine
+    let seite = vonZ !== null ? Math.sign(vonZ - info.wz) || 1 : 1;
+    if(name === 'Airbus'){ const t = (islandBuildings(cx, cz) || []).find(b => b.dorf && b.dorf.art === 'terminal'); if(t) seite = Math.sign(t.z) || 1; }
+    state.pos.set(info.wx, ISLAND_Y, info.wz + seite * (rwLen * 0.5 - 20));
+    state.quat.setFromEuler(new THREE.Euler(0, seite > 0 ? 0 : Math.PI, 0, 'YXZ'));
+    state.vel.set(0, 0, 0); state.throttle = 0; state.onGround = true;
+    planeGroup.position.copy(state.pos); planeGroup.quaternion.copy(state.quat);
+    if(typeof snapCamera === 'function') snapCamera();
+  }
   planeGroup.visible = true;
   flashFade(0.8);
   return r;
