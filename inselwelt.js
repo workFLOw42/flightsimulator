@@ -863,7 +863,7 @@ function laterneLaden(){
 const _laternenCache = new Map();
 // Wegweiser mit Piktogrammen (Wunsch 04.11.2026): an Strassenkreuzungen – im Dorf an jeder, in der Wolkenkratzerstadt bis WW_STADT_R des
 // Radius im Abstand WW_STADT_ABST – je ein Pfosten an einer freien Ecke, darauf je Ziel der Insel eine Pfeiltafel, die zum Ziel zeigt:
-// Airport (Terminal), Bahnhof (bahn.js), Hafen (Stadt: Containerhafen, hafen.js; sonst der Steg), U-Boot (Steg), Surfen (Surfinseln).
+// Airport (Terminal), Bahnhof (bahn.js), Hafen (nur Wolkenkratzerstadt: Containerhafen, hafen.js), U-Boot (zum Steg), Surfen (Surfinseln).
 // In der Bauliste (harte Grenze wie ein Haus, Laternen weichen aus); die Richtungen erst beim Bauen (dann sind alle Skripte geladen).
 const WW_STADT_R = 0.75, WW_STADT_ABST = 110, WW_ECKE = 1.6, WW_HW = 0.35, WW_H = 3.4;
 const WW_ZIELE = [
@@ -901,9 +901,9 @@ function wegweiserZiele(cx, cz){
   const bf = FS.bahn && FS.bahn.BAHNHOF && FS.bahn.BAHNHOF.find(b => b.nr === e.nr);
   if(bf){ const I0 = islandInfo(e.zelle[0], e.zelle[1]); out.bahnhof = { x: bf.x - I0.wx, z: bf.z - I0.wz }; }
   const K = e.stadt && FS.hafen && FS.hafen.kopieNah ? FS.hafen.kopieNah(e.nr, info.wx, info.wz) : null;
-  if(K) out.hafen = { x: K.ox - info.wx, z: K.oz - info.wz };
-  else if(typeof harborBoatLocal === 'function'){ const h = harborBoatLocal(cx, cz); if(h) out.hafen = { x: h.x, z: h.z }; }
-  if(typeof harborSubLocal === 'function'){ const u = harborSubLocal(cx, cz); if(u) out.uboot = { x: u.x, z: u.z }; }
+  if(K) out.hafen = { x: K.ox - info.wx, z: K.oz - info.wz };                // Hafen: nur der Containerhafen der Wolkenkratzerstaedte
+  const St = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null;                    // U-Boot: zum Steg (dort liegt es)
+  if(St) out.uboot = { x: St.ox - info.wx, z: St.oz - info.wz };
   if(FS.surfen && FS.surfen.brettLokal){ const s = FS.surfen.brettLokal(e.nr); if(s) out.surfen = { x: s.x, z: s.z }; }
   return out;
 }
