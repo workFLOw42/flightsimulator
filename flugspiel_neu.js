@@ -1385,6 +1385,10 @@ function bsWelle(x, z, rich, k, g){
 // Lage des Boots, in dem man sitzt: Mitte, Fahrtrichtung (waagerecht), Fahrt laengs, halbe Laenge/Breite, Groesse der Spuren
 function bootLage(){
   if(locale !== 'earth') return null;
+  // Containerschiff (hafen.js, Live-Wunsch 04.11.2026: "Ringe hinten bei der Fahrt und die Wasserspritzer"): 96 x 26 m, Kurs psi
+  // (vorwaerts = sin/cos psi wie hafen.js fahrtSchritt), Groesse der Spuren nach dem Rumpf
+  const H = FS.hafen && FS.hafen.fahrt;
+  if(H && H.aktiv) return { x: H.x, z: H.z, fx: Math.sin(H.psi), fz: Math.cos(H.psi), vor: H.v, halbL: 48, halbB: 12, g: 3.5, vRef: 18 };
   if(eva && eva.boat){ const b = eva.boat, v = eva.boatVel, fx = -Math.sin(eva.yaw), fz = -Math.cos(eva.yaw);
     return { x: b.position.x, z: b.position.z, fx, fz, vor: v ? v.x * fx + v.z * fz : 0, halbL: 2.1, halbB: 1.2, g: 0.45, vRef: DINGHY_VMAX }; }
   if(eva || !isWaterCraft()) return null;
