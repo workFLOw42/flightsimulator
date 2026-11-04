@@ -471,6 +471,29 @@ function sireneTakt(dt){
   A.sirT += dt; if(A.sirT >= 0.5){ A.sirT -= 0.5; A.hoch = !A.hoch; A.osc.frequency.setValueAtTime(A.hoch ? 660 : 500, audioCtx.currentTime); }   // Ta-Tue
 }
 
+// ---- Motorsound (auto_snd.js, Live-Wunsch 04.11.2026): Standgas und Fahren als Schleifen, mit der Fahrt uebergeblendet --------------
+// Im Stand nur Standgas, mit der Fahrt lauter Fahren und hoeher; das Feuerwehrauto tiefer (TON.TIEF). Nur, solange man selbst faehrt.
+const TON = { VOL: 0.42, TIEF: 0.72, q: null, laedt: false };
+function autoTon(a){
+  if(typeof audioCtx === 'undefined' || !audioCtx || !window.AUTO_SND || typeof decodeSound !== 'function') return;
+  const an = !!a && soundOn && locale === 'earth' && audioCtx.state === 'running';
+  if(an && !TON.q && !TON.laedt){ TON.laedt = true;
+    Promise.all([decodeSound(window.AUTO_SND.leer), decodeSound(window.AUTO_SND.fahrt)]).then(([bl, bf]) => {
+      TON.laedt = false; if(TON.q) return;
+      const mk = (buf) => { const g = audioCtx.createGain(); g.gain.value = 0; g.connect(audioCtx.destination);
+        const s = audioCtx.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(g); s.start(); return { s, g }; };
+      TON.q = { leer: mk(bl), fahrt: mk(bf) };
+    }).catch(() => { TON.laedt = false; }); }
+  if(!TON.q) return;
+  const t = audioCtx.currentTime, T = a ? TYP[a.typ] : null, f = a ? klemme(Math.abs(a.v) / T.VMAX, 0, 1) : 0;
+  const gas = a ? klemme(Math.abs(state.throttle), 0, 1) : 0, tief = a && a.typ === 'feuer' ? TON.TIEF : 1;
+  const zieh = klemme(f * 1.4 + gas * 0.25, 0, 1);              // Anteil "Fahren": mit der Fahrt, beim Gasgeben etwas frueher
+  TON.q.leer.g.gain.setTargetAtTime(an ? TON.VOL * (1 - zieh * 0.85) : 0, t, 0.15);
+  TON.q.fahrt.g.gain.setTargetAtTime(an ? TON.VOL * zieh : 0, t, 0.15);
+  TON.q.leer.s.playbackRate.setTargetAtTime(tief * (1 + 0.25 * gas), t, 0.3);
+  TON.q.fahrt.s.playbackRate.setTargetAtTime(tief * (0.8 + 0.45 * f), t, 0.3);
+}
+
 // ---- jedes Bild ------------------------------------------------------------------------------------------------------------------
 let _uhr = 0;
 const updateCameraAuto = updateCamera;
@@ -494,6 +517,7 @@ updateCamera = function(){
       if(FS.fahrBalken) FS.fahrBalken({ schub: klemme(state.throttle, 0, 1), bremst: state.throttle < -0.01, v: a.v }, !!A.inp);
     }
     strahl(dt);
+    autoTon(a);
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
     const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
     // weit weg und nicht drin: das Auto faehrt heim an seine Wache; in Weltall/Mond unsichtbar
