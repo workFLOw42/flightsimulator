@@ -1070,12 +1070,11 @@ updateGyro = function(){
 // Klassen fuer die Sichtbarkeit (CSS in Flugspiel.html), jedes Bild
 function hudKlassen(){
   const b = document.body, setze = (k, an) => { if(b.classList.contains(k) !== an) b.classList.toggle(k, an); };
-  const imZug = !!(FS.zugFahrt && FS.zugFahrt());                // der Zug ist ein eigenes Fahrzeug: Radar an (Live-Wunsch 04.11.2026)
-  setze('zufuss', !!(eva && !eva.boat && !eva.rover && !imZug));
+  setze('zufuss', !!(eva && !eva.boat && !eva.rover));
   setze('imall', locale === 'space');
   setze('ohneRadar', false);                     // Feuerwehrboot mit Radar (Wunsch 03.11.2026; in Trip to Japan hat es keins)
   // kein Gyroskop im Schlauchboot und beim Fallschirmsprung (es zeigte dort die Lage des abgestellten Flugzeugs)
-  setze('ohneGyro', !!(eva && eva.boat) || !!(FS.sprung && FS.sprung.aktiv) || imZug);   // im Zug zeigte es die Lage des abgestellten Fliegers
+  setze('ohneGyro', !!(eva && eva.boat) || !!(FS.sprung && FS.sprung.aktiv));
 }
 
 // ============================================================================================================================
@@ -1651,14 +1650,12 @@ footTargets = function(){ if(locale === 'earth') return []; return footTargetsFS
 const updateRadarHeimat = updateRadar;
 updateRadar = function(){
   const r = updateRadarHeimat.apply(this, arguments);
-  const imZug = !!(eva && FS.zugFahrt && FS.zugFahrt());
-  if(locale !== 'earth' || (eva && !imZug) || (isSub() && uwCamBlend > 0.5)) return r;
-  const sx = imZug ? eva.group.position.x : state.pos.x, sz = imZug ? eva.group.position.z : state.pos.z;
+  if(locale !== 'earth' || eva || (isSub() && uwCamBlend > 0.5)) return r;
   const gz = ARCHIPEL.find(e => e.godzilla), gi = gz && islandInfo(gz.zelle[0], gz.zelle[1]); if(!gi) return r;
-  const T = KACHEL * CELL, hx = gi.wx + Math.round((sx - gi.wx) / T) * T, hz = gi.wz + Math.round((sz - gi.wz) / T) * T;
+  const T = KACHEL * CELL, hx = gi.wx + Math.round((state.pos.x - gi.wx) / T) * T, hz = gi.wz + Math.round((state.pos.z - gi.wz) / T) * T;
   const W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 6 - 8, g = radarCtx;
-  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = imZug ? eva.yaw + Math.PI : Math.atan2(f.x, f.z);
-  const dx = hx - sx, dz = hz - sz, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
+  const dx = hx - state.pos.x, dz = hz - state.pos.z, rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / 2500 * RMAX);
   const x = cx + Math.sin(rel) * rr, y = cy - Math.cos(rel) * rr;
   g.save(); g.fillStyle = '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
   g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill(); g.stroke();             // weisser Punkt: Godzilla-Insel

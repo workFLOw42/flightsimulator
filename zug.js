@@ -21,20 +21,6 @@ const V_MAX = 300 / 3.6, BESCHL = 1.6, BREMS = 3.5, ROLL = 0.12, WAGEN = 25, ZUG
 const zug = { g: null, wagen: [], linie: 'ring', ex: -1, s: 0, v: 0, schub: 0, spurZiel: 0, gestellt: -1, kommtVon: -1, kopie: { ox: 0, oz: 0 }, bf: null };
 FS.zug = zug;
 let fahrt = false;                                           // sitzt man drin?
-// Der Zug ist ein eigenes Fahrzeug (Live-Wunsch 04.11.2026): Radar an (flugspiel_neu.js hudKlassen/updateRadar fragen FS.zugFahrt),
-// eigenes Symbol, Blickrichtung = Fahrtrichtung
-FS.zugFahrt = () => fahrt;
-const radarEigenArtZug = radarEigenArt;
-radarEigenArt = function(){ return fahrt ? 'zug' : radarEigenArtZug.apply(this, arguments); };
-const radarSymbolZug = radarSymbol;
-radarSymbol = function(g, x, y, art, rot, laenge, col){
-  if(art !== 'zug') return radarSymbolZug.apply(this, arguments);
-  const L = laenge || 16, b = L * 0.2;                         // drei Wagen hintereinander, Spitze vorn (oben) auf dem Ort
-  g.save(); g.translate(x, y); g.rotate(rot || 0); g.fillStyle = col || '#ffffff'; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(0, 0); g.lineTo(b, L * 0.18); g.lineTo(b, L * 0.32); g.lineTo(-b, L * 0.32); g.lineTo(-b, L * 0.18); g.closePath(); g.fill(); g.stroke();
-  for(const [a, e] of [[0.36, 0.66], [0.7, 1]]){ g.beginPath(); g.rect(-b, L * a, 2 * b, L * (e - a)); g.fill(); g.stroke(); }
-  g.restore();
-};
 
 // ---- Modell ----------------------------------------------------------------------------------------------------------------
 function laden(){
@@ -232,8 +218,7 @@ const updateEvaZug = updateEva;
 updateEva = function(dt){
   if(!fahrt) return updateEvaZug.apply(this, arguments);
   const m = lage(WAGEN);
-  if(eva && eva.group){ eva.group.position.set(m.x + zug.kopie.ox, m.y + 1, m.z + zug.kopie.oz); eva.group.visible = false; eva.vy = 0;
-    eva.yaw = Math.atan2(m.ux, m.uz) - Math.PI; }                     // Radar (Engine: Kurs = eva.yaw + PI) zeigt in Fahrtrichtung
+  if(eva && eva.group){ eva.group.position.set(m.x + zug.kopie.ox, m.y + 1, m.z + zug.kopie.oz); eva.group.visible = false; eva.vy = 0; }
 };
 
 // ---- Der Zug ist immer da: zu Fuss auf einer Insel mit Bahnhof wartet er dort ------------------------------------------------
@@ -298,6 +283,17 @@ function paxSchritt(dt){
 // Bremspunkt, Tunnel und wer mitfaehrt.
 // Bremspunkt (Wunsch 04.11.2026): Bremsweg v^2 / (2 BREMS) bis zur Mitte des naechsten Halts; eine gelbe Tafel steht am Gleis genau
 // dort, wo man bei der aktuellen Fahrt bremsen muss, und wandert mit dem Tempo; die Anzeige zaehlt herunter und wird rot ("Jetzt bremsen!").
+// Seit 04.11.2026 (Live-Wunsch): Spielraum – gerechnet mit BREMS_PLAN (80 % der echten Bremse) plus BREMS_PUFFER m, der Countdown ist
+// also frueher auf null, als es knapp gerade noch reicht; Countdown und Tafel erst BREMS_ZEIGEN m vor dem Bremspunkt; den Bahnhof, in dem
+// man steht (zug.abBf), ignoriert die Anzeige bis zum naechsten – sonst blinkte beim Losfahren "Jetzt bremsen!" auf.
+const BREMS_PLAN = BREMS * 0.8, BREMS_PUFFER = 30, BREMS_ZEIGEN = 500;
+function bremsVor(H){ return H.m - zug.v * zug.v / (2 * BREMS_PLAN) - BREMS_PUFFER; }   // Meter vom Kopf bis zum Bremspunkt
+function haltFuerAnzeige(){
+  const H = fahrt ? naechsterHalt() : null; if(!H) return null;
+  if(zug.v < 0.5 && H.m < H.b.lang / 2 + MITTE + 10) zug.abBf = H.b.nr;   // steht im Bahnhof: der zaehlt nicht
+  if(zug.abBf === H.b.nr) return null;
+  zug.abBf = null; return H;
+}
 let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null, balkenZeit = 0, balkenUhr = 0;
 const BALKEN_SICHT = 5, BALKEN_AUS = 1.5;   // wie der Standard-Schubbalken (flugspiel_neu.js SCHUB_SICHT, SCHUB_AUS)
 const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
@@ -329,8 +325,8 @@ function tafelStellen(H){
     const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.4, 0.16), new THREE.MeshLambertMaterial({ color: 0x333333 })); mast.position.y = 1.7; tafel.add(mast);
     scene.add(tafel); }
   if(!H || !fahrt || zug.v < 3){ tafel.visible = false; return; }
-  const brems = zug.v * zug.v / (2 * BREMS), vor = H.m - brems;                       // Meter vom Kopf bis zum Bremspunkt
-  if(vor < 0 || vor > 2500){ tafel.visible = false; return; }
+  const vor = bremsVor(H);
+  if(vor < 0 || vor > BREMS_ZEIGEN){ tafel.visible = false; return; }
   const p = lage(-vor), x = p.x - p.uz * 4.2 + zug.kopie.ox, z = p.z + p.ux * 4.2 + zug.kopie.oz;
   tafel.position.set(x, p.y + 0.2, z); tafel.visible = true;
   tafel.brett.lookAt(camera.position.x, tafel.position.y + 4.6, camera.position.z);
@@ -341,13 +337,13 @@ function anzeigen(){
       + 'color:#fff;font:700 18px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;';
     document.body.appendChild(anzeige); }
   balkenZeigen(fahrt);
-  const H = fahrt ? naechsterHalt() : null;
+  const H = haltFuerAnzeige();
   tafelStellen(H);
   if(!fahrt){ anzeige.style.display = 'none'; return; }
   const k = lage(0), tunnel = k.typ === 'erde', teile = [];
-  if(H && zug.v > 1){ const brems = zug.v * zug.v / (2 * BREMS), vor = H.m - brems, name = 'Bahnhof Insel ' + H.b.nr + (H.b.stadt ? ' (Stadt)' : '');
+  if(H && zug.v > 1){ const vor = bremsVor(H), name = 'Bahnhof Insel ' + H.b.nr + (H.b.stadt ? ' (Stadt)' : '');
     if(vor <= 0) teile.push('<b style="color:#ff5a3c">🛑 Jetzt bremsen! ' + name + ' in ' + Math.round(H.m) + ' m</b>');
-    else if(vor < 1500) teile.push('<span style="color:#f5c518">◆ Bremspunkt in ' + Math.round(vor) + ' m</span> · ' + name);
+    else if(vor < BREMS_ZEIGEN) teile.push('<span style="color:#f5c518">◆ Bremspunkt in ' + Math.round(vor) + ' m</span> · ' + name);
     else teile.push('🚉 ' + name + ' in ' + (H.m / 1000).toFixed(1) + ' km'); }
   else if(H) teile.push('🚉 Bahnhof Insel ' + H.b.nr);
   if(zug.wechsel !== null && zug.linie === 'ring'){ const T = EXPRESS_TEILE[zug.wechsel];
