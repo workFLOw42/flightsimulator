@@ -432,7 +432,7 @@ hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) retu
 // ---- Bauen ------------------------------------------------------------------------------------------------------------------
 const MAT_SAND_MASKE = () => roehreMaske(MAT.sand);                  // kuenstliche Insel: Loch, wo die Roehre abtaucht (unten aufgerufen)
 const MAT = {
-  schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
+  schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66, side: THREE.DoubleSide }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
   bett: new THREE.MeshLambertMaterial({ color: 0xffd84a }), bettGrau: new THREE.MeshLambertMaterial({ color: 0x8b8378 }),   // Ring gelb wie in der Anzeige (zug.js RING_GELB, Wunsch 04.11.2026; vorher grau)
   beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
   pylon: new THREE.MeshLambertMaterial({ color: 0xb4432f }), seil: new THREE.LineBasicMaterial({ color: 0x4a3a30 }),   // rostrote Pylonen, dunkle Seile
@@ -451,6 +451,20 @@ function band(Q, b, dy, nurTyp){
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
   return g;
 }
+// Schiene mit Hoehe (Live-Wunsch 04.11.2026: "die Gleise sind sehr duenn, von weiter weg sieht man nur die Querbalken"): Kopf bei oben,
+// zwei Flanken bis unten (Oberkante der Schwellen). Je Flaeche eigene Ecken (scharfe Kanten); das Material ist zweiseitig.
+function schiene(Q, b, oben, unten, nurTyp){
+  const P = [], I = [];
+  for(const [s0, y0, s1, y1] of [[-1, oben, 1, oben], [-1, oben, -1, unten], [1, unten, 1, oben]]){
+    const basis = P.length / 3;
+    Q.forEach(p => { const qx = -p.uz * b / 2, qz = p.ux * b / 2; P.push(p.x + s0 * qx, p.y + y0, p.z + s0 * qz, p.x + s1 * qx, p.y + y1, p.z + s1 * qz); });
+    for(let i = 0; i < Q.length - 1; i++){ if(nurTyp && !(nurTyp(Q[i]) && nurTyp(Q[i + 1]))) continue; const a = basis + i * 2; I.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  if(!I.length) return null;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+  return g;
+}
+const SCHIENE_B = 0.16, SCHIENE_OBEN = 0.4, SCHIENE_UNTEN = 0.2;   // m: Breite, Kopf und Fuss ueber dem Gleispunkt (Schwellen-Oberkante 0,21)
 // Roehre entlang der Punkte (Glastunnel)
 function roehre(Q, r, nurTyp){
   const P = [], I = [], N = 10;
@@ -532,7 +546,7 @@ function stueckBauen(L, a, linie){
   auf(band(Q, FAHRBAHN_B, linie.startsWith('express') ? -0.65 : -0.6, (p) => !p.kunst && (p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde'))), MAT.beton);   // Fahrbahn (traegt auch den Roehrenanfang)
   for(const s of [-0.75, 0.75]){                                                                     // Schienen
     const R = Q.map(p => ({ x: p.x - p.uz * s, z: p.z + p.ux * s, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ }));
-    auf(band(R, 0.12, 0.32, sicht), MAT.schiene);
+    auf(schiene(R, SCHIENE_B, SCHIENE_OBEN, SCHIENE_UNTEN, sicht), MAT.schiene);
   }
   // Glasroehre: am Strand (Kuestentunnel) und ueberall auf dem Meer, wo das Gleis weniger als 7 m ueber dem Wasser liegt – sie beginnt also,
   // bevor der Zug das Wasser beruehrt (Wunsch 04.11.2026: "unter Wasser braucht es immer Glasroehren")
@@ -596,7 +610,7 @@ function weicheBauen(W){
   const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
   const sicht = (p) => p.typ !== 'erde';
   auf(band(Q, 3.4, 0.01, sicht), MAT.bettExpress);
-  for(const sv of [-0.75, 0.75]) auf(band(Q.map(p => ({ x: p.x - p.uz * sv, z: p.z + p.ux * sv, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ })), 0.12, 0.33, sicht), MAT.schiene);
+  for(const sv of [-0.75, 0.75]) auf(schiene(Q.map(p => ({ x: p.x - p.uz * sv, z: p.z + p.ux * sv, y: p.y, ux: p.ux, uz: p.uz, typ: p.typ })), SCHIENE_B, SCHIENE_OBEN + 0.01, SCHIENE_UNTEN, sicht), MAT.schiene);
   // Weichenzunge, Stellantrieb (gelb), Signal und Schild am Weichenanfang
   const a = Q[0], seite = W.q1 > W.q0 ? -1 : 1, rx = -a.uz, rz = a.ux, rot = Math.atan2(a.ux, a.uz);
   const zunge = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 9), MAT.schiene); zunge.position.set(a.x + a.ux * 4.5 + rx * 0.4, a.y + 0.4, a.z + a.uz * 4.5 + rz * 0.4); zunge.rotation.y = rot + 0.05; g.add(zunge);

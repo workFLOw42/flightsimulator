@@ -99,10 +99,136 @@ buildIsland = function(cx, cz){
       // steckt fast senkrecht im Sand (25 cm tief), die Oberseite zum Meer
       h.position.set(P.x, ISLAND_Y + 0.95 * Math.sin(1.4) - 0.25, P.z); h.rotation.set(1.4, Math.atan2(Math.cos(P.th), Math.sin(P.th)), 0, 'YXZ');
       g.add(h); g.userData.surfHeim = h;
+      const D = surfDeko(cx, cz);                                       // Torii und Meoto-Iwa (Wahrzeichen am Surfstrand)
+      if(D && D.torii){ const T = toriiBauen(); T.position.set(D.torii.x, ISLAND_Y + TORII.Y, D.torii.z); T.rotation.y = -D.torii.a; T.userData.surfDeko = 'torii'; g.add(T); }
+      if(D && D.meoto){ const M = meotoBauen(); M.position.set(D.meoto.x, 0, D.meoto.z); M.rotation.y = -D.meoto.a; M.userData.surfDeko = 'meoto'; g.add(M); }
     }
   } catch(err){ console.warn('Surfen:', err); }
   return g;
 };
+// ---- Wahrzeichen am Surfstrand (Live-Wunsch 04.11.2026): Torii neben dem Brett, Meoto-Iwa vor dem Strand ------------------------------
+// Wie im SFG-Finale (etappe6.js baueTorii / baueMeotoIwa): das weisse Ryobu-Torii steht auf dem Sand ~TORII_Q m seitlich vom Brett (die
+// andere Seite als der Leuchtturm, inselwelt.js), Saeulen laengs des Strands, Durchgang zum Meer. Die zwei Felsen mit dem Strohseil
+// stehen im Meer seitlich vom Wellenfeld (|q| > WEL.Q + 40: man surft nicht hinein), MEOTO_D m vor der Sandkante.
+// Plaetze werden geprueft (frei von Gleis, Roehren, Bruecken, Steg, Hafen, Haeusern, Baeumen; Felsen ganz im offenen Meer), sonst die
+// naechste Stelle. Grenzen genau nach dem Modell (trifftSurfDeko in hitsBuilding): Saeulen und Gestell, Balken oben (Flieger), Felsen
+// als Ellipsoide etwas innerhalb der Oberflaeche – keine unsichtbaren Waende; zwischen den Saeulen und zwischen den Felsen ist frei.
+const TORII_Q = [-20, -30, -42, 20, 30], TORII = { SA: 4.2, H: 12, R: 0.52, Y: -0.3 };
+const MEOTO_Q = [WEL.Q + 80, -(WEL.Q + 80), WEL.Q + 140, -(WEL.Q + 140)], MEOTO_D = [140, 200, 90];
+const MEOTO_FELS = [{ dz: -26, h: 16, b: 13 }, { dz: 24, h: 22, b: 16 }], MEOTO_FREI = 34;   // m Pruefradius um die Mitte (Sockel bis ~20 m)
+const _deko = new Map();
+let _dekoSucht = false;
+// Lage (lokal zur Inselmitte) fuer Insel (cx, cz): { torii: { x, z, a }, meoto: { x, z, a } } (a = Richtung zum Meer) oder null
+function surfDeko(cx, cz){
+  const key = cx + ',' + cz;
+  if(_deko.has(key)) return _deko.get(key);
+  const e = FS.archipel.inselAn(cx, cz), S = e && SURF_NR.get(e.nr), info = islandInfo(cx, cz);
+  if(!S || !info){ _deko.set(key, null); return null; }                 // keine Surfinsel: gemerkt (hitsBuilding fragt oft)
+  if(_dekoSucht) return null;
+  _dekoSucht = true; _deko.set(key, null);
+  const D = { torii: null, meoto: null };
+  try {
+    const th = S.w * Math.PI / 180, P = heimLokal(e, S), r = Math.hypot(P.x, P.z), rs = info.radius * SAND;
+    const W = (x, z) => ({ x: info.wx + x, z: info.wz + z });
+    const st = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null;
+    const vomSteg = (x, z) => { if(!st) return 1e9; const w = W(x, z), dx = w.x - (info.wx + st.rx * rs), dz = w.z - (info.wz + st.rz * rs), l = Math.max(0, Math.min(140, dx * st.rx + dz * st.rz));
+      return Math.hypot(dx - st.rx * l, dz - st.rz * l); };
+    // Torii auf dem Sand (gleicher Abstand zur Mitte wie das Brett)
+    for(const q of TORII_Q){
+      const a = th + q / r, x = Math.cos(a) * r, z = Math.sin(a) * r, tx = -Math.sin(a), tz = Math.cos(a);
+      let ok = vomSteg(x, z) > 40 && !(FS.aufGleis && FS.aufGleis(W(x, z).x, W(x, z).z, 12));
+      for(const s of [-1, 0, 1]) for(const n of [-1, 0, 1]){ if(!ok) break;
+        const px = x + tx * s * (TORII.SA + 2) + Math.cos(a) * n * 2, pz = z + tz * s * (TORII.SA + 2) + Math.sin(a) * n * 2, w = W(px, pz);
+        if(hitsBuilding(w.x, ISLAND_Y + 2, w.z, false) || hitsBuilding(w.x, ISLAND_Y + 9, w.z, false)) ok = false; }
+      if(ok){ D.torii = { x, z, a }; break; }
+    }
+    // Meoto-Iwa im offenen Meer
+    for(const d of MEOTO_D){ if(D.meoto) break;
+      for(const q of MEOTO_Q){
+        const a = th + q / rs, rr = rs + d, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+        let ok = vomSteg(x, z) > 90 && !(FS.aufGleis && FS.aufGleis(W(x, z).x, W(x, z).z, MEOTO_FREI + 20));
+        for(let k = 0; k <= 12 && ok; k++){
+          const ka = k * Math.PI / 6, rad = k === 12 ? 0 : MEOTO_FREI, w = W(x + Math.cos(ka) * rad, z + Math.sin(ka) * rad);
+          if(isOnLand(w.x, w.z) || isOnBeach(w.x, w.z) || !isOpenWater(w.x, w.z)) ok = false;
+          else for(const y of [-14, -6, 1, 8, 20]) if(hitsBuilding(w.x, y, w.z, false)){ ok = false; break; }
+        }
+        if(ok){ D.meoto = { x, z, a }; break; }
+      }
+    }
+  } catch(err){ console.warn('Surf-Wahrzeichen:', err); }
+  _dekoSucht = false;
+  const out = (D.torii || D.meoto) ? D : null; _deko.set(key, out);
+  return out;
+}
+const toriiMat = new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), seilMat = new THREE.MeshLambertMaterial({ color: 0xd9c38a });
+const felsMat = [0x5e5650, 0x6e655c, 0x4f4842].map(c => new THREE.MeshPhongMaterial({ color: c, flatShading: true, shininess: 4 }));
+const shideMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+// Torii (wie SFG baueTorii): lokal x = zum Meer, z = laengs des Strands
+function toriiBauen(){
+  const T = new THREE.Group(), { SA, H, R } = TORII, saeule = new THREE.CylinderGeometry(R, R * 1.08, H + 2, 16);
+  for(const sz of [-1, 1]){
+    const s1 = new THREE.Mesh(saeule, toriiMat); s1.position.set(0, H / 2 - 1, sz * SA); T.add(s1);
+    for(const sx of [-1, 1]){ const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 4.6, 10), toriiMat); p.position.set(sx * 1.5, 1.3, sz * SA); T.add(p); }
+    for(const y of [1.2, 2.9]){ const q = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.32, 0.32), toriiMat); q.position.set(0, y, sz * SA); T.add(q); }
+  }
+  const kasagi = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, SA * 2 + 3.4, 18), toriiMat); kasagi.rotation.x = Math.PI / 2; kasagi.position.set(0, H - 0.6, 0); T.add(kasagi);
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, SA * 2 + 1.2), toriiMat); nuki.position.set(0, H - 2.7, 0); T.add(nuki);
+  T.traverse(o => { if(o.isMesh) o.castShadow = true; });
+  return T;
+}
+// Meoto-Iwa (wie SFG baueMeotoIwa, fester Zufall): lokal x = zum Meer, z = laengs des Strands
+function meotoBauen(){
+  let sd = 77; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const brocken = (r, d) => { const geo = new THREE.IcosahedronGeometry(r, d), p = geo.attributes.position, m = new Map();
+    for(let i = 0; i < p.count; i++){ const k = p.getX(i).toFixed(2) + p.getY(i).toFixed(2) + p.getZ(i).toFixed(2); if(!m.has(k)) m.set(k, 0.8 + rnd() * 0.4); const f = m.get(k); p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
+    geo.computeVertexNormals(); return geo; };
+  const M = new THREE.Group(), spitzen = [];
+  MEOTO_FELS.forEach(({ dz, h, b }, i) => {
+    const f = new THREE.Mesh(brocken(1, 1), felsMat[i]); f.scale.set(b * 0.8, h, b); f.position.set(0, h * 0.35 - 2, dz); f.rotation.y = rnd() * 3; M.add(f);
+    const fuss = new THREE.Mesh(brocken(1, 0), felsMat[2]); fuss.scale.set(b * 1.3, 2.5, b * 1.15); fuss.position.set(0, -1, dz); M.add(fuss);
+    spitzen.push(new THREE.Vector3(0, h * 0.35 - 2 + h * 0.62, dz));
+  });
+  const a = spitzen[0].clone().add(new THREE.Vector3(0, -1.2, 4)), b = spitzen[1].clone().add(new THREE.Vector3(0, -2.5, -4));
+  const kurve = new THREE.QuadraticBezierCurve3(a, a.clone().lerp(b, 0.5).add(new THREE.Vector3(0, -17, 0)), b);
+  M.add(new THREE.Mesh(new THREE.TubeGeometry(kurve, 24, 0.32, 8, false), seilMat));
+  const shideG = new THREE.PlaneGeometry(0.35, 1.3);
+  for(let i = 1; i < 6; i++){ const p = kurve.getPoint(i / 6), sh = new THREE.Mesh(shideG, shideMat); sh.position.copy(p).add(new THREE.Vector3(0, -0.75, 0)); sh.rotation.y = Math.PI / 2; M.add(sh); }
+  return M;
+}
+// in den Rahmen eines Wahrzeichens (lokal x = zum Meer u, z = laengs v)
+function rahmenDeko(lx, lz, P){ const dx = lx - P.x, dz = lz - P.z, c = Math.cos(P.a), s = Math.sin(P.a); return { u: dx * c + dz * s, v: -dx * s + dz * c }; }
+// hitsBuilding wird sehr oft gefragt: Zahlen-Schluessel je Zelle, Inselmitte gemerkt, Hoehe und Abstand vorab
+const _dekoN = new Map(), DEKO_WEIT = 720;          // m um die Inselmitte, ausserhalb steht nichts (Felsen bei Sand + 200 m)
+function trifftSurfDeko(x, y, z){
+  if(locale !== 'earth' || _dekoSucht || y > 32 || y < -18) return false;
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const cx = pcx + dx, cz = pcz + dz, k = cx * 100003 + cz;
+    let E = _dekoN.get(k);
+    if(E === undefined){ const D = surfDeko(cx, cz), info = D && islandInfo(cx, cz); if(_dekoSucht) continue; E = D ? { D, wx: info.wx, wz: info.wz } : null; _dekoN.set(k, E); }
+    if(!E) continue;
+    const lx = x - E.wx, lz = z - E.wz; if(Math.abs(lx) > DEKO_WEIT || Math.abs(lz) > DEKO_WEIT) continue;
+    const D = E.D;
+    if(D.torii){ const { u, v } = rahmenDeko(lx, lz, D.torii), ay = y - (ISLAND_Y + TORII.Y), { SA, H } = TORII;
+      if(Math.abs(u) < 2 && Math.abs(v) < SA + 2){
+        for(const sz of [-SA, SA]){
+          if(ay < H + 1 && Math.hypot(u, v - sz) < 0.62) return true;                        // Saeule
+          if(ay < 3.6 && Math.abs(u) < 1.75 && Math.abs(v - sz) < 0.3) return true;           // Stuetzgestell (Pfosten und Riegel)
+        }
+        if(ay > H - 3.1 && ay < H - 0.05 && Math.abs(u) < 0.5 && Math.abs(v) < SA + 1.7) return true;   // Kasagi und Nuki
+      } }
+    if(D.meoto){ const { u, v } = rahmenDeko(lx, lz, D.meoto);
+      if(Math.abs(u) < 25 && Math.abs(v) < 50) for(const F of MEOTO_FELS){
+        const d = Math.hypot(u, v - F.dz), yc = F.h * 0.35 - 2, t = (y - yc) / F.h;
+        if(Math.abs(t) < 1 && d < 0.72 * F.b * Math.sqrt(1 - t * t)) return true;                // Fels (etwas innerhalb der Oberflaeche)
+        const ts = (y + 1) / 2.5; if(Math.abs(ts) < 1 && d < 0.95 * F.b * Math.sqrt(1 - ts * ts)) return true;   // flacher Sockel
+      } }
+  }
+  return false;
+}
+sf.dekoLage = surfDeko;                                              // fuer Tests
+const hitsBuildingSurf = hitsBuilding;
+hitsBuilding = function(x, y, z){ if(hitsBuildingSurf.apply(this, arguments)) return true; return trifftSurfDeko(x, y, z); };
 function strandAus(key){
   const [cx, cz] = key.split(',').map(Number), e = FS.archipel.inselAn(cx, cz), S = e && SURF_NR.get(e.nr), info = islandInfo(cx, cz);
   if(!S || !info) return null;

@@ -717,8 +717,12 @@ function leuchtturmAnlegen(cx, cz, e, list){
   const info = islandInfo(cx, cz), R = info.radius, pk = parkLocal(cx, cz), rl = rocketLocal(cx, cz), see = _seeCache.get(cx + ',' + cz);
   const S = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null, stegW = S ? Math.atan2(S.rz, S.rx) : -Math.PI / 2, a0 = stegW + Math.PI;
   const hw = LT.hw, rr = R * 0.9 - hw - 1;
+  // Surfinsel (Live-Wunsch 04.11.2026: "das Surfbrett finde ich nicht – koennte es neben dem Leuchtturm sein"): die Suche beginnt
+  // ~25 m seitlich neben dem Brett (surfen.js: Brett auf dem Sand im Winkel SURF.w); sonst gegenueber vom Steg wie bisher
+  const SU = FS.surfen && FS.surfen.SURF && FS.surfen.SURF.find(s => s.nr === e.nr);
+  const aStart = SU ? SU.w * Math.PI / 180 + 25 / rr : a0, rrS = SU ? R - hw - 2 : rr;   // Surfinsel: am aeusseren Wiesenrand, naeher am Brett
   for(let k = 0; k < 24; k++){
-    const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12, x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+    const a = aStart + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12, x = Math.cos(a) * rrS, z = Math.sin(a) * rrS;
     if(Math.abs(x) < 30 + hw) continue;                                                   // Bahn samt Anflug
     const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW)); if(Math.abs(dw) < 0.5) continue;
     if(pk && inParkLocal(pk, x, z, hw + 4)) continue;
