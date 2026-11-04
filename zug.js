@@ -28,10 +28,14 @@ function laden(){
   const lade = (d, f) => { const b = atob(d.split(',')[1]), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
     new THREE.GLTFLoader().parse(u.buffer, '', g => f(g.scene), e => console.warn('Zug:', e)); };
   lade(window.ZUG_END_GLB, (end) => lade(window.ZUG_MITTE_GLB, (mit) => {
-    const wagen = (obj, gedreht) => {                           // Wagen um seine Mitte, Nase +x, Unterkante y = 0, in m
+    // Wagen um seine KASTENMITTE (wie SFG etappe6.js: Triebwagen 129,68, Mittelwagen 120,79 Modelleinheiten, Wagenteilung 8,9), Nase +x,
+    // Unterkante (-0,25) auf y = 0. Vorher um die Mitte des Umrisses: der Wagenuebergang gehoert zum Umriss des Mittelwagens, dessen Mitte
+    // verrutschte – zwischen Triebwagen und Mittelwagen fehlte der Uebergang (Live-Befund 04.11.2026).
+    const M_END = 129.68, M_MITTE = 120.79;
+    const wagen = (obj, gedreht) => {
       const o = obj.clone(true); o.scale.setScalar(ZUG_K); o.updateMatrixWorld(true);
       const bb = new THREE.Box3().setFromObject(o), c = bb.getCenter(new THREE.Vector3());
-      o.position.set(-c.x, -bb.min.y, -c.z);
+      o.position.set(-(obj === mit ? M_MITTE : M_END) * ZUG_K, 0.25 * ZUG_K, -c.z);
       o.traverse(m => { if(!m.isMesh) return; m.castShadow = true; m.frustumCulled = false;
         const mats = Array.isArray(m.material) ? m.material : [m.material];   // 04.11.2026: der weisse Zug ueberstrahlte -> Farben auf 72 %, kein Glanz
         m.material = mats.map(x => { const c = x.clone(); if(c.color) c.color.multiplyScalar(0.72); if(c.emissive) c.emissive.setRGB(0, 0, 0); if('metalness' in c) c.metalness = Math.min(c.metalness, 0.2); if('roughness' in c) c.roughness = Math.max(c.roughness, 0.6); return c; });
