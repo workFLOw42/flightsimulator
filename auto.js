@@ -26,7 +26,7 @@ const TYP = {
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
-  SIRENE: 0.027, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
+  SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
 const FEUER = { R: 25.5, RING: 24, N: 24, H: 10 };          // Grenze (m um die Mitte), Flammenring, Flammen, Hoehe der Grenze
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -523,11 +523,19 @@ updateCamera = function(){
     stellAuffrischen();
     const a = fahrend();
     for(const typ in Z){ const z = Z[typ]; if(z && z.faehrt && z !== a){ z.faehrt = false; z.v = 0; } }   // z. B. Reset: das Auto bleibt stehen
-    if(a && a.typ === 'feuer'){
-      const I = inselHier(a.g.position.x, a.g.position.z), brennt = feuerAufInsel(I).length > 0;
-      blaulicht(a.g, brennt, A.t);
-      if(brennt){ sireneAn(); sireneTakt(dt); } else { sireneAus(); if(I){ A.feuerT -= dt; if(A.feuerT <= 0){ A.feuerT = kleinesFeuer(I, a.g.position.x, a.g.position.z) ? AU.FEUER_AB[1] : 5; } } }
-    } else { sireneAus(); if(Z.feuer) blaulicht(Z.feuer.g, false, 0); }
+    // Blaulicht und Sirene, solange es auf der Insel brennt (Live-Wunsch 04.11.2026: auch ausgestiegen und an der Wache) – nicht nur im
+    // Auto. Die Sirene kommt vom naechsten Feuerwehrauto auf einer brennenden Insel (drin: volle Lautstaerke, sonst leiser mit dem Abstand).
+    const P = eva ? eva.group.position : state.pos, kandid = [];
+    if(Z.feuer) kandid.push({ g: Z.feuer.g, x: Z.feuer.g.position.x, z: Z.feuer.g.position.z, drin: a === Z.feuer });
+    for(const [k, h] of _stell){ if(h.userData.typ !== 'feuer' || !h.visible || !h.parent || !h.parent.visible) continue; const w = stellWelt(h); kandid.push({ g: h.children[0], x: w.x, z: w.z, drin: false }); }
+    let sir = null, sirD = 1e9;
+    for(const c of kandid){ const brennt = feuerAufInsel(inselHier(c.x, c.z)).length > 0; blaulicht(c.g, brennt, A.t);
+      const d = c.drin ? 0 : Math.hypot(c.x - P.x, c.z - P.z); if(brennt && d < sirD){ sir = c; sirD = d; } }
+    const sirVol = sir ? AU.SIRENE * (sir.drin ? 1 : klemme(1 - sirD / AU.SIRENE_WEIT, 0, 1)) : 0;
+    if(sirVol > 0.0005){ sireneAn(); if(A.gain) A.gain.gain.setTargetAtTime(sirVol, audioCtx.currentTime, 0.15); sireneTakt(dt); } else sireneAus();
+    // kleine Feuer: nur, solange man selbst Feuerwehr faehrt und es auf der Insel nicht brennt
+    if(a && a.typ === 'feuer'){ const I = inselHier(a.g.position.x, a.g.position.z);
+      if(I && !feuerAufInsel(I).length){ A.feuerT -= dt; if(A.feuerT <= 0){ A.feuerT = kleinesFeuer(I, a.g.position.x, a.g.position.z) ? AU.FEUER_AB[1] : 5; } } }
     // Anzeigen im Auto (Live-Wunsch 04.11.2026): kein Gyroskop, keine Hoehe; Radar nur im Feuerwehrauto (nach hudKlassen von flugspiel_neu.js)
     const b = document.body;
     if(b && b.classList && a){ b.classList.toggle('ohneGyro', true); b.classList.toggle('ohneRadar', a.typ !== 'feuer'); }
