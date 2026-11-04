@@ -905,6 +905,8 @@ function wegweiserZiele(cx, cz){
   const St = FS.stegRahmen ? FS.stegRahmen(cx, cz) : null;                    // U-Boot: zum Steg (dort liegt es)
   if(St) out.uboot = { x: St.ox - info.wx, z: St.oz - info.wz };
   if(FS.surfen && FS.surfen.brettLokal){ const s = FS.surfen.brettLokal(e.nr); if(s) out.surfen = { x: s.x, z: s.z }; }
+  // nur was wirklich auf dieser Insel ist (Live-Wunsch 04.11.2026): gueltige Lage innerhalb des Strands
+  for(const k of Object.keys(out)){ const p = out[k]; if(!isFinite(p.x) || !isFinite(p.z) || Math.hypot(p.x, p.z) > info.radius * 1.2) delete out[k]; }
   return out;
 }
 // Pfeiltafel: vorn zeigt der Pfeil nach +x (lokal), hinten (gespiegelt gedreht) ebenfalls zum Ziel; Piktogramm am Pfosten, Text daneben
@@ -1852,7 +1854,7 @@ updateAmbient = function(dt){
   ambGullGain.gain.value += (gull - ambGullGain.gain.value) * k;
   ambOceanGain.gain.value += (ocean - ambOceanGain.gain.value) * k;
 };
-FS.inselwelt = { namensSchild, wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
+FS.inselwelt = { wegweiserZiele, namensSchild, wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
   seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE };
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };

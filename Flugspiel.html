@@ -13005,6 +13005,13 @@ function thrHold(dir){
   if(t - thrLastStep >= THR_REPEAT_MS){ thrStep(dir); thrLastStep = t; }
 }
 
+// Bremse (A / C) losgelassen (Live-Wunsch 04.11.2026, "generell fuer alle"): Schub so, dass die jetzige Fahrt bleibt (Zielfahrt = vMax * Schub,
+// siehe stepPhysicsKern) – zum Anhalten haelt man A, bis man steht. Vorher ging der Schub auf 0 (Motor aus).
+function schubHalten(){
+  const vMax = (locale === 'space') ? SPACE_C * warpFactor() : (spec && spec.vMax) || 1;
+  const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat);
+  return Math.max(0, Math.min(1, state.vel.dot(f) / vMax));
+}
 function readInput() {
   let pitch=0, roll=0, yaw=0, thrDir=0;
 
@@ -13028,7 +13035,7 @@ function readInput() {
     lookY = (keys['KeyI'] ? 1 : 0) - (keys['KeyK'] ? 1 : 0);   // I hebt, K senkt
   }
   // C HALTEN = Umkehrschub -20 % (Bremse), Tastatur-Pendant zu "A halten" am Controller.
-  if(keys['KeyC']) state.throttle = -0.2; else if(cPrev) state.throttle = 0;
+  if(keys['KeyC']) state.throttle = -0.2; else if(cPrev) state.throttle = schubHalten();   // losgelassen: weiter mit der jetzigen Fahrt
   cPrev = !!keys['KeyC'];
   // SHIFT HALTEN = BOOST (Tastatur-Pendant zu X): sofort 100 %, losgelassen -> 50 %.
   const kbBoost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
@@ -13069,7 +13076,7 @@ function readInput() {
       // A HALTEN = Umkehrschub -20 % (Bremse); beim LOSLASSEN -> Motor 0.
       const aDown = gp.buttons[0] && gp.buttons[0].pressed;
       if(aDown) state.throttle = -0.2;
-      else if(aPrev) state.throttle = 0;   // A gerade losgelassen -> Motor aus
+      else if(aPrev) state.throttle = schubHalten();   // A losgelassen: weiter mit der jetzigen Fahrt (04.11.2026, vorher Motor aus)
       aPrev = aDown;
 
       // X HALTEN = BOOST: sofort 100 % Schub + extra Beschleunigung; beim LOSLASSEN -> 50 % Schub.

@@ -264,6 +264,10 @@ function neuVerteilen(P){
   P.splice(a, e - a + 1, ...neu);
 }
 const EXPRESS_TEILE = expressBauen();
+// Gemeinsame Bahnhofsstuecke (Wunsch 04.11.2026): am Express-Bahnhof von der Einmuendung (bisRing des ankommenden Teils) bis zur Weiche
+// (vonRing des abfahrenden) bleibt das Bett grau – gefaerbt ist nur von Weiche zu Weiche (Ring gelb, Express blau)
+for(const Tab of EXPRESS_TEILE){ const Tan = EXPRESS_TEILE.find(T => T.nach === Tab.von); if(!Tan) continue;
+  const n = RING_P.length; let i = Tan.bisRing; for(let k = 0; k < n; k++){ RING_P[i].grau = true; if(i === Tab.vonRing) break; i = (i + 1) % n; } }
 const LINIEN = { ring: RING_P };
 EXPRESS_TEILE.forEach((t, k) => { LINIEN['express' + k] = t.P; });
 FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, EXPRESS_TEILE, TK, DS, WECHSEL, EX_VERSATZ, Y_BODEN, WEICHE };
@@ -429,7 +433,8 @@ hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) retu
 const MAT_SAND_MASKE = () => roehreMaske(MAT.sand);                  // kuenstliche Insel: Loch, wo die Roehre abtaucht (unten aufgerufen)
 const MAT = {
   schiene: new THREE.MeshLambertMaterial({ color: 0x5a5f66 }), schwelle: new THREE.MeshLambertMaterial({ color: 0x6b5442 }),
-  bett: new THREE.MeshLambertMaterial({ color: 0x8b8378 }), beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
+  bett: new THREE.MeshLambertMaterial({ color: 0xffd84a }), bettGrau: new THREE.MeshLambertMaterial({ color: 0x8b8378 }),   // Ring gelb wie in der Anzeige (zug.js RING_GELB, Wunsch 04.11.2026; vorher grau)
+  beton: new THREE.MeshLambertMaterial({ color: 0x7d6b58 }),   // 04.11.2026: warmes Braungrau, hebt sich vom weissen Zug ab
   pylon: new THREE.MeshLambertMaterial({ color: 0xb4432f }), seil: new THREE.LineBasicMaterial({ color: 0x4a3a30 }),   // rostrote Pylonen, dunkle Seile
   glas: new THREE.MeshLambertMaterial({ color: 0x8fd0f0, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),   // 04.11.2026: deutlicher
   glasRing: new THREE.MeshLambertMaterial({ color: 0xd0d6dc }), portal: new THREE.MeshLambertMaterial({ color: 0x8f9398 }),
@@ -519,8 +524,10 @@ function stueckBauen(L, a, linie){
   const g = new THREE.Group();
   const sicht = (p) => p.typ !== 'erde';
   const auf = (geo, mat) => { if(geo){ const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); } };
-  auf(band(Q, 3.4, 0.0, (p) => p.typ === 'boden' || p.typ === 'kunst'), linie.startsWith('express') ? MAT.bettExpress : MAT.bett);   // Schotterbett (Express blau)
-  if(linie.startsWith('express')) auf(band(Q, 1.2, -0.45, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), MAT.bettExpress);   // blauer Streifen auf der Bruecke
+  const bettTyp = (p) => p.typ === 'boden' || p.typ === 'kunst';
+  if(linie.startsWith('express')) auf(band(Q, 3.4, 0.0, bettTyp), MAT.bettExpress);
+  else { auf(band(Q, 3.4, 0.0, (p) => bettTyp(p) && !p.grau), MAT.bett); auf(band(Q, 3.4, 0.0, (p) => bettTyp(p) && p.grau), MAT.bettGrau); }   // Schotterbett (Express blau)
+  auf(band(Q, 1.2, -0.45, (p) => p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde')), linie.startsWith('express') ? MAT.bettExpress : MAT.bett);   // Streifen auf der Bruecke: Express blau, Ring gelb
   // Bruecken-Fahrbahn 14 m breit (04.11.2026: mit 9 m trafen die Seile die Auflage nicht); Express 5 cm tiefer (kein Flimmern, wo beide nebeneinander laufen)
   auf(band(Q, FAHRBAHN_B, linie.startsWith('express') ? -0.65 : -0.6, (p) => !p.kunst && (p.typ === 'bruecke' || (p.y > ISLAND_Y + 1 && p.typ !== 'erde'))), MAT.beton);   // Fahrbahn (traegt auch den Roehrenanfang)
   for(const s of [-0.75, 0.75]){                                                                     // Schienen

@@ -119,7 +119,7 @@ function eingabe(dt){
   if(stufe && (!tast.vor || tast.t <= 0)){ zug.schub = Math.round(Math.max(0, Math.min(1, zug.schub + stufe * 0.1)) * 10) / 10; tast.t = 0.35; }
   tast.vor = !!stufe;
   if(voll || boost) zug.schub = 1; if(aus) zug.schub = 0;
-  if(!bremse && tast.bremse) zug.schub = 0;                               // Bremse losgelassen: Motor aus (wie der Standard)
+  if(!bremse && tast.bremse) zug.schub = Math.min(1, zug.v / V_MAX);      // Bremse losgelassen: weiter mit der jetzigen Fahrt (Live-Wunsch 04.11.2026)
   if(!boost && tast.boost) zug.schub = 0.5;                               // Boost losgelassen: 50 % (wie der Standard)
   tast.bremse = bremse; tast.boost = boost;
   if(stufe || voll || aus || bremse || boost) balkenZeit = 0;                     // Schub betaetigt: Balken wieder ganz sichtbar
@@ -132,14 +132,28 @@ function wahlbereich(){
     if(j < (T.vonRing - WEICHE) - (A.i - A.lang / 2 / DS)) return k; }
   return -1;
 }
+// Automatisch halten (Live-Wunsch 04.11.2026, statt Bremspunkt-Anzeige): wer den Schub auf 0 setzt, waehrend die Schnauze noch mindestens
+// AUTO_HALT_AB m vor dem Bahnsteiganfang ist, haelt genau am Haltepunkt – der Zug bremst gleichmaessig (v^2 / 2s), egal wie weit vorher.
+// Schub geben oder A (Bremse) beendet es.
+const AUTO_HALT_AB = 100;
 function fahren(dt){
   const e = eingabe(dt);
   const ziel = zug.schub * V_MAX;
   zug.bremst = !!e.bremse;                                               // Balken: beim Bremsen ganz rot (wie der Standard)
-  if(e.bremse) zug.v = Math.max(0, zug.v - BREMS * dt);
+  const H = naechsterHalt();
+  if(zug.schub > 0 || e.bremse) zug.autoHalt = null;
+  else if(zug.schubVorher > 0 && H && zug.v > 0.5 && H.m - MITTE - H.b.lang / 2 >= AUTO_HALT_AB) zug.autoHalt = H.b.nr;
+  zug.schubVorher = zug.schub;
+  if(!e.bremse && zug.autoHalt !== null && zug.autoHalt !== undefined && H && H.b.nr === zug.autoHalt){
+    const rest = Math.max(0.05, H.m);
+    zug.v = Math.max(0, zug.v - zug.v * zug.v / (2 * rest) * dt);
+    if(H.m < 0.3 || zug.v < 0.05){ zug.v = 0; zug.autoHalt = null; }
+  }
+  else if(e.bremse) zug.v = Math.max(0, zug.v - BREMS * dt);
   else if(zug.v < ziel) zug.v = Math.min(ziel, zug.v + BESCHL * dt);
   else zug.v = Math.max(ziel, zug.v - ROLL * dt - (zug.v - ziel) * 0.05 * dt);
   zug.s += zug.v * dt / DS;
+  zug.abfahrtWeg = (zug.abfahrtWeg || 0) + zug.v * dt;                   // Weg seit der letzten Abfahrt (Anzeige)
   zug.wechsel = null;
   if(zug.linie === 'ring'){
     zug.s = ((zug.s % NR) + NR) % NR;
@@ -159,6 +173,7 @@ function fahren(dt){
 // Naechster Halt auf dem Weg: Ring -> der naechste Bahnhof voraus; Express -> der Bahnhof der Zielstadt. Abstand in m bis zur Bahnhofsmitte.
 const MITTE = WAGEN;                                          // m: Kopf vor der Bahnhofsmitte, damit der Mittelwagen in der Mitte steht
 function naechsterHalt(){ const h = naechsterHaltRoh(); if(h) h.m += MITTE; return h; }
+function ringHalt(){ const g = zug.gestellt; zug.gestellt = -1; try { return naechsterHalt(); } finally { zug.gestellt = g; } }
 function naechsterHaltRoh(){
   if(zug.linie === 'express'){ const T = EXPRESS_TEILE[zug.ex], Bz = BAHNHOF.find(b => b.nr === T.nach); if(!Bz) return null;
     let r = Bz.i - T.bisRing; r -= Math.floor(r / NR) * NR; return { b: Bz, m: ((T.P.length - 1 - zug.s) + r) * DS }; }
@@ -282,21 +297,18 @@ function paxSchritt(dt){
 // Schubbalken: dieselben Segmente und Farben wie im Flugzeug (schubSegmente der Engine), an derselben Stelle (die letzte Lage des
 // Engine-Balkens wird gemerkt), oberstes leuchtendes Segment mit der Fahrt in km/h. Darunter (unten in der Mitte) nur noch Gleis,
 // Bremspunkt, Tunnel und wer mitfaehrt.
-// Bremspunkt (Wunsch 04.11.2026): Bremsweg v^2 / (2 BREMS) bis zur Mitte des naechsten Halts; eine gelbe Tafel steht am Gleis genau
-// dort, wo man bei der aktuellen Fahrt bremsen muss, und wandert mit dem Tempo; die Anzeige zaehlt herunter und wird rot ("Jetzt bremsen!").
-// Seit 04.11.2026 (Live-Wunsch): Spielraum – gerechnet mit BREMS_PLAN (80 % der echten Bremse) plus BREMS_PUFFER m, der Countdown ist
-// also frueher auf null, als es knapp gerade noch reicht; Countdown und Tafel erst BREMS_ZEIGEN m vor dem Bremspunkt; den Bahnhof, in dem
-// man steht (zug.abBf), ignoriert die Anzeige bis zum naechsten – sonst blinkte beim Losfahren "Jetzt bremsen!" auf.
-const BREMS_PLAN = BREMS * 0.8, BREMS_PUFFER = 30, BREMS_ZEIGEN = 500;
-function bremsVor(H){ return H.m - zug.v * zug.v / (2 * BREMS_PLAN) - BREMS_PUFFER; }   // Meter vom Kopf bis zum Bremspunkt
-const EX_BLAU = '#3f6fa8';                                             // Express im Hinweis im Blau der Express-Schienen (bahn.js MAT.bettExpress)
+// Seit 04.11.2026 (Live-Wunsch) keine Bremspunkt-Anzeige mehr: der naechste Bahnhof steht nur bis ANZEIGE_BIS m nach der Abfahrt oben,
+// an der Weiche beide Ziele (Ring gelb, Express blau); halten im Bahnhof geht automatisch (fahren: AUTO_HALT_AB).
+const EX_BLAU = '#3f6fa8', RING_GELB = '#ffd84a';                    // Express im Blau der Express-Schienen (bahn.js MAT.bettExpress), Ring gelb
 const inselName = (nr) => FS.inselName ? FS.inselName(nr) : 'Insel ' + nr;
+const ANZEIGE_BIS = 500;                                                 // m nach der Abfahrt: so lange steht der naechste Bahnhof oben
 function haltFuerAnzeige(){
   const H = fahrt ? naechsterHalt() : null; if(!H) return null;
-  if(zug.v < 0.5 && H.m < H.b.lang / 2 + MITTE + 10) zug.abBf = H.b.nr;   // steht im Bahnhof: der zaehlt nicht
+  if(zug.v < 0.5 && H.m < H.b.lang / 2 + MITTE + 10){ zug.abBf = H.b.nr; zug.abfahrtWeg = 0; }   // steht im Bahnhof: der zaehlt nicht
   if(zug.abBf === H.b.nr) return null;
   zug.abBf = null; return H;
 }
+let balkenStufe = null;
 let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null, balkenZeit = 0, balkenUhr = 0;
 const BALKEN_SICHT = 5, BALKEN_AUS = 1.5;   // wie der Standard-Schubbalken (flugspiel_neu.js SCHUB_SICHT, SCHUB_AUS)
 const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
@@ -308,6 +320,8 @@ function balkenZeigen(an){
   const jetzt = performance.now() / 1000, dtB = balkenUhr ? Math.min(0.1, jetzt - balkenUhr) : 0; balkenUhr = jetzt;
   if(!an){ balken.style.display = 'none'; balkenZeit = 0; return; }
   balkenZeit += dtB;
+  const stufeJetzt = zug.bremst ? 'b' : Math.round(zug.schub * 10);       // aendert sich der Balken, ist er wieder da (wie die Hoehe)
+  if(stufeJetzt !== balkenStufe){ balkenStufe = stufeJetzt; balkenZeit = 0; }
   // Lage wie der Standard-Schubbalken im Flugzeug (flugspiel_neu.js schubWieJFG): rechts, unter dem Radar, so breit wie das Radar
   const ra = document.getElementById('radar'), rw = ra && ra.getBoundingClientRect ? Math.round((ra.getBoundingClientRect().width || 130) - 6) : 124;
   const stil = 'position:absolute;right:12px;top:162px;width:' + rw + 'px;height:293px;padding:3px;border-radius:9px;background:rgba(0,0,0,.45);display:flex;flex-direction:column-reverse;gap:3px;pointer-events:none;z-index:15;';
@@ -318,22 +332,6 @@ function balkenZeigen(an){
   const st = Math.round(zug.schub * 10), kmh = Math.round(zug.v * 3.6) + ' km/h';
   balkenSeg.forEach((q, i) => { const t = (st >= 1 && !zug.bremst ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
 }
-function tafelStellen(H){
-  if(!tafel){ const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-    if(x && x.fillRect){ x.fillStyle = '#f5c518'; x.beginPath(); x.moveTo(64, 4); x.lineTo(124, 64); x.lineTo(64, 124); x.lineTo(4, 64); x.closePath(); x.fill();
-      x.lineWidth = 8; x.strokeStyle = '#1a1a1a'; x.stroke(); x.fillStyle = '#1a1a1a'; x.font = 'bold 64px system-ui,sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('B', 64, 68); }
-    tafel = new THREE.Group();
-    const brett = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, side: THREE.DoubleSide }));
-    brett.position.y = 4.6; tafel.add(brett); tafel.brett = brett;
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 3.4, 0.16), new THREE.MeshLambertMaterial({ color: 0x333333 })); mast.position.y = 1.7; tafel.add(mast);
-    scene.add(tafel); }
-  if(!H || !fahrt || zug.v < 3){ tafel.visible = false; return; }
-  const vor = bremsVor(H);
-  if(vor < 0 || vor > BREMS_ZEIGEN){ tafel.visible = false; return; }
-  const p = lage(-vor), x = p.x - p.uz * 4.2 + zug.kopie.ox, z = p.z + p.ux * 4.2 + zug.kopie.oz;
-  tafel.position.set(x, p.y + 0.2, z); tafel.visible = true;
-  tafel.brett.lookAt(camera.position.x, tafel.position.y + 4.6, camera.position.z);
-}
 function anzeigen(){
   if(!anzeige){ anzeige = document.createElement('div');
     anzeige.style.cssText = 'position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
@@ -341,19 +339,22 @@ function anzeigen(){
     document.body.appendChild(anzeige); }
   balkenZeigen(fahrt);
   const H = haltFuerAnzeige();
-  tafelStellen(H);
+  
   if(!fahrt){ anzeige.style.display = 'none'; return; }
   const k = lage(0), tunnel = k.typ === 'erde', teile = [];
-  if(H && zug.v > 1){ const vor = bremsVor(H), name = 'Bahnhof ' + inselName(H.b.nr);
-    if(vor <= 0) teile.push('<b style="color:#ff5a3c">🛑 Jetzt bremsen! ' + name + ' in ' + Math.round(H.m) + ' m</b>');
-    else if(vor < BREMS_ZEIGEN) teile.push('<span style="color:#f5c518">◆ Bremspunkt in ' + Math.round(vor) + ' m</span> · ' + name);
-    else teile.push('🚉 ' + name + ' in ' + (H.m / 1000).toFixed(1) + ' km'); }
-  else if(H) teile.push('🚉 Bahnhof ' + inselName(H.b.nr));
-  if(zug.wechsel !== null && zug.linie === 'ring'){ const T = EXPRESS_TEILE[zug.wechsel];
-    teile.push('Weiche: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:' + EX_BLAU + '">EXPRESS ➡ ' + inselName(T.nach) + '</b>' : '<b style="color:#ffd84a">⬅ RING</b>  <span style="color:' + EX_BLAU + '">Express</span> ➡ ' + inselName(T.nach))); }
+  const km = (m) => (m / 1000).toFixed(1).replace('.', ',') + ' km';
+  if(zug.wechsel !== null && zug.linie === 'ring'){                     // Weiche: "Stadt (km) <- Ring – Express -> Stadt (km)"
+    const T = EXPRESS_TEILE[zug.wechsel], R = ringHalt(), Bz = BAHNHOF.find(b => b.nr === T.nach);
+    let a = T.vonRing - zug.s; a -= Math.floor(a / NR) * NR; let r = Bz ? Bz.i - T.bisRing : 0; r -= Math.floor(r / NR) * NR;
+    const ex = (a + T.P.length - 1 + r) * DS + MITTE, wahl = (an, t) => an ? '<b>' + t + '</b>' : '<span style="opacity:.55">' + t + '</span>';
+    const ring = '<span style="color:' + RING_GELB + '">' + (R ? inselName(R.b.nr) + ' (' + km(R.m) + ') ' : '') + '⬅ Ring</span>';
+    const expr = '<span style="color:' + EX_BLAU + '">Express ➡ ' + inselName(T.nach) + ' (' + km(ex) + ')</span>';
+    teile.push(wahl(!zug.spurZiel, ring) + ' – ' + wahl(!!zug.spurZiel, expr));
+  } else if(H && (zug.abfahrtWeg || 0) < ANZEIGE_BIS) teile.push('🚉 Bahnhof ' + inselName(H.b.nr) + ' in ' + km(H.m));
+  if(zug.autoHalt !== null && zug.autoHalt !== undefined) teile.push('Hält in ' + inselName(zug.autoHalt));
   if(zug.linie === 'express') teile.push('<b style="color:' + EX_BLAU + '">EXPRESS ➡ ' + inselName(EXPRESS_TEILE[zug.ex].nach) + '</b>');
   if(tunnel) teile.push('Tunnel');
-  if(zug.pax) teile.push(['🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join(''));
+  if(zug.pax) teile.push(['👩', '🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join(''));
   anzeige.innerHTML = teile.join(' · '); anzeige.style.display = teile.length ? 'block' : 'none';
 }
 const _ck = new THREE.Vector3(), _cz = new THREE.Vector3();
