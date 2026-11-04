@@ -608,7 +608,13 @@ function bahnhofBauen(b){
     const st = new THREE.Mesh(new THREE.BoxGeometry(4.5, 1.1, b.lang), MAT.steig); st.position.set(s * 4.4, 0.55, 0); st.receiveShadow = true; g.add(st);
     const da = new THREE.Mesh(new THREE.BoxGeometry(5, 0.4, b.lang * 0.6), new THREE.MeshLambertMaterial({ color: dachFarbe })); da.position.set(s * 4.6, 4.8, 0); da.castShadow = true; g.add(da);
     for(let z = -b.lang * 0.28; z <= b.lang * 0.28; z += 12){ const p = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.7, 0.3), MAT.dach); p.position.set(s * 5.8, 2.95, z); g.add(p); }
-    const schild = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 5), new THREE.MeshBasicMaterial({ color: 0x1f4f8f })); schild.position.set(s * 6.2, 3.6, b.lang * 0.32); g.add(schild);
+    // Namensschilder (04.11.2026: vorher ein leerer Kasten hinter der letzten Saeule): an beiden Enden mittig zwischen vorletzter und letzter
+    // Saeule, unter dem Dach ueber dem Bahnsteig, parallel zum Gleis, mit dem Inselnamen
+    const zs = []; for(let z = -b.lang * 0.28; z <= b.lang * 0.28; z += 12) zs.push(z);
+    if(zs.length >= 2 && FS.inselwelt && FS.inselwelt.namensSchild){ const name = FS.inselName ? FS.inselName(b.nr) : 'Insel ' + b.nr;
+      for(const zm of [(zs[0] + zs[1]) / 2, (zs[zs.length - 2] + zs[zs.length - 1]) / 2]){
+        const sch = FS.inselwelt.namensSchild(name, 4.6, 0.9); sch.rotation.y = Math.PI / 2; sch.position.set(s * 4.4, 3.95, zm); g.add(sch);
+        for(const dz of [-1.8, 1.8]){ const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.25, 0.06), MAT.dach); st.position.set(s * 4.4, 4.5, zm + dz); g.add(st); } } }
   }
   return g;
 }

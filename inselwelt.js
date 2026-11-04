@@ -573,7 +573,26 @@ function wahrzeichenGeo(stil){
   return bunt(t, true);
 }
 const dorfMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-let dorfBau = null;                                       // Insel, die gerade gebaut wird: Zelle -> Liste (fuer makeHouse)
+let dorfBau = null, bauNr = 0;                            // Insel, die gerade gebaut wird: Zelle -> Liste (fuer makeHouse), ihre Nummer
+// Namensschild (04.11.2026: Bahnhof und Terminal tragen den Inselnamen): Rahmen plus Text auf beiden Seiten (lokal: Flaeche in x-y, Text nach
+// +z und -z lesbar), Schrift auf die Breite eingepasst; je Text und Farbe ein Material (geteilt). Auch fuer bahn.js (FS.inselwelt.namensSchild).
+const SCHILD_MAT = new Map();
+function schildMat(text, grund){
+  const k = text + '|' + grund; if(SCHILD_MAT.has(k)) return SCHILD_MAT.get(k);
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 192; const x = c.getContext('2d');
+  if(x && x.fillRect){ x.fillStyle = grund; x.fillRect(0, 0, 1024, 192); x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    let px = 120; do { x.font = 'bold ' + px + 'px system-ui,sans-serif'; px -= 6; } while(px > 30 && x.measureText && ((x.measureText(text) || {}).width || 0) > 960);
+    x.fillText(text, 512, 100); }
+  const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) }); SCHILD_MAT.set(k, m); return m;
+}
+const SCHILD_RAHMEN = new THREE.MeshLambertMaterial({ color: 0x2b2f35 }), SCHILD_EBENE = new THREE.PlaneGeometry(1, 1), SCHILD_KISTE = new THREE.BoxGeometry(1, 1, 1);
+GETEILT.add(SCHILD_EBENE); GETEILT.add(SCHILD_KISTE);
+function namensSchild(text, breite, hoehe, grund){
+  const g = new THREE.Group(), mat = schildMat(text, grund || '#1f4f8f'), d = 0.14;
+  const r = new THREE.Mesh(SCHILD_KISTE, SCHILD_RAHMEN); r.scale.set(breite + 0.16, hoehe + 0.16, d); g.add(r);
+  for(const s of [1, -1]){ const f = new THREE.Mesh(SCHILD_EBENE, mat); f.scale.set(breite, hoehe, 1); f.position.z = s * (d / 2 + 0.01); f.rotation.y = s > 0 ? 0 : Math.PI; g.add(f); }
+  return g;
+}
 const makeHouseVorher = makeHouse;
 makeHouse = function(x, z, rnd, rnd2){
   const b = dorfBau && dorfBau.find(q => q.dorf && q.x === x && q.z === z);
@@ -587,6 +606,10 @@ makeHouse = function(x, z, rnd, rnd2){
   if(D.art === 'terminal'){
     const fl = [-1, 1].map(sx => { const f = new THREE.Mesh(TUER_GEO, tuerMat); f.position.set(sx * 0.75, 1.42, 6.14); g.add(f); return f; });
     terminalTueren.push({ g, fl, auf: 0 });
+    // Schild auf dem Dach (vorn, zur Bahn): "✈ <Inselname> Airport" – Dachhoehe je Stil (terminalGeo)
+    const name = FS.inselName ? FS.inselName(bauNr) : 'Insel ' + bauNr, yDach = D.stil === 'asien' ? 8.4 : D.stil === 'wueste' ? 7.6 : 7.5;
+    const sch = namensSchild('✈ ' + name + ' Airport', 15, 2.2, '#1f3b5c'); sch.position.set(0, yDach + 1.3, 4.6); g.add(sch);
+    for(const sx of [-6, 6]){ const p = new THREE.Mesh(SCHILD_KISTE, SCHILD_RAHMEN); p.scale.set(0.2, 1.4, 0.2); p.position.set(sx, yDach + 0.2, 4.6); g.add(p); }
   }
   return { mesh: g, w: b.hw * 2, d: b.hw * 2, h: b.hh };
 };
@@ -1686,7 +1709,7 @@ FS.riesen = riesen;
 const buildIslandVorher = buildIsland;
 buildIsland = function(cx, cz){
   const e = A.inselAn(cx, cz);
-  bauStil = e ? e.stil : null; dorfBau = e ? islandBuildings(cx, cz) : null;
+  bauStil = e ? e.stil : null; dorfBau = e ? islandBuildings(cx, cz) : null; bauNr = e ? e.nr : 0;
   let g;
   try { g = buildIslandVorher.apply(this, arguments); } finally { bauStil = null; dorfBau = null; }
   if(!g || !e) return g;
@@ -1750,7 +1773,7 @@ updateAmbient = function(dt){
   ambGullGain.gain.value += (gull - ambGullGain.gain.value) * k;
   ambOceanGain.gain.value += (ocean - ambOceanGain.gain.value) * k;
 };
-FS.inselwelt = { wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
+FS.inselwelt = { namensSchild, wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
   seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE };
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };

@@ -289,6 +289,7 @@ function paxSchritt(dt){
 // man steht (zug.abBf), ignoriert die Anzeige bis zum naechsten – sonst blinkte beim Losfahren "Jetzt bremsen!" auf.
 const BREMS_PLAN = BREMS * 0.8, BREMS_PUFFER = 30, BREMS_ZEIGEN = 500;
 function bremsVor(H){ return H.m - zug.v * zug.v / (2 * BREMS_PLAN) - BREMS_PUFFER; }   // Meter vom Kopf bis zum Bremspunkt
+const EX_BLAU = '#3f6fa8';                                             // Express im Hinweis im Blau der Express-Schienen (bahn.js MAT.bettExpress)
 const inselName = (nr) => FS.inselName ? FS.inselName(nr) : 'Insel ' + nr;
 function haltFuerAnzeige(){
   const H = fahrt ? naechsterHalt() : null; if(!H) return null;
@@ -349,8 +350,8 @@ function anzeigen(){
     else teile.push('🚉 ' + name + ' in ' + (H.m / 1000).toFixed(1) + ' km'); }
   else if(H) teile.push('🚉 Bahnhof ' + inselName(H.b.nr));
   if(zug.wechsel !== null && zug.linie === 'ring'){ const T = EXPRESS_TEILE[zug.wechsel];
-    teile.push('Weiche: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:#5fa8ff">EXPRESS ➡ ' + inselName(T.nach) + '</b>' : '<b style="color:#ffd84a">⬅ RING</b>  Express ➡ ' + inselName(T.nach))); }
-  if(zug.linie === 'express') teile.push('<b style="color:#5fa8ff">EXPRESS ➡ ' + inselName(EXPRESS_TEILE[zug.ex].nach) + '</b>');
+    teile.push('Weiche: ' + (zug.spurZiel ? '⬅ Ring  <b style="color:' + EX_BLAU + '">EXPRESS ➡ ' + inselName(T.nach) + '</b>' : '<b style="color:#ffd84a">⬅ RING</b>  <span style="color:' + EX_BLAU + '">Express</span> ➡ ' + inselName(T.nach))); }
+  if(zug.linie === 'express') teile.push('<b style="color:' + EX_BLAU + '">EXPRESS ➡ ' + inselName(EXPRESS_TEILE[zug.ex].nach) + '</b>');
   if(tunnel) teile.push('Tunnel');
   if(zug.pax) teile.push(['🧒', '🧑', '🦊', '🐕'].slice(0, zug.pax).join(''));
   anzeige.innerHTML = teile.join(' · '); anzeige.style.display = teile.length ? 'block' : 'none';
