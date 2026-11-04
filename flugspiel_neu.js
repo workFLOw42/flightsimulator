@@ -138,6 +138,10 @@ evaBoardParked = function(name, cx, cz){
 // Mitte. Jetzt so weit daneben, wie das Modell breit ist (lokal vermessen, AUSSTIEG_LUFT m Abstand): rechts, sonst links, hinter dem Heck,
 // vor der Nase – jeweils nur, wo man stehen kann und nichts im Weg ist.
 const AUSSTIEG_LUFT = 3, modellMasse = new Map();
+// Aussteigen nur im Stillstand (Live-Befund 04.11.2026: man konnte aus dem rollenden Flugzeug steigen) – die Engine prueft nur onGround
+const AUSSTIEG_V = 0.5;                                                // m/s
+const evaAllowedFS = evaAllowed;
+evaAllowed = function(){ if(!eva && Math.hypot(state.vel.x, state.vel.z) > AUSSTIEG_V) return false; return evaAllowedFS.apply(this, arguments); };
 function modellBox(){
   const key = MODEL_NAMES[currentModel]; if(modellMasse.has(key)) return modellMasse.get(key);
   planeGroup.updateMatrixWorld(true);
