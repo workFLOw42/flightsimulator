@@ -295,6 +295,31 @@ function nahe(x, z, f){
 }
 // Liegt ein Punkt (Weltkoordinaten) naeher als rand am Gleis an der Oberflaeche oder am Bahnsteig?
 FS.aufGleis = (x, z, rand) => nahe(x, z, (q, X, Z) => (q.art === 'boden' || q.art === 'steig' || q.art === 'huegel') && Math.hypot(X - q.x, Z - q.z) < q.r + (rand || 0));
+// Hafen und Steg auf die dem Gleis abgewandte Seite (Live-Wunsch 04.11.2026: "man rauscht mitten durch das U-Boot, Gleise und Steg sollten
+// sich nicht treffen"). Das Inselgleis verlaesst die Insel bei x = sT * BF_X am Nordstrand – genau dort, wo der Steg (Norden +-34 Grad)
+// oft lag. Jetzt 20..37 Grad neben Norden auf der anderen Seite; Engine (harborLocal) und Steg (stegRahmen) rechnen mit demselben Winkel.
+function hafenWinkel(cx, cz){ const pk = parkLocal(cx, cz), sT = pk ? -pk.side : 1; return -Math.PI / 2 - sT * (0.35 + cellRnd(cx, cz, 46) * 0.3); }
+FS.hafenWinkel = hafenWinkel;
+if(typeof harborLocal === 'function') harborLocal = function(cx, cz){
+  const info = islandInfo(cx, cz), ang = hafenWinkel(cx, cz), rr = info.radius * 1.02;
+  return { x: Math.cos(ang) * rr, z: Math.sin(ang) * rr, rot: ang + Math.PI / 2 };
+};
+if(FS.stegRahmen && FS.steg){
+  const BF = typeof BEACH_FACTOR !== 'undefined' ? BEACH_FACTOR : 1.12;
+  stegRahmen = function(cx, cz){
+    const key = cx + ',' + cz;
+    if(FS.steg.has(key)) return FS.steg.get(key);
+    const info = islandInfo(cx, cz), ae = FS.archipel && FS.archipel.inselAn(cx, cz);
+    let R = null;
+    if(info && !(ae && ae.godzilla)){
+      const ang = hafenWinkel(cx, cz), rx = Math.cos(ang), rz = Math.sin(ang), r0 = info.radius * BF;
+      R = { cx, cz, info, rx, rz, tx: -rz, tz: rx, r0, ox: info.wx + rx * r0, oz: info.wz + rz * r0, rot: Math.atan2(-rx, -rz) };
+    }
+    FS.steg.set(key, R);
+    return R;
+  };
+  FS.stegRahmen = stegRahmen; FS.steg.clear();
+}
 if(FS.inselwelt && FS.inselwelt.neuRechnen) FS.inselwelt.neuRechnen();
 // Kein Wasser in der Glasroehre: wo sie die Wasseroberflaeche schneidet (Strand, kuenstliche Insel, Uebergang von der Bruecke), blendet der
 // Shader des Meeresgitters die Flaeche innerhalb der Roehre aus (wie seeMaske in inselwelt.js fuer die Seen). Je Bild die ROEHRE_N
@@ -326,22 +351,60 @@ function roehreMaskeSchritt(){
   ROEHRE_KREISE.value.forEach((v, i) => { const n = nah[i]; if(n) v.set(n[1], n[2], 4.4); else v.set(0, 0, 0); });
 }
 FS.bahn.durchstich = DURCHSTICH.length;
-// Meeresgrund entlang der Glastunnel glaetten (Wunsch 04.11.2026: "die Strecke verlaeuft manchmal im Boden, dann sieht's komisch aus"):
-// bis GRUND_FLACH m neben der Roehre liegt der Grund genau unter ihrer Sohle, bis GRUND_AUS m laeuft er weich ins Relief der Engine ueber.
-// Gilt fuer das Bodengitter der Engine, Pflanzen, Steine, U-Boot und Tiere (alle fragen seabedY).
-const GRUND_FLACH = 22, GRUND_AUS = 48;
+// Meeresgrund um die Unterwasserroehren plan (Wunsch 04.11.2026: "den Meeresboden rund um die Gleise plan machen"). Das Bodengitter der
+// Engine hat 125 m Rasterschritt – eine schmale Glaettung neben der Roehre (vorher 22/48 m) lag zwischen seinen Punkten: die Funktion war
+// flach, das sichtbare Gitter nicht (Pflanzen schwebten, die Roehre stach durch den Boden, beim Durchfahren blitzte es).
+// Jetzt: unter jeder Roehre liegt ein eigener Grundstreifen (bis GB_FLACH m flach unter der Sohle, bis GB_RAND m schraeg auf GB_TIEF
+// darunter), das Gitter liegt bis GG_FLACH m plan auf GB_TIEF und laeuft bis GG_AUS m ins Relief der Engine aus. Objekte (2 Argumente)
+// bekommen die Hoehe des Streifens, das Gitter (3 Argumente) seine eigene.
+const GB_SOHLE = 2.4, GB_FLACH = 25, GB_RAND = 45, GB_TIEF = 6.5, GG_FLACH = 180, GG_AUS = 320, GRZ = 160, GNG = Math.round(TK / GRZ);
+const GRUND = new Map(), grk = (gx, gz) => (((gx % GNG) + GNG) % GNG) * GNG + (((gz % GNG) + GNG) % GNG);   // Zahl statt Text (schneller)
+const grundPunkt = (p) => inRoehre(p) && p.y < -3 && (p.kunst || !inselBei(p.x, p.z));
+for(const L of Object.values(LINIEN)) L.forEach((p, i) => { if(i % 4 || !grundPunkt(p)) return; const x = inKachel(p.x), z = inKachel(p.z), k = grk(Math.floor(x / GRZ), Math.floor(z / GRZ));
+  (GRUND.get(k) || GRUND.set(k, []).get(k)).push({ x, z, y: p.y }); });
+const GRUND_CACHE = new Map();                                         // je 4 m ein Ergebnis (Fische, Gitter fragen oft dieselbe Stelle)
+function grundNah(x, z){
+  const ck = Math.round(inKachel(x) / 4) * 4096 + Math.round(inKachel(z) / 4);
+  if(GRUND_CACHE.has(ck)) return GRUND_CACHE.get(ck);
+  if(GRUND_CACHE.size > 40000) GRUND_CACHE.clear();
+  const r = grundSuche(x, z); GRUND_CACHE.set(ck, r); return r;
+}
+function grundSuche(x, z){
+  const X = inKachel(x), Z = inKachel(z), gx = Math.floor(X / GRZ), gz = Math.floor(Z / GRZ), w = Math.ceil(GG_AUS / GRZ);
+  let bd = GG_AUS, best = null;
+  for(let dz = -w; dz <= w; dz++) for(let dx = -w; dx <= w; dx++){ const L = GRUND.get(grk(gx + dx, gz + dz)); if(!L) continue;
+    for(const q of L){ const ex = umlauf(X - q.x), ez = umlauf(Z - q.z); if(Math.abs(ex) >= bd || Math.abs(ez) >= bd) continue; const d = Math.hypot(ex, ez); if(d < bd){ bd = d; best = q; } } }
+  return best ? { d: bd, y: best.y } : null;
+}
+function grundStreifen(d, ty){ return d < GB_FLACH ? ty - GB_SOHLE : ty - GB_SOHLE - (GB_TIEF - GB_SOHLE) * glatt01((d - GB_FLACH) / (GB_RAND - GB_FLACH)); }
 if(typeof seabedY === 'function'){
   const seabedVorher = seabedY;
-  seabedY = function(x, z){
+  seabedY = function(x, z, islands){
     const y = seabedVorher.apply(this, arguments);
-    if(locale !== 'earth') return y;
-    let best = null, bd = GRUND_AUS;
-    nahe(x, z, (q, X, Z) => { if(q.art !== 'glas') return false; const d = Math.hypot(X - q.x, Z - q.z); if(d < bd){ bd = d; best = q; } return false; });
-    if(!best) return y;
-    const f = bd < GRUND_FLACH ? 1 : 1 - glatt01((bd - GRUND_FLACH) / (GRUND_AUS - GRUND_FLACH));
-    return y + (best.y - 0.4 - y) * f;
+    if(locale !== 'earth' || !GRUND.size) return y;
+    const g = grundNah(x, z); if(!g) return y;
+    const plan = g.y - GB_TIEF;
+    if(!islands && g.d < GB_RAND) return grundStreifen(g.d, g.y);                       // Objekte: auf dem Grundstreifen
+    if(islands && g.d < GB_RAND) return plan - 0.3;                                   // Gitter knapp unter dem Streifen
+    if(g.d < GG_FLACH) return plan;
+    return plan + (y - plan) * glatt01((g.d - GG_FLACH) / (GG_AUS - GG_FLACH));
   };
   if(typeof seabedAtX !== 'undefined'){ seabedAtX = null; seabedAtZ = null; }          // Bodengitter neu rechnen
+}
+// Grundstreifen eines Streckenstuecks: je Punkt 6 Ecken quer (Rand schraeg, Mitte flach unter der Sohle)
+const GB_QUER = [[-GB_RAND, GB_TIEF], [-GB_FLACH, GB_SOHLE], [0, GB_SOHLE], [GB_FLACH, GB_SOHLE], [GB_RAND, GB_TIEF]];
+function grundBand(Q){
+  const pos = [], idx = []; let lauf = 0;
+  for(const p of Q){
+    if(!grundPunkt(p)){ lauf = 0; continue; }
+    const b = pos.length / 3;
+    for(const [q, t] of GB_QUER) pos.push(p.x - p.uz * q, p.y - t, p.z + p.ux * q);
+    if(lauf) for(let k = 0; k < GB_QUER.length - 1; k++){ const a = b - GB_QUER.length + k; idx.push(a, a + 1, b + k, a + 1, b + k + 1, b + k); }
+    lauf++;
+  }
+  if(!idx.length) return null;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+  return geo;
 }
 function glatt01(t){ t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
 // harte Grenze: Bruecke (Fahrbahn, Pfeiler, Pylonen ueber die ganze Hoehe), Glasroehren (U-Boot, Boote), Tunnelhuegel
@@ -370,7 +433,7 @@ const MAT = {
   pylon: new THREE.MeshLambertMaterial({ color: 0xb4432f }), seil: new THREE.LineBasicMaterial({ color: 0x4a3a30 }),   // rostrote Pylonen, dunkle Seile
   glas: new THREE.MeshLambertMaterial({ color: 0x8fd0f0, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),   // 04.11.2026: deutlicher
   glasRing: new THREE.MeshLambertMaterial({ color: 0xd0d6dc }), portal: new THREE.MeshLambertMaterial({ color: 0x8f9398 }),
-  sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
+  sand: new THREE.MeshLambertMaterial({ color: 0xd9c98f }), grund: new THREE.MeshLambertMaterial({ color: 0xb3a27a, side: THREE.DoubleSide }), dach: new THREE.MeshLambertMaterial({ color: 0x5c6670 }),
   steig: new THREE.MeshLambertMaterial({ color: 0xb7b2a6 }),
   bettExpress: new THREE.MeshLambertMaterial({ color: 0x3f6fa8 }), gelb: new THREE.MeshLambertMaterial({ color: 0xf2c230 }), mast: new THREE.MeshLambertMaterial({ color: 0x444a50 }) };
 // Band entlang der Punkte (Breite b, Hoehe ueber den Punkten dy): ein Streifen mit Stuetzpunkten an jedem Punkt (gekruemmter Horizont)
@@ -411,7 +474,7 @@ function floraBauen(g, Q, a){
     for(let k = 0; k < n; k++){
       const q = seite * (6 + rnd() * 10), l = (rnd() - 0.5) * 12, w = rnd(), art = w < 0.5 ? 'gras' : w < 0.82 ? 'koralle' : 'stein';
       const fx = p.x - p.uz * q + p.ux * l, fz = p.z + p.ux * q + p.uz * l;
-      je[art].push({ x: fx, y: (typeof seabedY === 'function' ? seabedY(fx, fz) : p.y - 1.6) - 0.2, z: fz, s: art === 'gras' ? 0.7 + rnd() * 0.8 : 0.6 + rnd() * 1.4, d: rnd() * 6.28,
+      je[art].push({ x: fx, y: p.y - GB_SOHLE - 0.2, z: fz, s: art === 'gras' ? 0.7 + rnd() * 0.8 : 0.6 + rnd() * 1.4, d: rnd() * 6.28,
         f: (art === 'gras' ? GRAS : art === 'koralle' ? KORALLE : STEIN)[Math.floor(rnd() * 5) % (art === 'gras' ? 3 : art === 'koralle' ? 5 : 3)] });
     }
   }
@@ -480,6 +543,7 @@ function stueckBauen(L, a, linie){
       g.add(huegelPortal(p, q, unten(q))); }
     if(p.kunst && (glob % 20 === 0 || p.kunstRand)){ const k = new THREE.Mesh(new THREE.CircleGeometry(70, 24), MAT.sand); k.rotation.x = -Math.PI / 2; k.position.set(p.x, ISLAND_Y - 0.1, p.z); g.add(k); }
   });
+  { const gb = grundBand(Q); if(gb){ const m = new THREE.Mesh(gb, MAT.grund); m.receiveShadow = true; g.add(m); } }   // planer Grund unter der Roehre
   floraBauen(g, Q, a);
   // Pylonen: in der Mitte jedes langen Brueckenstuecks ein A-Pylon (90 m) mit Seilen zur Fahrbahn
   for(let i = 0; i < Q.length; i++){ const p = Q[i], glob = a + i;
