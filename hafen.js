@@ -810,22 +810,35 @@ function anstoesse(x, z, psi){
   }
   return n;
 }
-function fahrtEingabe(){
-  let gas = 0, bremse = false, lenk = 0;
-  if(keys['KeyW'] || keys['ArrowUp']) gas += 1;
-  if(keys['KeyS'] || keys['ArrowDown']) gas -= 1;
-  if(keys['Space'] || keys['KeyC']) bremse = true;
+// Standard-Schubkontrolle (Live-Wunsch 04.11.2026, wie Flugzeug und Zug): W/S bzw. rechter Stick 10-%-Stufen (sofort, gehalten alle 350 ms),
+// Leertaste Vollgas, Taste X Schub aus, Shift bzw. X (Controller) Boost (halten 100 %, loslassen 50 %), A/C halten = Bremse und nach dem
+// Stillstand rueckwaerts (Umkehrschub -20 % wie bei den Booten der Engine), loslassen: weiter mit der jetzigen Fahrt.
+const schubTast = { t: 0, vor: false, bremse: false, boost: false };
+function fahrtEingabe(dt){
+  let stufe = 0, bremse = false, lenk = 0, voll = false, aus = false, boost = !!(keys['ShiftLeft'] || keys['ShiftRight']);
+  if(keys['KeyW'] || keys['ArrowUp']) stufe = 1;
+  if(keys['KeyS'] || keys['ArrowDown']) stufe = -1;
+  if(keys['Space']) voll = true;
+  if(keys['KeyC']) bremse = true;
+  if(keys['KeyX']) aus = true;
   if(keys['ArrowLeft'] || keys['KeyA']) lenk -= 1;
   if(keys['ArrowRight'] || keys['KeyD']) lenk += 1;
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
-  if(gp){ const ry = gp.axes[3] || 0; if(Math.abs(ry) > 0.2) gas -= ry; const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.2) lenk = lx;
-    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; }
-  return { gas: Math.max(-1, Math.min(1, gas)), bremse, lenk: Math.max(-1, Math.min(1, lenk)) };
+  if(gp){ const ry = gp.axes[3] || 0; if(ry < -0.5) stufe = 1; else if(ry > 0.5) stufe = -1; const lx = gp.axes[0] || 0; if(Math.abs(lx) > 0.2) lenk = lx;
+    if(gp.buttons[0] && gp.buttons[0].pressed) bremse = true; if(gp.buttons[2] && gp.buttons[2].pressed) boost = true; }
+  const T = schubTast; T.t -= dt || 0;
+  if(stufe && (!T.vor || T.t <= 0)){ fahrt.schub = Math.round(Math.max(0, Math.min(1, fahrt.schub + stufe * 0.1)) * 10) / 10; T.t = 0.35; }
+  T.vor = !!stufe;
+  if(voll || boost) fahrt.schub = 1; if(aus) fahrt.schub = 0;
+  if(bremse) fahrt.schub = -0.2;                                          // Umkehrschub (Balken rot)
+  if(!bremse && T.bremse) fahrt.schub = Math.max(-V_RUECK / V_MAX, Math.min(1, fahrt.v / V_MAX));   // losgelassen: weiter mit der jetzigen Fahrt
+  if(!boost && T.boost) fahrt.schub = 0.5;
+  const eingabe = !!(stufe || voll || aus || bremse || boost); T.bremse = bremse; T.boost = boost;
+  return { bremse, lenk: Math.max(-1, Math.min(1, lenk)), eingabe };
 }
 function fahren(dt){
-  const e = fahrtEingabe();
-  fahrt.schub = Math.max(-V_RUECK / V_MAX, Math.min(1, fahrt.schub + e.gas * dt * 0.5));
-  if(e.bremse){ fahrt.schub *= Math.max(0, 1 - 3 * dt); fahrt.v -= Math.sign(fahrt.v) * Math.min(Math.abs(fahrt.v), BREMS * dt); }
+  const e = fahrtEingabe(dt); fahrt.eingabe = e.eingabe; fahrt.bremst = e.bremse;
+  if(e.bremse && fahrt.v > 0) fahrt.v = Math.max(0, fahrt.v - BREMS * dt);   // bremsen, danach (else) rueckwaerts mit dem Umkehrschub
   else {
     const ziel = fahrt.schub * V_MAX, dv = ziel - fahrt.v, a = Math.abs(ziel) > Math.abs(fahrt.v) && Math.sign(ziel) === Math.sign(fahrt.v || ziel) ? BESCHL : VERZ;
     fahrt.v += Math.sign(dv) * Math.min(Math.abs(dv), a * dt);
@@ -922,6 +935,8 @@ function fahrtKamera(dt){
 }
 const STIL_NAME = { europa: 'Europa-Stadt', asien: 'Asien-Stadt', wueste: 'Wüsten-Stadt', amerika: 'Amerika-Stadt' };
 function fahrtAnzeige(){
+  if(fahrt.aktiv && FS.fahrBalken) FS.fahrBalken({ schub: fahrt.schub, bremst: !!fahrt.bremst, v: fahrt.v }, fahrt.eingabe);   // Standard-Schubbalken
+  if(!HINWEISE_AN){ if(fahrt.anzeige) fahrt.anzeige.style.display = 'none'; return; }   // keine Fahrtzeile unten
   if(!fahrt.anzeige){ fahrt.anzeige = document.createElement('div');
     fahrt.anzeige.style.cssText = 'position:absolute;left:50%;bottom:18px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
       + 'color:#fff;font:700 18px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;';
@@ -957,7 +972,11 @@ function horn(){
 // Hinweise (oben Mitte)
 // ============================================================================================================================
 let hinwEl = null, hinwT = 0;
+// Seit 04.11.2026 (Live-Wunsch: das Spiel spielen meist Kinder, die nicht lesen koennen) keine Texthinweise mehr – die gelben Y-Zeichen
+// und Ringe zeigen, wo es weitergeht. Die Aufrufe bleiben stehen (falls Texte einmal wiederkommen).
+const HINWEISE_AN = false;
 function hinweis(t, s){
+  if(!HINWEISE_AN) t = '';
   if(!hinwEl){ hinwEl = document.createElement('div');
     hinwEl.style.cssText = 'position:absolute;left:50%;top:70px;transform:translateX(-50%);max-width:min(640px,90vw);width:max-content;padding:10px 16px;border-radius:12px;'
       + 'background:rgba(0,0,0,.66);color:#fff;font:700 18px/1.35 system-ui,sans-serif;text-align:center;z-index:21;pointer-events:none;display:none;';

@@ -318,7 +318,8 @@ let balkenStufe = null;
 let anzeige = null, balken = null, balkenSeg = [], balkenStil = null, tafel = null, balkenZeit = 0, balkenUhr = 0;
 const BALKEN_SICHT = 5, BALKEN_AUS = 1.5;   // wie der Standard-Schubbalken (flugspiel_neu.js SCHUB_SICHT, SCHUB_AUS)
 const SCHRIFT = 'font:800 14px system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:visible;';
-function balkenZeigen(an){
+// Gemeinsamer Schubbalken (seit 04.11.2026 auch fuers Frachtschiff, hafen.js: FS.fahrBalken) – W = { schub, bremst, v }
+function balkenZeigen(an, W){
   if(!balken){ balken = document.createElement('div');
     balken.style.cssText = 'position:absolute;right:62px;top:292px;width:24px;height:240px;padding:3px;border-radius:7px;background:rgba(0,0,0,.45);display:none;flex-direction:column-reverse;gap:2px;pointer-events:none;z-index:15;';
     for(let i = 0; i < 10; i++){ const q = document.createElement('div'); q.style.cssText = 'flex:1;border-radius:3px;opacity:.15;' + SCHRIFT; balken.appendChild(q); balkenSeg.push(q); }
@@ -326,7 +327,7 @@ function balkenZeigen(an){
   const jetzt = performance.now() / 1000, dtB = balkenUhr ? Math.min(0.1, jetzt - balkenUhr) : 0; balkenUhr = jetzt;
   if(!an){ balken.style.display = 'none'; balkenZeit = 0; return; }
   balkenZeit += dtB;
-  const stufeJetzt = zug.bremst ? 'b' : Math.round(zug.schub * 10);       // aendert sich der Balken, ist er wieder da (wie die Hoehe)
+  const stufeJetzt = W.bremst ? 'b' : Math.round(W.schub * 10);       // aendert sich der Balken, ist er wieder da (wie die Hoehe)
   if(stufeJetzt !== balkenStufe){ balkenStufe = stufeJetzt; balkenZeit = 0; }
   // Lage wie der Standard-Schubbalken im Flugzeug (flugspiel_neu.js schubWieJFG): rechts, unter dem Radar, so breit wie das Radar
   const ra = document.getElementById('radar'), rw = ra && ra.getBoundingClientRect ? Math.round((ra.getBoundingClientRect().width || 130) - 6) : 124;
@@ -334,16 +335,17 @@ function balkenZeigen(an){
   if(balken.dataset.stil !== stil){ balken.dataset.stil = stil; balken.style.cssText = stil; }
   balken.style.display = 'flex'; balken.style.opacity = Math.max(0, Math.min(1, 1 - (balkenZeit - BALKEN_SICHT) / BALKEN_AUS)).toFixed(2);
   const gap = parseFloat(balken.style.gap) || 2;
-  if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, zug.bremst ? -1 : zug.schub, gap);   // -1 = Bremse: alle Segmente rot (Engine SCHUB_BREMSE)
-  const st = Math.round(zug.schub * 10), kmh = Math.round(zug.v * 3.6) + ' km/h';
-  balkenSeg.forEach((q, i) => { const t = (st >= 1 && !zug.bremst ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
+  if(typeof schubSegmente === 'function') schubSegmente(balkenSeg, W.bremst ? -1 : W.schub, gap);   // -1 = Bremse: alle Segmente rot (Engine SCHUB_BREMSE)
+  const st = Math.round(W.schub * 10), kmh = Math.round(Math.abs(W.v) * 3.6) + ' km/h';
+  balkenSeg.forEach((q, i) => { const t = (st >= 1 && !W.bremst ? i === st - 1 : i === 0) ? kmh : ''; if(q.textContent !== t) q.textContent = t; });
 }
+FS.fahrBalken = (W, eingabe) => { if(eingabe) balkenZeit = 0; balkenZeigen(true, W); };
 function anzeigen(){
   if(!anzeige){ anzeige = document.createElement('div');
     anzeige.style.cssText = 'position:absolute;left:50%;top:16px;transform:translateX(-50%);padding:8px 14px;border-radius:10px;background:rgba(0,0,0,.6);'
       + 'color:#fff;font:700 18px system-ui,sans-serif;z-index:20;pointer-events:none;display:none;white-space:nowrap;';
     document.body.appendChild(anzeige); }
-  balkenZeigen(fahrt);
+  if(fahrt) balkenZeigen(true, zug); else if(!(FS.hafen && FS.hafen.fahrt && FS.hafen.fahrt.aktiv)) balkenZeigen(false);   // im Schiff zeigt hafen.js
   const H = haltFuerAnzeige();
   
   if(!fahrt){ anzeige.style.display = 'none'; return; }
