@@ -22,7 +22,7 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 
 const TYP = {
   feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
-  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'porsche', feuer: false }
+  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -146,7 +146,8 @@ function wache(cx, cz){
       if(!freiLokal(info, x, z, yaw, TF)) continue;
       const P = { feuer: { x, z, yaw } };
       // Porsche daneben (laengs gleich ausgerichtet): weiter weg vom Haus, sonst seitlich
-      const ab = TF.b + TP.b + 1.6, rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      // Abstand so, dass sich die Einstiegsringe (Auto + RAND_EIN) nicht ueberlagern (Live-Befund 04.11.2026)
+      const ab = TF.b + TP.b + 2 * AU.RAND_EIN + 0.8, rx = Math.cos(yaw), rz = -Math.sin(yaw);
       for(const [d, l] of [[ab, 0], [-ab, 0], [ab, 3], [-ab, 3], [ab, -3], [-ab, -3]]){
         const px = x + rx * d - Math.sin(yaw) * l, pz = z + rz * d - Math.cos(yaw) * l;
         if(Math.hypot(px - Hs.x, pz - Hs.z) < hinten - 0.5) continue;                                        // nicht naeher am Haus als das Feuerwehrauto
@@ -166,11 +167,32 @@ const A = { t: 0, osc: null, gain: null, sirT: 0, hoch: true, strahl: null, stra
 FS.auto = A; A.Z = Z;
 const fahrend = () => (eva && eva.rover && eva.rover.userData.autoTyp) ? Z[eva.rover.userData.autoTyp] : null;
 const _stell = new Map();                                     // 'Zelle|Typ' -> Halter in der Inselgruppe
+// Parkplatz (Live-Wunsch 04.11.2026, Vorbild Vorfeld): Betonflaeche unter beiden Stellplaetzen, weisse Linien zwischen und neben den
+// Buchten und vorn eine Querlinie. Lokal zur Insel, laengs der Autos (yaw); flach, keine Grenze.
+const PP = { beton: new THREE.MeshLambertMaterial({ color: 0xc4c4c0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  linie: new THREE.MeshLambertMaterial({ color: 0xf4f4f4, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), RAND: 1.6, LINIE: 0.18 };
+function parkplatz(W){
+  const F = W.P.feuer, yaw = F.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  // Buchten quer (rechts-Achse): Lage jedes Autos auf dieser Achse, Breite = Auto + RAND_EIN
+  const bucht = Object.keys(W.P).map(t => { const P = W.P[t], q = (P.x - F.x) * rx + (P.z - F.z) * rz, l = (P.x - F.x) * fx + (P.z - F.z) * fz;
+    return { q, l, h: TYP[t].HALB.b + AU.RAND_EIN }; });
+  const q0 = Math.min(...bucht.map(b => b.q - b.h)), q1 = Math.max(...bucht.map(b => b.q + b.h));
+  const L = Math.max(...Object.keys(W.P).map(t => TYP[t].HALB.l)) + PP.RAND, l0 = Math.min(...bucht.map(b => b.l)) - L, l1 = Math.max(...bucht.map(b => b.l)) + L;
+  const g = new THREE.Group(); g.position.set(F.x, ISLAND_Y + 0.035, F.z); g.rotation.y = yaw; g.userData.keinKoerper = true; g.userData.deko = true;
+  const flach = (w, d, x, z, m) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, m === PP.linie ? 0.01 : 0, z); o.receiveShadow = true; g.add(o); };
+  // lokal: x = rechts (q), z = hinten (-l)
+  flach(q1 - q0 + 1, l1 - l0, (q0 + q1) / 2, -(l0 + l1) / 2, PP.beton);
+  const grenzen = [q0]; bucht.sort((a, b) => a.q - b.q).forEach((b, i, A) => grenzen.push(i < A.length - 1 ? (b.q + b.h + A[i + 1].q - A[i + 1].h) / 2 : q1));
+  for(const q of grenzen) flach(PP.LINIE, l1 - l0 - 0.6, q, -(l0 + l1) / 2, PP.linie);                               // Buchtlinien laengs
+  flach(q1 - q0, PP.LINIE, (q0 + q1) / 2, -(l1 - 0.3), PP.linie);                                                     // Querlinie vorn
+  return g;
+}
 const buildIslandAuto = buildIsland;
 buildIsland = function(cx, cz){
   const g = buildIslandAuto.apply(this, arguments);
   try {
     const W = g && wache(cx, cz);
+    if(W) g.add(parkplatz(W));
     if(W) for(const typ of Object.keys(W.P)){ const P = W.P[typ], h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
       h.add(autoModell(typ)); h.userData.autoStell = W.key; h.userData.typ = typ; g.add(h); _stell.set(W.key + '|' + typ, h); }
     stellSichtbar();
@@ -295,20 +317,62 @@ FS.autoRingZonen = function(){
 // ---- Fahren (statt updateRover, wenn eva.rover ein Auto ist) --------------------------------------------------------------------
 // Steht das Auto (Typ T) mit der Lage (x, z, yaw) frei? Umriss gegen alles Feste (Haeuser, Baeume, Laternen, Gleis-Bauten, Feuer, andere
 // Autos), Menschen und Tiere (Stadtleben, Inseltiere), nur auf festem Grund (nicht ins Wasser)
+// Genaue Grenzen fuers Auto (Live-Befund 04.11.2026: "man kommt nicht aus der Parkluecke, permanent etwas Unsichtbares im Weg"): die Engine
+// gibt jedem Bauwerk der Liste 3 m Rand (hitsBuilding: hw + 3, fuer Flugzeuge) – das Auto stiess dort an unsichtbare Waende (Hauswand,
+// Wegweiser mit 3,35 m!). Waehrend der Pruefung liefert islandBuildings eine Kopie mit hw so verkleinert, dass hw + 3 = echte halbe Breite
+// + GENAU_RAND ist; Haeuser des Dorfs (gedrehtes Rechteck w x d) prueft dieses Skript selbst und schaltet sie dort ab.
+const GENAU_RAND = 0.25, _genau = new WeakMap();
+let _genauAn = false;
+const islandBuildingsAuto = islandBuildings;
+islandBuildings = function(cx, cz){
+  const L = islandBuildingsAuto.apply(this, arguments);
+  if(!_genauAn || !L) return L;
+  let G = _genau.get(L);
+  if(!G){ G = L.map(b => { if(b.type === 'hill') return b; const q = Object.assign({}, b);
+      q.hw = (b.dorf && b.dorf.m) ? -3.001 : (b.hw || 8) + GENAU_RAND - 3; if(q.hw === 0) q.hw = -1e-6; return q; });
+    _genau.set(L, G); }
+  return G;
+};
+function hausGenau(x, y, z){                                   // Dorfhaeuser und Feuerwehr: gedrehtes Rechteck w x d (Masse aus der Liste)
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
+    const L = islandBuildingsAuto(pcx + dx, pcz + dz); if(!L) continue;
+    const lx0 = x - info.wx, lz0 = z - info.wz;
+    for(const b of L){ if(!b.dorf || !b.dorf.m || y - ISLAND_Y > (b.hh || 12)) continue;
+      const ddx = lx0 - b.x, ddz = lz0 - b.z; if(Math.abs(ddx) > 12 || Math.abs(ddz) > 12) continue;
+      const c = Math.cos(b.dorf.dreh), s = Math.sin(b.dorf.dreh), u = ddx * c - ddz * s, v = ddx * s + ddz * c;
+      if(Math.abs(u) < b.dorf.m.w / 2 + GENAU_RAND && Math.abs(v) < b.dorf.m.d / 2 + GENAU_RAND) return true; }
+  }
+  return false;
+}
+function festGenau(x, y, z){ _genauAn = true; try { return hitsBuilding(x, y, z, false) || hausGenau(x, y, z); } finally { _genauAn = false; } }
+// Pruefpunkte am Umriss (hoechstens 1 m auseinander, damit duenne Pfosten nicht durchrutschen), je Typ einmal
+const _umriss = new Map();
+function umriss(T){
+  if(_umriss.has(T)) return _umriss.get(T);
+  const H = T.HALB, P = [], nb = Math.max(1, Math.ceil(2 * H.b)), nl = Math.max(1, Math.ceil(2 * H.l));
+  for(let i = 0; i <= nl; i++){ const lz = -H.l + 2 * H.l * i / nl; P.push([-H.b, lz], [H.b, lz]); }
+  for(let i = 1; i < nb; i++){ const lx = -H.b + 2 * H.b * i / nb; P.push([lx, -H.l], [lx, H.l]); }
+  _umriss.set(T, P); return P;
+}
 function lageFrei(x, z, yaw, T){
   const c = Math.cos(yaw), s = Math.sin(yaw), H = T.HALB;
-  for(const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0], [-1, -0.5], [1, -0.5], [-1, 0.5], [1, 0.5]]){
-    const lx = a * H.b, lz = b * H.l, wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+  for(const [lx, lz] of umriss(T)){
+    const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
     if(!evaSolid(wx, wz)) return false;
     const gy = evaFootY(wx, wz);
-    if(hitsBuilding(wx, gy + 0.8, wz, false) || hitsBuilding(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz, false)) return false;
+    if(festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)) return false;
   }
   const L = FS.stadtleben;
   if(L && L.geher) for(const w of L.geher){
     if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, H, 0.7)) return false;
     if(w.tier && inRechteck(w.tier.position.x, w.tier.position.z, x, z, yaw, H, 0.6)) return false;
   }
-  if(FS.tiere) for(const t of FS.tiere){ const p = t.g && t.g.position; if(p && t.g.parent && Math.abs(p.x - x) < 8 && Math.abs(p.z - z) < 8 && inRechteck(p.x, p.z, x, z, yaw, H, 0.8)) return false; }
+  // Inseltiere: ihre Lage ist lokal zur Inselgruppe (inselwelt.js insel.add) – Welt = Insel + lokal (Live-Befund 04.11.2026: vorher
+  // Weltkoordinaten verglichen, das ergab unsichtbare "Tiere" mitten auf der Wiese)
+  if(FS.tiere) for(const t of FS.tiere){ const I = t.insel, p = t.g && t.g.position; if(!p || !I || !I.parent || t.g.parent !== I) continue;
+    const wx = I.position.x + p.x, wz = I.position.z + p.z; if(Math.abs(wx - x) < 8 && Math.abs(wz - z) < 8 && inRechteck(wx, wz, x, z, yaw, H, 0.8)) return false; }
   return true;
 }
 let _schubAlt = 0;
