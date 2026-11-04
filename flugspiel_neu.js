@@ -1642,18 +1642,13 @@ function updateLeuchttuerme(dt){
     L.kegel.rotation.y += dt * 0.9;
   }
 }
-// Radar (Live-Wunsch 04.11.2026): zu Fuss gar kein Radar; im Boot/Segelboot/auf dem Brett kein Flugzeug-Symbol mehr (man hat das Fahrzeug
+// Radar (Live-Wunsch 04.11.2026): zu Fuss ist es aus (CSS body.zufuss, hudKlassen); im Boot/Segelboot/auf dem Brett kein Flugzeug-Symbol mehr (man hat das Fahrzeug
 // gewechselt, das abgestellte Flugzeug war nur noch ein Punkt, von dem man wegfuhr); statt des Hauses zur Heimatinsel ein weisser Punkt
 // zur naechsten Kopie der Godzilla-Insel (Insel 17).
 const footTargetsFS = footTargets;
 footTargets = function(){ if(locale === 'earth') return []; return footTargetsFS.apply(this, arguments); };
-function zuFuss(){ return locale === 'earth' && !!eva && !eva.boat && !eva.rover && !eva.jet && !(FS.zugFahrt && FS.zugFahrt())
-  && !(FS.surfen && (FS.surfen.modus === 'paddeln' || FS.surfen.modus === 'surfen')); }
-let radarVersteckt = false;
 const updateRadarHeimat = updateRadar;
 updateRadar = function(){
-  if(zuFuss()){ if(!radarVersteckt){ radarCv.style.display = 'none'; radarVersteckt = true; } return; }
-  if(radarVersteckt){ radarCv.style.display = ''; radarVersteckt = false; }
   const r = updateRadarHeimat.apply(this, arguments);
   if(locale !== 'earth' || eva || (isSub() && uwCamBlend > 0.5)) return r;
   const gz = ARCHIPEL.find(e => e.godzilla), gi = gz && islandInfo(gz.zelle[0], gz.zelle[1]); if(!gi) return r;

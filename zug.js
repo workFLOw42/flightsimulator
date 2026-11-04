@@ -21,7 +21,6 @@ const V_MAX = 300 / 3.6, BESCHL = 1.6, BREMS = 3.5, ROLL = 0.12, WAGEN = 25, ZUG
 const zug = { g: null, wagen: [], linie: 'ring', ex: -1, s: 0, v: 0, schub: 0, spurZiel: 0, gestellt: -1, kommtVon: -1, kopie: { ox: 0, oz: 0 }, bf: null };
 FS.zug = zug;
 let fahrt = false;                                           // sitzt man drin?
-FS.zugFahrt = () => fahrt;                                   // fuers Radar (flugspiel_neu.js): im Zug ist man nicht zu Fuss
 
 // ---- Modell ----------------------------------------------------------------------------------------------------------------
 function laden(){
