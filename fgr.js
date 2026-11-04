@@ -26,7 +26,7 @@ const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 // ============================================================================================================================
 // Figur laden: ein Objekt mit Skelett – wird nie geklont, sondern in die jeweilige Gruppe umgehaengt
 // ============================================================================================================================
-const FIG_H = 1.76;
+const FIG_H = 1.80;                                         // Groesse der Figur in m (04.11.2026: 1,80 statt 1,76)
 const EINMAL = ['jump', 'roll', 'kneel', 'backflip', 'headspin_start', 'headspin_end', 'frontflip', 'aerial_evade'];
 const fig = FS.fig = { obj: null, mixer: null, acts: {}, cur: null, weg: {}, aktion: null, aktT: 0, kniet: false, ausschlag: 0, tempo: 0, hs: null, hsN: 0 };
 (function laden(){
