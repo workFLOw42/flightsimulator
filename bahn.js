@@ -387,8 +387,14 @@ function stueckBauen(L, a, linie){
     // kraeftige Saeulen (4 m) und je Seite 4 Seile als duenne Balken (vorher 32 Linien: von weitem ein schwebendes graues Dreieck)
     for(const s of [-1, 1]){ const b = new THREE.Mesh(new THREE.BoxGeometry(3.6, 92, 4), MAT.pylon); b.position.set(s * 6.5, 30, 0); b.rotation.z = -s * 0.09; b.castShadow = true; pg.add(b); }
     const quer = new THREE.Mesh(new THREE.BoxGeometry(15, 3, 4), MAT.pylon); quer.position.y = 62; pg.add(quer);
+    // Seile am echten Fahrbahnrand ihres Gleispunkts (alle 30 m vor und hinter dem Pylon), in die Lage des Pylons umgerechnet – in Kurven
+    // folgen sie der Fahrbahn (04.11.2026: vorher gerade Linie, sie ragten in Kurven auf die Gleise oder in die Luft)
+    const th = Math.atan2(p.ux, p.uz), co = Math.cos(th), si = Math.sin(th), nL = L.length, zu = linie === 'ring';
+    const lokal = (wx, wy, wz) => { const dx = wx - p.x, dz = wz - p.z; return new THREE.Vector3(dx * co - dz * si, wy - p.y, dx * si + dz * co); };
     for(const v of [-1, 1]) for(const s of [-1, 1]) for(let k = 1; k <= 4; k++){
-      const a = new THREE.Vector3(s * 3.4, 72 - k * 4, 0), b = new THREE.Vector3(s * 4.4, 0.5, v * k * 30), m = a.clone().add(b).multiplyScalar(0.5), l = a.distanceTo(b);
+      let j = glob + v * k * 6; if(zu) j = ((j % nL) + nL) % nL; else if(j < 0 || j >= nL) continue;
+      const r = L[j]; if(r.typ !== 'bruecke') continue;
+      const a = new THREE.Vector3(s * 3.4, 72 - k * 4, 0), b = lokal(r.x + r.uz * s * 4.4, r.y + 0.5, r.z - r.ux * s * 4.4), m = a.clone().add(b).multiplyScalar(0.5), l = a.distanceTo(b);
       const seil = new THREE.Mesh(SEIL, MAT.seilM); seil.scale.set(1, l, 1); seil.position.copy(m); seil.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); pg.add(seil); }
     g.add(pg);
   }
