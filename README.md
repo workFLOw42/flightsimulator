@@ -1229,8 +1229,8 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Vierte Person HCH (Passagier im A380, Stadtleben): eigenes Modell (Tripo) → Adobe Mixamo (Gehen, Laufen, Stehen) | **workFLOw42** |
 | Fox (Fuchsi), CC-BY-4.0 | **pxltiger** |
 | Shiba Inu Doggy (Barki), CC-BY-4.0 | **aaadragon** |
-| 1982 Porsche 911 Offroad (Porsche an der Feuerwache, auf ~40.600 Dreiecke reduziert und umlackiert) – Lizenz noch prüfen | **Vyacheslav** |
-| Police Car (Polizeiauto im Stadtleben) – Lizenz noch prüfen | **S.Stecca** |
+| 1982 Porsche 911 Offroad (Porsche an der Feuerwache, auf ~40.600 Dreiecke reduziert und umlackiert), CC-BY-4.0 | **Vyacheslav** |
+| Police Car (Polizeiauto im Stadtleben), CC-BY-4.0 | **S.Stecca** |
 | Motorgeräusche der Autos: „Porsche“ (Standgas) und „Engine“ (Pixabay-ID 47745, Fahren), beide freesound_community – Pixabay-Lizenz | Pixabay |
 
 Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Community teilt! ❤️

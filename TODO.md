@@ -8,7 +8,6 @@ Stand: 10.09.2026, nach der siebten Runde (Raketen).
 ## Offen
 
 **Stand 04.11.2026 (Autos, Surfen, Weltall):**
-- **Lizenzen prüfen:** Porsche 911 (Vyacheslav) und Police Car (S.Stecca) von Sketchfab – Namensnennung nötig? (in der README eingetragen).
 - **Surfen ins SFG übernehmen** (wartet auf den Test im Flugspiel): reinlaufen, paddeln, A = aufstehen, Waschgang → paddeln, im Finale
   nach der Fallschirmlandung im Wasser paddeln. Zu klären: Statistik/Tricks im SFG behalten? Texte im SFG auch weg?
 - Surfbrett rollt nie ganz aus (mindestens ~1 m/s, schon immer so) – ganz anhalten können?
