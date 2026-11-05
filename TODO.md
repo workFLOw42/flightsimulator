@@ -8,8 +8,6 @@ Stand: 10.09.2026, nach der siebten Runde (Raketen).
 ## Offen
 
 **Stand 04.11.2026 (Autos, Surfen, Weltall):**
-- **Surfen ins SFG übernehmen** (wartet auf den Test im Flugspiel): reinlaufen, paddeln, A = aufstehen, Waschgang → paddeln, im Finale
-  nach der Fallschirmlandung im Wasser paddeln. Zu klären: Statistik/Tricks im SFG behalten? Texte im SFG auch weg?
 - Surfbrett rollt nie ganz aus (mindestens ~1 m/s, schon immer so) – ganz anhalten können?
 - Weit draußen (700 m vom Strand) endet das Surfen wie bisher – passt das zum freien Fahren?
 - Fahrende Feuerwehrautos im Stadtleben warten beim Wenden, bis niemand mehr nah ist (stand einmal quer) – ggf. Zeitgrenze.
