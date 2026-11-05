@@ -4520,7 +4520,7 @@ function updateOrcas(dt){
   const F = worldFocus();
   _bootListe = booteAufDemWasser();
   for(const o of orcas){
-    if(!o.placed){ o.placed = placeOrca(o, F.x, F.z); if(o.placed) buildOrcaBody(o); continue; }
+    if(!o.placed){ o.placed = placeOrca(o, F.x, F.z); if(o.placed){ if(o.group) o.group.visible = true; else buildOrcaBody(o); } continue; }
     if(!o.group){ buildOrcaBody(o); if(!o.group) continue; }
     if(o.mixer) o.mixer.update(dt);
     o.t += dt;
@@ -4552,9 +4552,12 @@ function updateOrcas(dt){
       o.heading += Math.max(-1.8 * dt, Math.min(1.8 * dt, Math.atan2(Math.sin(w - o.heading), Math.cos(w - o.heading)))); o.weicht = 2; }
     if(o.weicht > 0) o.weicht -= dt;
     // liegt er doch einmal im Flachen oder an Land (Spielwechsel, groessere Insel, ein Hindernis): neu aussetzen
-    if(!imSprung && wasserTiefe(o.x, o.z) < 2 && !o.sprungGeplant) placeOrca(o, F.x, F.z);
+    // Live-Befund 05.11.2026 (mit dem Auto mitten auf der Heimatinsel: Orcas "innerhalb der Wiese"): placeOrca sucht nur 60..220 m voraus,
+    // mitten auf einer grossen Insel (seit 03.11. bis 480 m Radius) liegt dort kein Wasser - dann blieb er, wo er war, an Land. Jetzt: weg,
+    // bis er wieder Wasser findet (oben, !o.placed)
+    if(!imSprung && wasserTiefe(o.x, o.z) < 2 && !o.sprungGeplant && !placeOrca(o, F.x, F.z)){ o.placed = false; if(o.group) o.group.visible = false; continue; }
     // Zu weit weg -> an neuer Stelle aussetzen (die Herde begleitet den Spieler wie die Flotte).
-    if(Math.hypot(o.x - F.x, o.z - F.z) > ORCA_DESPAWN) placeOrca(o, F.x, F.z);
+    if(Math.hypot(o.x - F.x, o.z - F.z) > ORCA_DESPAWN && !placeOrca(o, F.x, F.z)){ o.placed = false; if(o.group) o.group.visible = false; continue; }
     const surf = seaYAt(o.x, o.z, dt);
     // Wo der Ruecken knapp aus dem Wasser schaut: das Modell sitzt mit der Unterkante auf y = 0,
     // der Ruecken liegt ORCA_BACK darueber. Soll er ORCA_SURF herausschauen, muss der Ursprung
