@@ -318,11 +318,15 @@ function feldGewicht(x, z){
 }
 // seaYAt der Engine: im aktiven Feld die Brandung (Schwimmen, treibendes Brett, Platsch, Kamera von fgr.js liegen dann auf ihr)
 const seaYAtVorher = seaYAt;
+// Live-Befund 05.11.2026 (Orca-Finnen "mitten auf der Wiese" der Heimatinsel): solange das Feld aktiv ist, liegt die ganze Engine-See um
+// WEL.SEE * amp tiefer (feldSchritt: ground.position.y) – ausserhalb des Felds gab seaYAt aber die alte Hoehe zurueck. Orcas, Fische,
+// Schiffe und Boote schwammen dann 3,5 m ueber dem sichtbaren Wasser, auf Hoehe der Wiese. Jetzt ueberall die gezeigte Wasserflaeche.
 seaYAt = function(x, z){
   const y0 = seaYAtVorher.apply(this, arguments);
   if(welle.amp <= 0 || !sf.strand) return y0;
-  const w = feldGewicht(x, z); if(w <= 0) return y0;
-  return y0 * (1 - w) + wellenY(x, z) / welle.amp * w;      // wellenY enthaelt amp schon, die Blende traegt das Gewicht w
+  const unten = y0 + WEL.SEE * welle.amp;                 // die abgesenkte Engine-See, wie sie zu sehen ist
+  const w = feldGewicht(x, z); if(w <= 0) return unten;
+  return unten * (1 - w) + wellenY(x, z) / welle.amp * w;  // wellenY enthaelt amp schon, die Blende traegt das Gewicht w
 };
 
 // Mesh: ein Ring-Ausschnitt, der mit dem Spieler wandert – fein in d (2 m, das Profil), grob laengs (6 m). Am Rand sinkt er auf die
