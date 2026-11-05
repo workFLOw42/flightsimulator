@@ -261,6 +261,7 @@ function schritt(dt){
     leben.polizeiFehlt = leben.art.autos;                                    // e) Polizei (sobald ihr Modell geladen ist)   // d) auf jeder Insel mit Strassen
   }
   const N = leben.netz; if(!N || dt <= 0) return;
+  if(leben.polizeiFehlt > 0 && !polizeiVorlage) polizeiLaden();   // polizei_glb.js laedt NACH dieser Datei: der Aufruf oben fand das Modell nie
   while(leben.polizeiFehlt > 0 && polizeiVorlage){ const a = autoNeu(N, 'polizei'); leben.polizeiFehlt--; if(a) leben.autos.push(a); }
   for(const w of leben.geher){ geherSchritt(N, w, dt); tierSchritt(N, w, dt); }
   for(const a of leben.autos) autoSchritt(N, a, dt);
