@@ -508,7 +508,8 @@ function trickStick(){
   let x = (keys['KeyE'] ? 1 : 0) - (keys['KeyQ'] ? 1 : 0), y = (keys['KeyK'] ? 1 : 0) - (keys['KeyI'] ? 1 : 0);
   const gp = gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   if(gp){ const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0;
-    if(Math.abs(rt - lt) > 0.1) x = rt - lt; const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.25) y = ay; }
+    if(Math.abs(rt - lt) > 0.1) x = rt - lt; const ay = gp.axes[3] || 0; if(Math.abs(ay) > 0.25) y = ay;
+    const ax = gp.axes[2] || 0; if(Math.abs(ax) > 0.25 && Math.abs(rt - lt) <= 0.1) x = ax; }   // rechter Stick seitlich = Rolle (wie SFG, Wunsch 30.12.2026)
   return { x, y };
 }
 function trickPose(){
