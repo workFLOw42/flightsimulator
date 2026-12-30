@@ -1171,9 +1171,13 @@ function hudKlassen(){
 // neue Version (LADEBILD.updateLaedt, Service Worker unten in Flugspiel.html), bleibt es stehen, bis die Seite neu laedt.
 fadeHold = 0; fadeT = 0; if(fadeEl){ fadeEl.style.opacity = '0'; fadeEl.textContent = ''; }
 const LADE_BILDER = 30, LADE_MAX = 1500;
+// Live-Befund 30.12.2026 ("manchmal laedt noch der Astronaut als Startfigur und nach ein paar Sekunden wechselt es zu meiner Figur"): die
+// eigene Figur (fgr.js) wird im Hintergrund aus FGR_GLB entpackt, bis dahin steht der Astronaut der Engine da. Darum bleibt das Ladebild,
+// bis die Figur in der Gruppe des Spielers steckt (fgr.js figurWache); LADE_MAX bleibt der Rueckfall.
+function figurBereit(){ return !window.FGR_GLB || !!(FS.fig && FS.fig.obj && eva && eva.group && FS.fig.obj.parent === eva.group); }
 function ladebildSchritt(){
   const L = window.LADEBILD; if(!L || L.weg) return;
-  if((FS.gestartet && FS.bild - (FS.startBild || 0) >= LADE_BILDER) || FS.bild > LADE_MAX) L.ausblenden();
+  if((FS.gestartet && FS.bild - (FS.startBild || 0) >= LADE_BILDER && figurBereit()) || FS.bild > LADE_MAX) L.ausblenden();
 }
 
 // ============================================================================================================================

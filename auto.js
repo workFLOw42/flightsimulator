@@ -29,6 +29,7 @@ const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
 const FEUER = { R: 25.5, RING: 24, N: 24, H: 10 };          // Grenze (m um die Mitte), Flammenring, Flammen, Hoehe der Grenze
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
+let _genauAn = false, _imTreffer = false;    // genaue Grenzen an (Auto, zu Fuss) · gerade in der Engine-Pruefung (dort gilt die islandBuildings-Kopie)
 
 // ---- Modelle --------------------------------------------------------------------------------------------------------------------
 // Feuerwehrauto: makeFireTruck der Engine (~8 m) plus Blaulicht und Duese, Lage aus dem Modell (Front -z)
@@ -226,7 +227,40 @@ function trifftFeuer(x, y, z){
   return false;
 }
 const hitsBuildingAuto = hitsBuilding;
-hitsBuilding = function(x, y, z){ if(hitsBuildingAuto.apply(this, arguments)) return true; return trifftAuto(x, y, z) || trifftFeuer(x, y, z); };
+// Genaue Grenzen (_genauAn: im Auto und zu Fuss): Dorfhaeuser und Terminal als gedrehtes Rechteck, Wegweiser nur der Pfosten. Feuer sperren
+// dann nicht: zu Fuss laeuft man hindurch, das Auto prueft sie selbst (lageFrei) und kommt immer wieder heraus (Live-Wunsch 30.12.2026:
+// "man kann von den Flammen eingeschlossen werden und kommt nicht mehr raus"). Fuer Flugzeuge und KI bleibt alles wie bisher.
+hitsBuilding = function(x, y, z){
+  const g = _genauAn; _imTreffer = g;
+  try { if(hitsBuildingAuto.apply(this, arguments)) return true; } finally { _imTreffer = false; }
+  if(g && hausGenau(x, y, z)) return true;
+  if(g && zuFuss() && imZug(x, y, z)){ const p = eva.group.position; if(!imZug(p.x, p.y + 1, p.z)) return true; }   // steht man schon drin: hinaus darf man
+  return trifftAuto(x, y, z) || (!g && trifftFeuer(x, y, z));
+};
+// ---- Zug und Bahnhof (Live-Wunsch 30.12.2026: "mit dem Auto kann man durch den Zug und durch den Bahnhof fahren, das geht nicht") ------
+// Zugwagen (zug.js: 25 m, Shinkansen ~3,4 m breit) als gedrehter Quader, fuer Auto und Figur; der Bahnhof (bahn.js bahnhofBauen: Bahnsteige
+// bei +-4,4 m, 4,5 m breit, Saeulen bei +-5,8 m) als ein Rechteck nur fuers Auto – zu Fuss steigt man auf die Bahnsteige (evaFootY).
+const ZUG_HALB = { l: 12.6, b: 1.8 }, BF_AUTO_B = 7, _ze = new THREE.Vector3();
+function imZug(x, y, z){
+  const Zg = FS.zug; if(locale !== 'earth' || !Zg || !Zg.g || !Zg.g.visible || !Zg.wagen.length || (FS.zugFahrt && FS.zugFahrt())) return false;
+  for(const w of Zg.wagen){ const p = w.position, dx = x - p.x, dz = z - p.z; if(dx * dx + dz * dz > 225 || y < p.y - 0.5 || y > p.y + 4.5) continue;
+    _ze.set(1, 0, 0).applyQuaternion(w.quaternion); const l = Math.hypot(_ze.x, _ze.z) || 1, ex = _ze.x / l, ez = _ze.z / l;
+    if(Math.abs(dx * ex + dz * ez) < ZUG_HALB.l && Math.abs(dz * ex - dx * ez) < ZUG_HALB.b) return true; }
+  return false;
+}
+function imBahnhof(x, z){
+  const B = FS.bahn; if(locale !== 'earth' || !B || !B.BAHNHOF) return false;
+  for(const b of B.BAHNHOF){ let dx = x - b.x, dz = z - b.z; dx -= Math.round(dx / B.TK) * B.TK; dz -= Math.round(dz / B.TK) * B.TK;
+    if(Math.abs(dx) > b.lang || Math.abs(dz) > b.lang) continue;
+    const l = Math.hypot(b.ux, b.uz) || 1, ux = b.ux / l, uz = b.uz / l;
+    if(Math.abs(dx * ux + dz * uz) < b.lang / 2 + 0.3 && Math.abs(dx * uz - dz * ux) < BF_AUTO_B) return true; }
+  return false;
+}
+function autoImZug(x, z, yaw, T){
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c; if(imZug(wx, evaFootY(wx, wz) + 1, wz)) return true; }
+  return false;
+}
 // Feuer: ein Ring aus Flammen am Rand (die Grenze ist sichtbar), Radius der Grenze am Feuer gemerkt; die Flammen flackern mit
 const makeFireAuto = makeFire;
 makeFire = function(x, z){
@@ -277,7 +311,7 @@ function aussteigen(){
   // q = nach rechts, l = nach vorn: zuerst links vorn (Fahrertuer), dann rechts, hinten, vorn
   for(const [q, l] of [[-(H.b + 1.2), H.l * 0.3], [H.b + 1.2, H.l * 0.3], [0, -(H.l + 1.5)], [0, H.l + 1.5]]){
     const x = p.x + c * q - s * l, z = p.z - s * q - c * l;
-    if(evaSolid(x, z) && !hitsBuildingAuto(x, evaFootY(x, z) + 1, z, false) && !trifftFeuer(x, ISLAND_Y + 1, z)){ ex = x; ez = z; break; }
+    if(evaSolid(x, z) && !hitsBuildingAuto(x, evaFootY(x, z) + 1, z, false)){ ex = x; ez = z; break; }   // auch ins Feuer (zu Fuss kommt man hindurch)
   }
   if(ex === null){ ex = p.x - c * (H.b + 1.2); ez = p.z + s * (H.b + 1.2); }
   a.faehrt = false; a.v = 0;
@@ -322,15 +356,16 @@ FS.autoRingZonen = function(){
 // gibt jedem Bauwerk der Liste 3 m Rand (hitsBuilding: hw + 3, fuer Flugzeuge) – das Auto stiess dort an unsichtbare Waende (Hauswand,
 // Wegweiser mit 3,35 m!). Waehrend der Pruefung liefert islandBuildings eine Kopie mit hw so verkleinert, dass hw + 3 = echte halbe Breite
 // + GENAU_RAND ist; Haeuser des Dorfs (gedrehtes Rechteck w x d) prueft dieses Skript selbst und schaltet sie dort ab.
-const GENAU_RAND = 0.25, _genau = new WeakMap();
-let _genauAn = false;
+const GENAU_RAND = 0.25, _genau = new WeakMap(), WW_PFOSTEN_R = 0.08, TERMINAL_MASSE = { w: 24, d: 12 };
+// Masse fuer das gedrehte Rechteck: Dorfhaeuser und Feuerwehr (b.dorf.m), Terminal 24 x 12 m (inselwelt.js FLUGHAFEN, Tuer an der langen Seite)
+function genauMasse(b){ return !b.dorf ? null : b.dorf.m || (b.dorf.art === 'terminal' ? TERMINAL_MASSE : null); }
 const islandBuildingsAuto = islandBuildings;
 islandBuildings = function(cx, cz){
   const L = islandBuildingsAuto.apply(this, arguments);
-  if(!_genauAn || !L) return L;
+  if(!_imTreffer || !L) return L;
   let G = _genau.get(L);
   if(!G){ G = L.map(b => { if(b.type === 'hill') return b; const q = Object.assign({}, b);
-      q.hw = (b.dorf && b.dorf.m) ? -3.001 : (b.hw || 8) + GENAU_RAND - 3; if(q.hw === 0) q.hw = -1e-6; return q; });
+      q.hw = genauMasse(b) ? -3.001 : (b.dorf && b.dorf.art === 'wegweiser' ? WW_PFOSTEN_R : b.hw || 8) + GENAU_RAND - 3; if(q.hw === 0) q.hw = -1e-6; return q; });
     _genau.set(L, G); }
   return G;
 };
@@ -340,14 +375,30 @@ function hausGenau(x, y, z){                                   // Dorfhaeuser un
     const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
     const L = islandBuildingsAuto(pcx + dx, pcz + dz); if(!L) continue;
     const lx0 = x - info.wx, lz0 = z - info.wz;
-    for(const b of L){ if(!b.dorf || !b.dorf.m || y - ISLAND_Y > (b.hh || 12)) continue;
-      const ddx = lx0 - b.x, ddz = lz0 - b.z; if(Math.abs(ddx) > 12 || Math.abs(ddz) > 12) continue;
+    for(const b of L){ const M = genauMasse(b); if(!M || y - ISLAND_Y > (b.hh || 12)) continue;
+      const ddx = lx0 - b.x, ddz = lz0 - b.z; if(Math.abs(ddx) > 14 || Math.abs(ddz) > 14) continue;
       const c = Math.cos(b.dorf.dreh), s = Math.sin(b.dorf.dreh), u = ddx * c - ddz * s, v = ddx * s + ddz * c;
-      if(Math.abs(u) < b.dorf.m.w / 2 + GENAU_RAND && Math.abs(v) < b.dorf.m.d / 2 + GENAU_RAND) return true; }
+      if(Math.abs(u) < M.w / 2 + GENAU_RAND && Math.abs(v) < M.d / 2 + GENAU_RAND) return true; }
   }
   return false;
 }
-function festGenau(x, y, z){ _genauAn = true; try { return hitsBuilding(x, y, z, false) || hausGenau(x, y, z); } finally { _genauAn = false; } }
+function festGenau(x, y, z){ const vor = _genauAn; _genauAn = true; try { return hitsBuilding(x, y, z, false); } finally { _genauAn = vor; } }
+// Zu Fuss dieselben genauen Grenzen (Live-Wunsch 30.12.2026: "die Grenzen der Gebaeude, Schilder etc. sind teilweise ueber das eigentliche
+// Objekt hinaus"): vorher galt beim Laufen die Flugzeug-Grenze der Engine – 3 m Rand um jedes Bauwerk, als Quadrat, beim Wegweiser 3,35 m
+const updateEvaAuto = updateEva;
+updateEva = function(){
+  if(!zuFuss()) return updateEvaAuto.apply(this, arguments);
+  const vor = _genauAn; _genauAn = true;
+  try { return updateEvaAuto.apply(this, arguments); } finally { _genauAn = vor; }
+};
+// Wie tief steckt das Auto (Lage x, z, yaw) in einem Feuer? (groesste Eindringtiefe eines Umrisspunkts, 0 = frei)
+function feuerTiefe(x, z, yaw, T){
+  const L = feuerListe(); if(!L.length) return 0;
+  const c = Math.cos(yaw), s = Math.sin(yaw); let tief = 0;
+  for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+    for(const f of L){ const t = f.r - Math.hypot(wx - f.x, wz - f.z); if(t > tief) tief = t; } }
+  return tief;
+}
 // Pruefpunkte am Umriss (hoechstens 1 m auseinander, damit duenne Pfosten nicht durchrutschen), je Typ einmal
 const _umriss = new Map();
 function umriss(T){
@@ -359,12 +410,18 @@ function umriss(T){
 }
 function lageFrei(x, z, yaw, T){
   const c = Math.cos(yaw), s = Math.sin(yaw), H = T.HALB;
+  const a0 = fahrend(), zugEgal = !!(a0 && autoImZug(a0.g.position.x, a0.g.position.z, a0.yaw, T));   // faehrt der Zug ins Auto: hinaus darf es
   for(const [lx, lz] of umriss(T)){
     const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
     if(!evaSolid(wx, wz)) return false;
+    if(imBahnhof(wx, wz)) return false;
     const gy = evaFootY(wx, wz);
+    if(!zugEgal && imZug(wx, gy + 1, wz)) return false;
     if(festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)) return false;
   }
+  // Feuer: nicht hinein, aber immer heraus – gesperrt nur, wenn das Auto tiefer hineinkaeme, als es jetzt steckt
+  const ft = feuerTiefe(x, z, yaw, T);
+  if(ft > 0){ const a = fahrend(); if(!a || ft > feuerTiefe(a.g.position.x, a.g.position.z, a.yaw, T) + 1e-4) return false; }
   const L = FS.stadtleben;
   if(L && L.geher) for(const w of L.geher){
     if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, H, 0.7)) return false;

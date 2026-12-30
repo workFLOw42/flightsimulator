@@ -133,6 +133,7 @@ islandBuildings = function(cx, cz){
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && Math.hypot(b.x, b.z) > info.radius * 0.62 && cellRnd(cx, cz, 5800 + i) > 0.33) list.splice(i, 1); } }
   if(e.stadt && FS.aufGleis){ const info = islandInfo(cx, cz);                      // Tuerme weichen Gleis und Bahnhof (bahn.js)
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && FS.aufGleis(info.wx + b.x, info.wz + b.z, 16)) list.splice(i, 1); } }
+  if(e.stadt) for(const b of list) if(b.type === 'tower' && b.hw === undefined) b.hw = (14 + 10 * Math.max(b.r1, b.r2)) / 2;
   if(e.stadt){ stadtFlughafen(cx, cz, e, list); feuerwacheStadt(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
@@ -246,6 +247,9 @@ const geoVon = (art) => baumGeo[art] || (baumGeo[art] = BAUM[art].bau());
 // Baumliste einer Insel (lokal zur Inselmitte), deterministisch aus der Kachelzelle (Salt ab 5000, jenseits aller Engine-Bereiche); Masse nur aus der Bauwerksliste (Schaetzwerte),
 // nicht aus dem fertigen Bau – sonst haenge sie davon ab, ob die Insel schon einmal gebaut war
 const _baumCache = new Map();
+// Insel 17: kleine Graspiste am Rand (Abschnitt 8, Live-Wunsch 30.12.2026) – Mitte bei x = xf * R (z = 0), laengs z; baumfrei samt Anflug
+const GZ_BAHN = { xf: 0.75, L: 200, B: 18, frei: 24, anflug: 90, stand: 22, ein: 9 };   // Lage · Laenge · Breite · baumfrei halbe Breite und ueber die Enden · Mustang vom Ende · Y-Abstand
+function inGzBahn(x, z, R, rand){ return Math.abs(x - R * GZ_BAHN.xf) < GZ_BAHN.frei + rand && Math.abs(z) < GZ_BAHN.L / 2 + GZ_BAHN.anflug + rand; }
 function inselBaeume(cx, cz){
   const key = cx + ',' + cz;
   if(_baumCache.has(key)) return _baumCache.get(key);
@@ -265,7 +269,8 @@ function inselBaeume(cx, cz){
     for(let i = 0; i < ziel * 5 && out.length < ziel; i++){
       const a = cellRnd(cx, cz, 5000 + i * 3) * Math.PI * 2, rr = R * (0.15 + 0.75 * Math.sqrt(cellRnd(cx, cz, 5001 + i * 3)));
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
-      if(Math.abs(x) < 30 && !e.godzilla) continue;                                     // Landebahn samt Anflug (Insel 17 hat keine)
+      if(Math.abs(x) < 30 && !e.godzilla) continue;                                     // Landebahn samt Anflug
+      if(e.godzilla && inGzBahn(x, z, R, 4)) continue;                                  // Insel 17: ihre Graspiste am Rand samt Anflug
       if(pk && inParkLocal(pk, x, z, 12)) continue;                                      // Vorfeld und Rollweg
       const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW));
       if(Math.abs(dw) < 0.3 && rr > R * 0.55) continue;                                  // Steg und Hafen
@@ -339,7 +344,9 @@ hitsBuilding = function(x, y, z){
 // gerade, dass spaeter Autos darauf fahren koennen. Flache Streifen mit Stuetzpunkten alle 10 m (gekruemmter Horizont).
 // Die Haeuser stehen in der Bauwerksliste der Engine (Typ 'house', mit hw/hh und den Massen in b.dorf): Grenzen, KI-Hoehen und
 // Baumabstand gelten von selbst. r1/r2 sind so gesetzt, dass die Schaetzungen der Engine (KI-Hoehen) ungefaehr passen.
-const STRASSE_B = 6, STADT_STRASSE_B = 10, HAUS_ABST = 15, HAUS_VERSATZ = 11;
+// Live-Wunsch 30.12.2026 ("die Strassen in den Orten sind zu schmal, wir muessten sie doppelt so breit machen"): Dorf 6 -> 12 m, Stadt 10 -> 20 m;
+// die Haeuser ruecken mit (HAUS_VERSATZ 11 -> 14: Hausfront 9 m von der Mitte, 3 m Gehweg), die Zufahrt laesst am Vorfeld ZUFAHRT_FREI m frei
+const STRASSE_B = 12, STADT_STRASSE_B = 20, STADT_STRASSE_BAHN = 14, HAUS_ABST = 15, HAUS_VERSATZ = 14, ZUFAHRT_FREI = 22, PLATZ_R = 13, WEG_B = 8;
 const kiesMat = new THREE.MeshLambertMaterial({ color: 0xb8ab90 });
 const betonMat = new THREE.MeshLambertMaterial({ color: 0x8e9297 });
 const platzMat = new THREE.MeshLambertMaterial({ color: 0xcfc5ae });
@@ -393,12 +400,12 @@ function dorfAnlegen(cx, cz, e, list){
   }
   if(z0 === null) return;
   // Dorfstrasse: so lang, wie sie auf der Insel frei ist (je Richtung bis 75 m)
-  const lang = (dir) => { let l = 0; while(l < 75 && frei(xc, z0 + dir * (l + 8), 3)) l += 5; return l; };
+  const lang = (dir) => { let l = 0; while(l < 75 && frei(xc, z0 + dir * (l + 8), STRASSE_B / 2)) l += 5; return l; };
   const lp = lang(1), lm = lang(-1);
   const strassen = [{ ax: xi, az: z0, bx: xe, bz: z0, b: STRASSE_B, y: 0.03 }];
   if(lp + lm > 20) strassen.push({ ax: xc, az: z0 - lm, bx: xc, bz: z0 + lp, b: STRASSE_B, y: 0.034 });
-  if(fh && fh.weg) strassen.push({ ax: fh.weg.x, az: z0, bx: fh.weg.x, bz: fh.weg.z, b: 5, y: 0.032 });   // Weg vom Terminal zur Zufahrt
-  _dorfCache.set(cx + ',' + cz, { strassen, platz: { x: xc, z: z0, r: 9 }, beton: false });
+  if(fh && fh.weg) strassen.push({ ax: fh.weg.x, az: z0, bx: fh.weg.x, bz: fh.weg.z, b: WEG_B, y: 0.032 });   // Weg vom Terminal zur Zufahrt
+  _dorfCache.set(cx + ',' + cz, { strassen, platz: { x: xc, z: z0, r: PLATZ_R }, beton: false });
   // Haeuser
   let idx = 0;
   const rn = (j) => cellRnd(cx, cz, 7000 + idx * 4 + j);
@@ -419,9 +426,10 @@ function dorfAnlegen(cx, cz, e, list){
   };
   // Wahrzeichen zuerst (es ist das groesste): am Ende der Dorfstrasse, sonst am Ende der Zufahrt
   const W = WAHRZEICHEN[e.stil] || WAHRZEICHEN.europa;
-  if(!(lp > 30 && setze(xc, z0 + lp + W.hw + 2, Math.PI, 'wahrzeichen')))
-    if(!(lm > 30 && setze(xc, z0 - lm - W.hw - 2, 0, 'wahrzeichen')))
-      setze(xe + side * (W.hw + 2), z0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 'wahrzeichen');
+  const wAb = W.hw + STRASSE_B / 2 - 1;
+  if(!(lp > 30 && setze(xc, z0 + lp + wAb, Math.PI, 'wahrzeichen')))
+    if(!(lm > 30 && setze(xc, z0 - lm - wAb, 0, 'wahrzeichen')))
+      setze(xe + side * wAb, z0, side > 0 ? -Math.PI / 2 : Math.PI / 2, 'wahrzeichen');
   // beidseits der Dorfstrasse (die Tuer zur Strasse: Haus auf der +x-Seite schaut nach -x)
   for(let k = 1; k <= 5; k++) for(const dir of [1, -1]){
     const z = z0 + dir * k * HAUS_ABST;
@@ -430,8 +438,8 @@ function dorfAnlegen(cx, cz, e, list){
     setze(xc - HAUS_VERSATZ, z, Math.PI / 2, 'haus');
   }
   // beidseits der Zufahrt (nicht direkt an der Kreuzung)
-  for(let x = xi + side * 14; Math.abs(x - xi) <= Math.abs(xe - xi) - 4; x += side * HAUS_ABST){
-    if(Math.abs(x - xc) < 12) continue;
+  for(let x = xi + side * ZUFAHRT_FREI; Math.abs(x - xi) <= Math.abs(xe - xi) - 4; x += side * HAUS_ABST){
+    if(Math.abs(x - xc) < STRASSE_B / 2 + 9) continue;
     setze(x, z0 + HAUS_VERSATZ, Math.PI, 'haus');
     setze(x, z0 - HAUS_VERSATZ, 0, 'haus');
   }
@@ -446,7 +454,7 @@ function stadtStrassen(cx, cz, list){
   for(let k = -N; k < N; k++){
     const g = (k + 0.5) * STEP, hl = Math.sqrt(Math.max(0, (R * 0.93) ** 2 - g * g));
     if(hl < 25) continue;
-    roh.push({ ax: g, az: -hl, bx: g, bz: hl, b: STADT_STRASSE_B, y: 0.03 });                             // laengs (wie die Bahn)
+    roh.push({ ax: g, az: -hl, bx: g, bz: hl, b: Math.abs(g) < 30 ? STADT_STRASSE_BAHN : STADT_STRASSE_B, y: 0.03 });   // laengs (wie die Bahn)
     if(hl > 30){ roh.push({ ax: -hl, az: g, bx: -26, bz: g, b: STADT_STRASSE_B, y: 0.034 });               // quer, links und rechts der Bahn
                  roh.push({ ax: 26, az: g, bx: hl, bz: g, b: STADT_STRASSE_B, y: 0.034 }); }
   }
@@ -659,7 +667,7 @@ function flughafenAnlegen(cx, cz, e, list, pk, rl, stegW){
     list.push({ x, z, type: 'house', hw: F.hw, hh: F.hh, hwS: F.hw, r1: 1, r2: 1, dorf: { stil: e.stil, art, dreh } });
     return true;
   };
-  if(setze('terminal', side * 38, tz, tDreh)) out.weg = { x: aussen + side * 3, z: tz };
+  if(setze('terminal', side * 38, tz, tDreh)) out.weg = { x: aussen + side * (WEG_B / 2 + 0.5), z: tz };
   setze('flugturm', aussen + side * 12, tz, tDreh);
   return out;
 }
@@ -1823,6 +1831,51 @@ harborBoatLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzi
 const harborSubLocalVorher = harborSubLocal;
 harborSubLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return null; return harborSubLocalVorher.apply(this, arguments); };
 FS.riesen = riesen;
+// Graspiste mit geparkter Mustang (Live-Wunsch 30.12.2026: "auf der Godzilla-Insel muss es am Rand eine kleine Landebahn mit einer geparkten
+// Mustang geben, damit man auch wieder wegkommt, wenn man per Fallschirm dort gelandet ist"). Tangential am Wiesenrand, weit ausserhalb von
+// Godzillas Kreis (0,45 R); die Mustang landet ohnehin auf jeder Wiese (canLandHere), die Piste ist frei von Baeumen samt Anflug. Die Mustang
+// steht am Suedende, Nase die Piste entlang; fliegt man selbst eine Mustang, fehlt sie (makeParkedPlane, wie auf jedem Vorfeld).
+const gzBahnMat = new THREE.MeshLambertMaterial({ color: 0x86a556, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const gzMarkMat = new THREE.MeshLambertMaterial({ color: 0xf2f0e6, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+function gzBahnBauen(g, cx, cz){
+  const info = islandInfo(cx, cz); if(!info) return;
+  const X = info.radius * GZ_BAHN.xf, L = GZ_BAHN.L, B = GZ_BAHN.B;
+  const flach = (w, d, x, z, mat, y, seg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d, 1, seg || 1), mat); m.rotation.x = -Math.PI / 2;
+    m.position.set(x, ISLAND_Y + y, z); m.receiveShadow = true; m.userData.deko = true; g.add(m); return m; };
+  flach(B, L, X, 0, gzBahnMat, 0.03, 20);                                                        // Stuetzpunkte alle 10 m (gekruemmter Horizont)
+  for(const s of [-1, 1]) for(let z = -L / 2 + 8; z <= L / 2 - 8; z += 16) flach(0.6, 7, X + s * (B / 2 - 0.8), z, gzMarkMat, 0.05);   // Randmarken
+  for(const s of [-1, 1]) flach(B - 2, 1.4, X, s * (L / 2 - 1.5), gzMarkMat, 0.05);                 // Schwellen an beiden Enden
+  const m = makeParkedPlane('Mustang');
+  if(m){ m.position.set(X, ISLAND_Y, -L / 2 + GZ_BAHN.stand); m.rotation.y = Math.PI; g.add(m);   // yaw pi = Nase nach +z, die Piste entlang
+    (g.userData.parked = g.userData.parked || []).push(m); g.userData.gzMustang = m; }
+}
+// Y neben der Mustang: einsteigen (wie auf dem Vorfeld) – sie steht danach startklar am Pistenende, Nase die Piste entlang
+const parkPlaneNearGz = parkPlaneNear;
+parkPlaneNear = function(){
+  const r = parkPlaneNearGz.apply(this, arguments); if(r) return r;
+  if(!eva || eva.rover || eva.boat || eva.jet || locale !== 'earth' || !glbTemplates.Mustang) return null;
+  const p = eva.group.position, pcx = Math.round(p.x / CELL), pcz = Math.round(p.z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const cx = pcx + dx, cz = pcz + dz, isl = islandCells.get(cx + ',' + cz), m = isl && isl.userData.gzMustang;
+    if(!m || m.parent !== isl) continue;
+    const info = islandInfo(cx, cz), wx = info.wx + m.position.x, wz = info.wz + m.position.z, d = Math.hypot(p.x - wx, p.z - wz);
+    if(d < GZ_BAHN.ein) return { name: 'Mustang', x: wx, z: wz, dist: d, cx, cz };
+  }
+  return null;
+};
+const evaBoardParkedGz = evaBoardParked;
+evaBoardParked = function(name, cx, cz){
+  const r = evaBoardParkedGz.apply(this, arguments);
+  const e = locale === 'earth' && A.inselAn(cx, cz), info = e && e.godzilla ? islandInfo(cx, cz) : null;
+  if(info && name === 'Mustang' && MODEL_NAMES[currentModel] === 'Mustang'){
+    state.pos.set(info.wx + info.radius * GZ_BAHN.xf, ISLAND_Y, info.wz - GZ_BAHN.L / 2 + GZ_BAHN.stand);
+    state.quat.setFromEuler(new THREE.Euler(0, Math.PI, 0, 'YXZ'));
+    state.vel.set(0, 0, 0); state.throttle = 0; state.onGround = true;
+    planeGroup.position.copy(state.pos); planeGroup.quaternion.copy(state.quat);
+    if(typeof snapCamera === 'function') snapCamera();
+  }
+  return r;
+};
 
 // ============================================================================================================================
 // Insel bauen: Stil merken (fuer makeHill, makeTower), Dorfhaeuser (makeHouse), Boden, Strassen, Baeume
@@ -1839,7 +1892,7 @@ buildIsland = function(cx, cz){
   if(e.godzilla){                                            // Insel 17: Bahn, Markierungen und Hafen weg
     for(let i = g.children.length - 1; i >= 0; i--){ const o = g.children[i]; if(o.isMesh && (o.material === runwayMat || o.material === lineMat)) g.remove(o); }
     if(g.userData.harbor){ g.remove(g.userData.harbor); g.userData.harbor = null; }
-    baeumeBauen(g, cx, cz); return g;
+    baeumeBauen(g, cx, cz); gzBahnBauen(g, cx, cz); return g;
   }
   strassenBauen(g, cx, cz);
   laternenBauen(g, cx, cz);
