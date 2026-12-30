@@ -360,9 +360,161 @@ function abstandStrecke(px, pz, s){
 function aufStrasse(cx, cz, x, z, rand){
   const d = dorfVon(cx, cz); if(!d) return false;
   for(const s of d.strassen) if(abstandStrecke(x, z, s) < s.b / 2 + rand) return true;
+  if(aufSandLokal(d, x, z, rand)) return true;                                                // Sandwege, Rampen, Landezone
   return !!(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + rand);
 }
 FS.aufStrasse = aufStrasse;
+
+// ---- 5c. Sandwege, Schanze, Gleis-Sprung (Live-Wunsch 30.12.2026, fuer den Kleinen) ------------------------------------------------
+// Neben den Asphaltstrassen Sandwege (eigene Liste d.sand: keine Laternen, keine Fussgaenger, kein Stadtverkehr; Baeume, Seen, Leuchtturm
+// und Wegweiser weichen ihnen ueber aufStrasse aus). Netz je Dorfinsel (alle Lagen sind gleich gebaut: Vorfeld bei x = side * 20..50,
+// Bahnhof bei x = -side * 84 laengs z, Terminal am Ende +z * sign(tz)):
+//   Terminal-Weg -> am Tower vorbei -> hinter dem Landebahnende quer -> zwischen Bahn und Bahnhof laengs (x = -side * 45)
+//     -> am terminalseitigen Bahnhofsende (ohne Dach) die Schanze: man springt quer ueber beide Bahnsteige und landet immer auf der
+//        Landezone dahinter (auto.js: fester Flug vom Absprung zur Zonenmitte, die seitliche Lage auf der Rampe bleibt)
+//     -> weiter laengs zum anderen Ende, 110 m vor der Bahnhofsmitte ein kleiner Sprung uebers Gleis (je eine Rampe hin und zurueck)
+//   Surfinseln (wie surfen.js SURF): ein Sandweg zum Brett – hinter dem Gleis vom Gleis-Sprung aus, sonst vom Dorf aus.
+// Auf Sand (Wege, Zone, Strand) fahren die Autos rutschiger (auto.js). Rampenhoehe: evaFootY (laufen und fahren hinauf).
+const SAND_B = 8;
+const SCHANZE = { kante: 12, L: 12, H: 3, B: 4, land: 19, zoneL: 18, zoneB: 12, peak: 8, ab: 0.8, vmin: 4, tMin: 1.6, tMax: 2.6, bfEnde: 12 };
+const KICKER = { kante: 5, L: 6, H: 1.2, B: 3.5, land: 16, peak: 5, ab: 0.6, vmin: 3, tMin: 1.0, tMax: 1.8, ab_bf: 110, aussen: 30 };
+const SURF_W = { 1: 225, 12: 180, 7: 180, 13: 165 };                     // wie surfen.js SURF (Grad; Brett auf dem Sandring)
+function sandAnlegen(cx, cz, e, list, o){
+  const d = _dorfCache.get(cx + ',' + cz); if(!d) return;
+  d.sand = []; d.schanzen = [];
+  const info = islandInfo(cx, cz), { R, side, pk, rl, fuji } = o, s = side;
+  const gleis = (x, z, r) => !!(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, r));
+  const frei = (x, z, rand, amRand) => {
+    if(!amRand && Math.hypot(x, z) + rand > R * 0.95) return false;
+    if(pk && inParkLocal(pk, x, z, rand)) return false;
+    if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 2) return false;
+    if(fuji && Math.hypot(x - fuji.x, z - fuji.z) < fuji.rFuji + rand + 4) return false;
+    return !list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + rand && Math.abs(b.z - z) < (b.hw || 8) + rand);
+  };
+  // Strecke pruefen (alle 3 m): frei, nicht aufs Gleis (ausser gleisOk), am Rand nur, wenn amRand (Weg bis in den Sand)
+  const ok = (ax, az, bx, bz, b, gleisOk, amRand) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 3));
+    for(let i = 0; i <= n; i++){ const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n;
+      if(!frei(x, z, b / 2 + 0.5, amRand && i > n / 2)) return false;
+      if(!gleisOk && gleis(x, z, b / 2 + 1)) return false; }
+    return true;
+  };
+  const kette = (P, b) => { for(let i = 1; i < P.length; i++) if(!ok(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], b)) return false; return true; };
+  const wege = (P, b, art) => { for(let i = 1; i < P.length; i++) d.sand.push({ ax: P[i - 1][0], az: P[i - 1][1], bx: P[i][0], bz: P[i][1], b, y: 0.036, art }); };
+  // Rampe: Fuss (fx, fz), Richtung u (bergauf = Sprungrichtung), Landepunkt l Meter hinter der Kante
+  const rampe = (K, fx, fz, ux, uz, extra) => Object.assign({ fx, fz, ux, uz, L: K.L, H: K.H, B: K.B, ab: K.ab, vmin: K.vmin, peak: K.peak,
+    tMin: K.tMin, tMax: K.tMax, zoneB: 2 * K.B, lx: fx + ux * (K.L + K.kante + K.land), lz: fz + uz * (K.L + K.kante + K.land) }, extra || {});
+  // Bahnhof (lokal): bahn.js BAHNHOF; nur das gerade Inselgleis laengs z
+  const B = FS.bahn && FS.bahn.BAHNHOF.find(b => b.nr === e.nr); if(!B || !e.d) return;
+  const bx = B.x - (e.zelle[0] + e.d[0]) * CELL, bz = B.z - (e.zelle[1] + e.d[1]) * CELL;
+  const bahnOk = Math.abs(B.uz) > 0.98 && Math.abs(bx + s * 84) < 3;
+  const w = o.weg, ez = w ? Math.sign(w.z - o.z0) || s : s;
+  let haupt = null;                                                       // Laengsweg zwischen Bahn und Bahnhof
+  if(bahnOk && w){
+    const xh = -s * 45, zq = ez * (Math.min(260, R * 1.4) / 2 + 20), zj = bz + ez * (B.lang / 2 - SCHANZE.bfEnde);
+    const fuss = bx + s * (SCHANZE.kante + SCHANZE.L);
+    const P = [[w.x, w.z - ez * 29], [w.x + s * 17.5, w.z - ez * 13], [w.x + s * 17.5, zq], [xh, zq], [xh, zj], [fuss, zj]];
+    const zone0 = bx - s * (SCHANZE.land - SCHANZE.zoneL / 2), zone1 = bx - s * (SCHANZE.land + SCHANZE.zoneL / 2);
+    if(kette(P, SAND_B) && ok(fuss, zj, bx + s * SCHANZE.kante, zj, 2 * SCHANZE.B, true) && ok(zone0, zj, zone1, zj, SCHANZE.zoneB, true)){
+      wege(P, SAND_B, 'weg');
+      d.sand.push({ ax: fuss, az: zj, bx: bx + s * SCHANZE.kante, bz: zj, b: 2 * SCHANZE.B, y: 0.036, art: 'rampe' });
+      d.sand.push({ ax: zone0, az: zj, bx: zone1, bz: zj, b: SCHANZE.zoneB, y: 0.038, art: 'zone' });
+      d.schanzen.push(rampe(SCHANZE, fuss, zj, -s, 0, { zoneB: SCHANZE.zoneB, gross: true }));
+      haupt = { xh, zj };
+    }
+  }
+  // Gleis-Sprung am anderen Bahnhofsende (nur wo das Gleis an der Oberflaeche liegt)
+  let aussen = null;
+  if(haupt){
+    const zk = bz - ez * KICKER.ab_bf, f1 = bx + s * (KICKER.kante + KICKER.L), f2 = bx - s * (KICKER.kante + KICKER.L), xa = bx - s * KICKER.aussen;
+    if(gleis(bx, zk, 0) && Math.hypot(xa, zk) < R * 0.9 && kette([[haupt.xh, haupt.zj], [haupt.xh, zk], [f1, zk]], SAND_B) && ok(f2, zk, xa, zk, SAND_B, false)){
+      wege([[haupt.xh, haupt.zj], [haupt.xh, zk], [f1, zk]], SAND_B, 'weg');
+      wege([[f2, zk], [xa, zk]], SAND_B, 'weg');
+      d.sand.push({ ax: f1, az: zk, bx: bx + s * KICKER.kante, bz: zk, b: 2 * KICKER.B, y: 0.036, art: 'rampe' });
+      d.sand.push({ ax: f2, az: zk, bx: bx - s * KICKER.kante, bz: zk, b: 2 * KICKER.B, y: 0.036, art: 'rampe' });
+      d.schanzen.push(rampe(KICKER, f1, zk, -s, 0), rampe(KICKER, f2, zk, s, 0));
+      aussen = [xa, zk];
+    }
+  }
+  // Surfweg: bis in den Sand vor dem Brett
+  const sw = SURF_W[e.nr];
+  if(sw !== undefined){
+    const th = sw * Math.PI / 180, ziel = [Math.cos(th) * R * 1.03, Math.sin(th) * R * 1.03];
+    const hinterGleis = Math.cos(th) * -s > 0;
+    const starts = hinterGleis ? (aussen ? [aussen] : []) : [[o.xe, o.z0], [o.xc, o.z0 + o.lp], [o.xc, o.z0 - o.lm]];
+    for(const a of starts) if(ok(a[0], a[1], ziel[0], ziel[1], SAND_B, false, true)){ wege([a, ziel], SAND_B, 'weg'); break; }
+  }
+}
+function aufSandLokal(d, x, z, rand){
+  if(!d || !d.sand) return false;
+  for(const s of d.sand) if(abstandStrecke(x, z, s) < s.b / 2 + (rand || 0)) return true;
+  return false;
+}
+// Dorf unter einem Weltpunkt (nur schon angelegte: dorfVon, kein islandBuildings – evaFootY fragt waehrend des Anlegens)
+function dorfHier(x, z){
+  if(locale !== 'earth') return null;
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    const d = dorfVon(pcx + dx, pcz + dz); if(!d || !d.sand || !d.sand.length) continue;
+    const info = islandInfo(pcx + dx, pcz + dz); if(!info) continue;
+    const lx = x - info.wx, lz = z - info.wz; if(lx * lx + lz * lz > (info.radius * 1.15) ** 2) continue;
+    return { d, info, lx, lz };
+  }
+  return null;
+}
+// Rampe unter einem Weltpunkt: { S, t (0 Fuss .. 1 Kante), q (seitlich), info } oder null
+function schanzeBei(x, z){
+  const h = dorfHier(x, z); if(!h || !h.d.schanzen) return null;
+  for(const S of h.d.schanzen){
+    const px = h.lx - S.fx, pz = h.lz - S.fz, t = (px * S.ux + pz * S.uz) / S.L, q = -px * S.uz + pz * S.ux;
+    if(t >= 0 && t <= 1 && Math.abs(q) <= S.B) return { S, t, q, info: h.info };
+  }
+  return null;
+}
+function aufSand(x, z){
+  const h = dorfHier(x, z); if(!h) return false;
+  for(const s of h.d.sand) if(s.art !== 'rampe' && abstandStrecke(h.lx, h.lz, s) < s.b / 2) return true;
+  return false;
+}
+// Zeichnen: Sandwege, Landezone (Rand und Zielkreis), Rampen (Holzkeil mit rot-weisser Kante)
+const sandWegMat = new THREE.MeshLambertMaterial({ color: 0xd8c28c, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+const zoneMat = new THREE.MeshLambertMaterial({ color: 0xeedba6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const zoneRandMat = new THREE.MeshLambertMaterial({ color: 0xf2c230, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+const zielRotMat = new THREE.MeshLambertMaterial({ color: 0xd23a2a, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+const zielWeissMat = new THREE.MeshLambertMaterial({ color: 0xf6f3ea, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+const rampeMat = new THREE.MeshLambertMaterial({ color: 0xa8743f, side: THREE.DoubleSide });
+const rampeKanteMat = [new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xf6f3ea })];
+function rampeGeo(L, H, B){                              // Keil: Fuss bei z 0 (Hoehe 0), Kante bei z L (Hoehe H), senkrechte Rueckwand
+  const P = [-B, 0, 0, B, 0, 0, B, H, L,   -B, 0, 0, B, H, L, -B, H, L,               // Schraege
+             -B, H, L, B, H, L, B, 0, L,   -B, H, L, B, 0, L, -B, 0, L,               // Rueckwand
+             -B, 0, 0, -B, H, L, -B, 0, L,  B, 0, 0, B, 0, L, B, H, L];               // Seiten
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
+}
+function sandBauen(g, d){
+  for(const s of d.sand || []){
+    if(s.art === 'rampe') continue;
+    const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 1) continue;
+    const rot = Math.atan2(s.bx - s.ax, s.bz - s.az), mx = (s.ax + s.bx) / 2, mz = (s.az + s.bz) / 2;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.b, len, 1, Math.ceil(len / 10)).rotateX(-Math.PI / 2), s.art === 'zone' ? zoneMat : sandWegMat);
+    m.position.set(mx, ISLAND_Y + s.y, mz); m.rotation.y = rot; m.receiveShadow = true; g.add(m);
+    if(s.art !== 'zone') continue;
+    for(const q of [-1, 1]){                                                               // gelber Rand laengs
+      const r = new THREE.Mesh(new THREE.PlaneGeometry(0.6, len).rotateX(-Math.PI / 2), zoneRandMat);
+      r.position.set(mx + Math.cos(rot) * q * (s.b / 2 - 0.3), ISLAND_Y + s.y + 0.01, mz - Math.sin(rot) * q * (s.b / 2 - 0.3)); r.rotation.y = rot; g.add(r);
+    }
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.4, 3.4, 28).rotateX(-Math.PI / 2), zielRotMat); ring.position.set(mx, ISLAND_Y + s.y + 0.02, mz); g.add(ring);
+    const kern = new THREE.Mesh(new THREE.CircleGeometry(1.2, 20).rotateX(-Math.PI / 2), zielWeissMat); kern.position.set(mx, ISLAND_Y + s.y + 0.03, mz); g.add(kern);
+  }
+  for(const S of d.schanzen || []){
+    const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), rampeMat);
+    m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    const n = 6;                                                                             // Kante in rot-weissen Feldern
+    for(let i = 0; i < n; i++){
+      const k = new THREE.Mesh(new THREE.BoxGeometry(2 * S.B / n, 0.14, 0.5), rampeKanteMat[i % 2]);
+      k.position.set(-S.B + (i + 0.5) * 2 * S.B / n, S.H - 0.02, S.L - 0.25); m.add(k);
+    }
+  }
+}
 
 // Masse je Stil (w entlang der Strasse, d Tiefe, h Wandhoehe; dazu Dach) und Wahrzeichen (Grundriss-Halbbreite, Gesamthoehe)
 function hausMasse(stil, r){
@@ -447,6 +599,7 @@ function dorfAnlegen(cx, cz, e, list){
   const fw = list.filter(b => b.dorf && b.dorf.art === 'haus' && Math.abs(Math.abs(b.z - z0) - HAUS_VERSATZ) < 0.01 && (b.x - xi) * side > 0)
     .sort((a, b) => Math.abs(a.x - xi) - Math.abs(b.x - xi))[0];
   if(fw){ fw.dorf.art = 'feuerwehr'; fw.hh = fw.dorf.m.h + 0.5; }
+  sandAnlegen(cx, cz, e, list, { R, side, pk, rl, fuji, xc, xe, z0, lp, lm, weg: fh && fh.weg });   // Sandwege und Schanzen (5c)
 }
 // Stadt: Betonstrassen im Raster zwischen den Tuermen (Engine: STEP 46, Schneise |x| < 26 um die Bahn)
 function stadtStrassen(cx, cz, list){
@@ -493,6 +646,7 @@ function strassenBauen(g, cx, cz){
     const p = new THREE.Mesh(new THREE.RingGeometry(0, d.platz.r, 24, 2).rotateX(-Math.PI / 2), platzMat);
     p.position.set(d.platz.x, ISLAND_Y + 0.04, d.platz.z); p.receiveShadow = true; g.add(p);
   }
+  sandBauen(g, d);
 }
 
 // ---- Haeuser bauen (je Haus eine Geometrie mit Vertexfarben; Tuer lokal +z) ------------------------------------------------
@@ -1003,6 +1157,7 @@ function inselLaternen(cx, cz){
         if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + 0.6 && Math.abs(b.z - z) < (b.hw || 8) + 0.6)) continue;
         if(d.strassen.some(o => o !== s && abstandStrecke(x, z, o) < o.b / 2 + 0.5)) continue;   // nicht auf eine Querstrasse
         if(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + 0.5) continue;
+        if(aufSandLokal(d, x, z, 0.8)) continue;                                                  // nicht auf Sandweg oder Rampe
         if(FS.aufGleis){ const iI = islandInfo(cx, cz); if(iI && FS.aufGleis(iI.wx + x, iI.wz + z, 1)) continue; }
         out.push({ x, z, dreh: Math.atan2(uz * seite, -ux * seite) });                         // Ausleger zur Fahrbahn (Stadt)
       }
@@ -1164,6 +1319,13 @@ if(typeof untergrundAt === 'function'){
   const untergrundVorher = untergrundAt;
   untergrundAt = function(x, z, y){ const h = seeBei(x, z); if(h && seeGrundY(h) < ISLAND_Y + SEE_WASSER - 0.05) return 'wasser'; return untergrundVorher.apply(this, arguments); };
 }
+// Sandwege (5c): Untergrund Sand (Staub, rutschiges Fahren in auto.js); Rampen: der Boden steigt bis zur Kante an
+if(typeof untergrundAt === 'function'){
+  const untergrundOhneSand = untergrundAt;
+  untergrundAt = function(x, z, y){ const a = untergrundOhneSand.apply(this, arguments); return a === 'erde' && aufSand(x, z) ? 'sand' : a; };
+}
+const evaFootYOhneRampe = evaFootY;
+evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); return h ? y + h.S.H * h.t : y; };
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
 let seeStartet = false, seeSchwimmt = null;
@@ -1948,7 +2110,7 @@ updateAmbient = function(dt){
   ambOceanGain.gain.value += (ocean - ambOceanGain.gain.value) * k;
 };
 FS.inselwelt = { wegweiserZiele, namensSchild, wuesteMat, STECKBRIEF, BAUM, inselBaeume, trifftBaum, dorfVon, aufStrasse, inselLaternen, seeVon, seeBei, TIERE, tiere, _tierVorlagen: tierVorlagen,
-  seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE };
+  seeProfil, seeLeben, SEE: { SEE_Y, SEE_STEH, SEE_SCHWIMM, SEE_TIEF }, seeKreise: SEE_KREISE, schanzeBei, aufSand, SCHANZE, KICKER };
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen

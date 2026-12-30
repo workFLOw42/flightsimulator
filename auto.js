@@ -29,6 +29,10 @@ const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
 const FEUER = { R: 25.5, RING: 24, N: 24, H: 10 };          // Grenze (m um die Mitte), Flammenring, Flammen, Hoehe der Grenze
 const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
+// Sand (Live-Wunsch 30.12.2026: "mehr Staub, das Driften sehr viel staerker, ohne dass das Auto komplett ausbricht; bremsen und lenken:
+// quer stellen"): ab AB rutscht das Heck mit (EXTRA), die Fahrtrichtung folgt der Nase nur mit HAFT, hoechstens MAX schraeg (rad).
+// Bremse + Lenken: QUER (fast 90 Grad). Bremsen auf Sand schwaecher (BREMS), Rutschen kostet weniger Tempo (VERLUST).
+const SAND = { AB: 5, EXTRA: 0.75, HAFT: 2.1, MAX: 0.85, BREMS: 0.55, VERLUST: 1.4, QUER: { AB: 2.5, EXTRA: 2.6, HAFT: 0.55, MAX: 1.6 } };
 let _genauAn = false, _imTreffer = false;    // genaue Grenzen an (Auto, zu Fuss) · gerade in der Engine-Pruefung (dort gilt die islandBuildings-Kopie)
 
 // ---- Modelle --------------------------------------------------------------------------------------------------------------------
@@ -437,8 +441,10 @@ let _schubAlt = 0;
 function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
+  if(a.flug) return flugSchritt(a, T, dt);                    // Sprung (Schanze, Gleis): fester Flug bis zur Landung
+  const sand = typeof untergrundAt === 'function' && untergrundAt(g.position.x, g.position.z) === 'sand';
   if(th < -0.01){                                              // Bremse (X / C): erst stehen, laenger gehalten rueckwaerts
-    if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * dt);
+    if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * (sand ? SAND.BREMS : 1) * dt);
     else a.v = Math.max(-T.RUECK, a.v - T.ACC * 0.6 * dt);
   } else {
     const ziel = klemme(th, 0, 1) * T.VMAX, dv = ziel - a.v;
@@ -450,17 +456,27 @@ function fahren(dt, inp){
   // Drift (Porsche, Live-Wunsch 04.11.2026: "ab 80 km/h in den Kurven ein wenig driften"): ueber DRIFT.AB und mit Lenkeinschlag dreht das
   // Heck etwas mehr herum (Uebersteuern), die Fahrtrichtung (kurs) folgt der Nase nur mit wenig Haftung – das Auto rutscht schraeg.
   // Darunter (und rueckwaerts) haftet es wie bisher. Rutschen kostet etwas Tempo; hinten wirbelt Staub/Gischt auf (spurAn der Engine).
-  let kurs = a.kurs === undefined ? a.yaw : a.kurs, haft = 14;
+  let kurs = a.kurs === undefined ? a.yaw : a.kurs, haft = 14, maxSchief = 9;
   const D = T.DRIFT, driftet = D && a.v > D.AB && Math.abs(lenk) > 0.25;
   if(driftet){ nyaw -= lenk * T.LENK * D.EXTRA * klemme((a.v - D.AB) / 4, 0, 1) * dt; haft = D.HAFT; }
+  const sandP = sand ? (th < -0.01 && Math.abs(lenk) > 0.3 ? SAND.QUER : SAND) : null;   // Sand: beide Autos, siehe SAND
+  if(sandP && a.v > sandP.AB){
+    if(Math.abs(lenk) > 0.15) nyaw -= lenk * T.LENK * sandP.EXTRA * klemme((a.v - sandP.AB) / 3, 0, 1) * dt;
+    haft = Math.min(haft, sandP.HAFT); maxSchief = sandP.MAX;
+  }
   if(a.v <= 0) kurs = nyaw;
   else { const d = Math.atan2(Math.sin(nyaw - kurs), Math.cos(nyaw - kurs)); kurs += d * Math.min(1, haft * dt); }
-  const schief = Math.atan2(Math.sin(nyaw - kurs), Math.cos(nyaw - kurs));
-  if(Math.abs(schief) > 0.05) a.v = Math.max(0, a.v - Math.abs(Math.sin(schief)) * 3 * dt);
+  let schief = Math.atan2(Math.sin(nyaw - kurs), Math.cos(nyaw - kurs));
+  if(Math.abs(schief) > maxSchief){ schief = Math.sign(schief) * maxSchief; kurs = nyaw - schief; }   // bricht nicht ganz aus
+  if(Math.abs(schief) > 0.05) a.v = Math.max(0, a.v - Math.abs(Math.sin(schief)) * (sand ? SAND.VERLUST : 3) * dt);
   const nx = g.position.x - Math.sin(kurs) * a.v * dt, nz = g.position.z - Math.cos(kurs) * a.v * dt;
-  if(D && Math.abs(schief) > 0.12 && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
-    if(a.staubT <= 0){ a.staubT = 0.06; const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
-      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, 1.6, a.v, -bx, -bz); } catch(e){} } } }
+  const rutscht = (D || sand) && Math.abs(schief) > 0.12, sandStaub = sand && Math.abs(a.v) > 3;   // auf Sand staubt es immer
+  if((rutscht || sandStaub) && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
+    if(a.staubT <= 0){ a.staubT = rutscht ? (sand ? 0.04 : 0.06) : 0.1; const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
+      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, sand ? 2.3 : 1.6, a.v, -bx, -bz); } catch(e){} } } }
+  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
+  const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
+  if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
   if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
     if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }
     else if(lageFrei(g.position.x, g.position.z, nyaw, T) && Math.abs(a.v) < 0.3){ a.yaw = nyaw; a.v = 0; }
@@ -470,12 +486,45 @@ function fahren(dt, inp){
     }
   }
   g.position.y = evaFootY(g.position.x, g.position.z);
+  neigen(a, T, dt);
   g.rotation.y = a.yaw; g.visible = true;
   eva.yaw = a.yaw;
   eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   const kv = a.kurs === undefined ? a.yaw : a.kurs; eva.roverVel.set(-Math.sin(kv) * a.v, 0, -Math.cos(kv) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
+}
+// Neigung laengs (Rampen): Boden vorn und hinten
+function neigen(a, T, dt){
+  const g = a.g, l = T.HALB.l * 0.8, fx = -Math.sin(a.yaw) * l, fz = -Math.cos(a.yaw) * l;
+  const ziel = klemme(Math.atan2(evaFootY(g.position.x + fx, g.position.z + fz) - evaFootY(g.position.x - fx, g.position.z - fz), 2 * l), -0.45, 0.45);
+  a.neig = (a.neig || 0) + (ziel - (a.neig || 0)) * Math.min(1, 10 * dt);
+  g.rotation.order = 'YXZ'; g.rotation.x = a.neig;
+}
+// Sprung (Live-Wunsch 30.12.2026: "mit beiden Autos drueber springen und immer auf der Landezone landen"): vom Absprung in fester Bahn
+// zum Landepunkt (Zonenmitte, die seitliche Lage auf der Rampe bleibt), Hoehe als Bogen (peak ueber der Sehne), Dauer aus dem Tempo.
+// Im Flug keine Grenzen (Bahnsteige, Zug), die Nase dreht in Rampenrichtung; Landung: Staub und ein dumpfer Schlag.
+function sprungStart(a, T, h){
+  const S = h.S, I = h.info, g = a.g, qm = Math.max(0, S.zoneB / 2 - T.HALB.b - 0.5), q = klemme(h.q, -qm, qm);
+  const x1 = I.wx + S.lx - S.uz * q, z1 = I.wz + S.lz + S.ux * q, D = Math.hypot(x1 - g.position.x, z1 - g.position.z);
+  a.flug = { t: 0, T: klemme(D / Math.max(a.v, 1), S.tMin, S.tMax), x0: g.position.x, z0: g.position.z, y0: g.position.y, x1, z1,
+    y1: evaFootY(x1, z1), H: S.peak, yaw0: a.yaw, yaw1: Math.atan2(S.ux, S.uz) + Math.PI, D: Math.max(1, D) };
+}
+function flugSchritt(a, T, dt){
+  const f = a.flug, g = a.g; f.t += dt; const u = Math.min(1, f.t / f.T);
+  g.position.x = f.x0 + (f.x1 - f.x0) * u; g.position.z = f.z0 + (f.z1 - f.z0) * u;
+  g.position.y = f.y0 + (f.y1 - f.y0) * u + 4 * f.H * u * (1 - u);
+  const dy = (f.y1 - f.y0) + 4 * f.H * (1 - 2 * u), dw = Math.atan2(Math.sin(f.yaw1 - f.yaw0), Math.cos(f.yaw1 - f.yaw0));
+  a.yaw = f.yaw0 + dw * Math.min(1, u * 3); a.kurs = a.yaw; a.neig = Math.atan2(dy, f.D) * 0.8;
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.visible = true;
+  eva.yaw = a.yaw; eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
+  eva.roverVel.set((f.x1 - f.x0) / f.T, 0, (f.z1 - f.z0) / f.T);
+  evaKmh += (f.D / f.T * 3.6 - evaKmh) * Math.min(1, 8 * dt);
+  if(u < 1) return;
+  a.flug = null; a.v = Math.min(a.v, T.VMAX) * 0.85; a.neig = 0; g.rotation.x = 0;
+  if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.35);
+  if(typeof spurAn === 'function') for(const q of [-1.2, 1.2]) for(const l of [-2, 0, 2]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
+    try { spurAn(g.position.x + q * c + l * s, g.position.z - q * s + l * c, g.position.y, 2.6, 12, 0, 0); } catch(e){} }
 }
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ if(fahrend()) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
