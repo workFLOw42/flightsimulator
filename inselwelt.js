@@ -1604,11 +1604,16 @@ function inselLaternen(cx, cz){
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 10 || s.pp) continue;   // keine Laternen an der Parkplatz-Zufahrt
       const ux = (s.bx - s.ax) / len, uz = (s.bz - s.az) / len, ab = d.beton ? LATERNE.abstStadt : LATERNE.abst;
       let seite = 1;
-      for(let t = ab / 2; t < len - 4; t += ab, seite = -seite){
-        const q = s.b / 2 + 1.2, x = s.ax + ux * t - uz * q * seite, z = s.az + uz * t + ux * q * seite;
+      for(let t0 = ab / 2; t0 < len - 4; t0 += ab, seite = -seite){
+        const q = s.b / 2 + 1.2, an = (t) => [s.ax + ux * t - uz * q * seite, s.az + uz * t + ux * q * seite];
+        const quer = (x, z) => d.strassen.find(o => o !== s && abstandStrecke(x, z, o) < o.b / 2 + 0.5);
+        let [x, z] = an(t0), qs = quer(x, z);
+        // an der Parkplatz-Zufahrt nicht weglassen, sondern daneben (Live-Wunsch 31.12.2026: "ggf. die Laterne versetzen")
+        if(qs && qs.pp) for(let k = 1; k <= 10; k++) for(const v of [1, -1]){ if(!qs) break; const t = t0 + v * 1.5 * k; if(t < 2 || t > len - 2) continue;
+          const [x2, z2] = an(t); if(!quer(x2, z2)){ x = x2; z = z2; qs = null; } }
+        if(qs) continue;                                                                          // nicht auf eine Querstrasse
         if(Math.abs(x) < 26) continue;                                                            // nicht an die Bahn
         if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + 0.6 && Math.abs(b.z - z) < (b.hw || 8) + 0.6)) continue;
-        if(d.strassen.some(o => o !== s && abstandStrecke(x, z, o) < o.b / 2 + 0.5)) continue;   // nicht auf eine Querstrasse
         if(d.platz && Math.hypot(x - d.platz.x, z - d.platz.z) < d.platz.r + 0.5) continue;
         if(aufSandLokal(d, x, z, 0.8)) continue;                                                  // nicht auf Sandweg oder Rampe
         if(FS.aufGleis){ const iI = islandInfo(cx, cz); if(iI && FS.aufGleis(iI.wx + x, iI.wz + z, 1)) continue; }
@@ -2572,6 +2577,22 @@ FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCa
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen
 // Rallyweg oder Rampe unter einem Weltpunkt, mit Rand (stadtleben.js: Hunde nicht auf die Wege)
 FS.inselwelt.aufRally = (x, z, rand) => { const h = dorfHier(x, z); return !!h && aufSandLokal(h.d, h.lx, h.lz, rand || 0); };
+// Parkplatz-Zufahrt ueber die ganze Parkplatzseite (31.12.2026, Live-Wunsch "der Parkplatz passt noch nicht ganz, ggf. die Laterne versetzen,
+// damit beide Seiten verbunden sind und die Linien besser passen"): auto.js gibt die Querlage der Parkplatzseite (von, bis, quer zur Zufahrt,
+// ab ihrer Mittellinie) vor dem Bau der Insel. Die Strassenlinien bekommen damit eine Luecke ueber die ganze Breite, die Laterne dort rueckt
+// zur Seite (inselLaternen). Nur, wenn dort nichts steht und die Zufahrt in ganzer Breite auf die Strasse trifft.
+FS.inselwelt.zufahrtBreit = (cx, cz, von, bis) => {
+  const d = dorfVon(cx, cz), s = d && d.strassen.find(q => q.pp); if(!s) return false; if(s.ppBreit) return true;
+  const l = Math.hypot(s.bx - s.ax, s.bz - s.az); if(l < 1 || bis - von <= s.b) return false;
+  const ux = (s.bx - s.ax) / l, uz = (s.bz - s.az) / l, nx = -uz, nz = ux, m = (von + bis) / 2, b = bis - von;
+  const N = { ax: s.ax + nx * m, az: s.az + nz * m, bx: s.bx + nx * m, bz: s.bz + nz * m, b };
+  const list = islandBuildings(cx, cz) || [];
+  if(list.some(q => q.type !== 'hill' && !(q.dorf && q.dorf.art === 'feuerwehr') && abstandStrecke(q.x, q.z, N) < b / 2 + (q.hw || 8))) return false;
+  for(const v of [-1, 1]){ const x = N.bx + nx * v * (b / 2 - 0.3), z = N.bz + nz * v * (b / 2 - 0.3);           // beide Ecken am Strassenende auf der Strasse
+    if(!d.strassen.some(o => o !== s && abstandStrecke(x, z, o) < o.b / 2)) return false; }
+  Object.assign(s, N, { ppBreit: true }); _laternenCache.delete(cx + ',' + cz);
+  return true;
+};
 FS.tiere = tiere;                                          // fuer auto.js (das Feuerwehrauto haelt vor Tieren)
 FS.tierInfo = () => { const n = {}; for(const t of tiere) n[t.art] = (n[t.art] || 0) + 1; return { tiere: n, vorlagen: Object.keys(tierVorlagen).filter(k => tierVorlagen[k].tpl) }; };
 })();

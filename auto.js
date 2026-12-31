@@ -205,20 +205,37 @@ const _stell = new Map();                                     // 'Zelle|Typ' -> 
 // Strasse verbinden"): grau wie die Strassen, schwarze Linien, rundum eine Randlinie mit Luecke, wo die Zufahrt (inselwelt.js, pp) ankommt
 const PP = { beton: new THREE.MeshLambertMaterial({ color: 0x75797e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   linie: new THREE.MeshLambertMaterial({ color: 0x1c1c1e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), RAND: 1.6, LINIE: 0.18, EIN: 0.4 };
-function parkplatz(W){
+// Flaeche der Buchten im Parkplatz-Rahmen (Feuerwehrauto F, quer rx/rz = q, laengs fx/fz = l)
+function ppFlaeche(W){
   const F = W.P.feuer, yaw = F.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   // Buchten quer (rechts-Achse): Lage jedes Autos auf dieser Achse, Breite = Auto + RAND_EIN
   const bucht = Object.keys(W.P).map(t => { const P = W.P[t], q = (P.x - F.x) * rx + (P.z - F.z) * rz, l = (P.x - F.x) * fx + (P.z - F.z) * fz;
     return { q, l, h: TYP[t].HALB.b + AU.RAND_EIN }; });
-  let q0 = Math.min(...bucht.map(b => b.q - b.h)), q1 = Math.max(...bucht.map(b => b.q + b.h));
-  const L = Math.max(...Object.keys(W.P).map(t => TYP[t].HALB.l)) + PP.RAND; let l0 = Math.min(...bucht.map(b => b.l)) - L, l1 = Math.max(...bucht.map(b => b.l)) + L;
+  const q0 = Math.min(...bucht.map(b => b.q - b.h)), q1 = Math.max(...bucht.map(b => b.q + b.h));
+  const L = Math.max(...Object.keys(W.P).map(t => TYP[t].HALB.l)) + PP.RAND, l0 = Math.min(...bucht.map(b => b.l)) - L, l1 = Math.max(...bucht.map(b => b.l)) + L;
+  return { F, yaw, rx, rz, fx, fz, bucht, q0, q1, L, l0, l1 };
+}
+// Zufahrt vor dem Bau der Insel auf die ganze Parkplatzseite verbreitern (inselwelt.js zufahrtBreit): beide Buchten offen zur Strasse
+function zufahrtAnpassen(cx, cz){
+  const IW = FS.inselwelt; if(locale !== 'earth' || !IW || !IW.zufahrtBreit || !IW.dorfVon) return;
+  const d = IW.dorfVon(cx, cz), s = d && d.strassen && d.strassen.find(q => q.pp); if(!s || s.ppBreit) return;
+  const W = wache(cx, cz); if(!W) return;
+  const R = ppFlaeche(W), l = Math.hypot(s.bx - s.ax, s.bz - s.az); if(l < 1) return;
+  const nx = -(s.bz - s.az) / l, nz = (s.bx - s.ax) / l; let von = Infinity, bis = -Infinity;
+  for(const q of [R.q0 - 0.5, R.q1 + 0.5]) for(const ll of [R.l0, R.l1]){
+    const x = R.F.x + R.rx * q + R.fx * ll, z = R.F.z + R.rz * q + R.fz * ll, o = (x - s.ax) * nx + (z - s.az) * nz; von = Math.min(von, o); bis = Math.max(bis, o); }
+  IW.zufahrtBreit(cx, cz, von, bis);
+}
+function parkplatz(W){
+  const R = ppFlaeche(W), { F, yaw, rx, rz, fx, fz, bucht, L } = R; let { q0, q1, l0, l1 } = R;
   // Zufahrt: Lage im Parkplatz-Rahmen; die Flaeche reicht bis an sie heran
   const d = FS.inselwelt && FS.inselwelt.dorfVon && FS.inselwelt.dorfVon(W.cx, W.cz), zu = d && d.strassen.find(s => s.pp);
   let tor = null;
   if(zu){ const lq = (x, z) => [(x - F.x) * rx + (z - F.z) * rz, (x - F.x) * fx + (z - F.z) * fz], [aq, al] = lq(zu.ax, zu.az), [bq, bl] = lq(zu.bx, zu.bz);
     const dq = bq - aq, dl = bl - al, h = zu.b / 2;
-    if(Math.abs(dq) > Math.abs(dl)){ q0 = Math.min(q0, aq - 1); q1 = Math.max(q1, aq + 1); l0 = Math.min(l0, al - h - 1); l1 = Math.max(l1, al + h + 1); tor = { seite: dq > 0 ? 'q1' : 'q0', a: al - h, b: al + h }; }
-    else { l0 = Math.min(l0, al - 1); l1 = Math.max(l1, al + 1); q0 = Math.min(q0, aq - h - 1); q1 = Math.max(q1, aq + h + 1); tor = { seite: dl > 0 ? 'l1' : 'l0', a: aq - h, b: aq + h }; } }
+    const br = !!zu.ppBreit;                                     // ueber die ganze Seite: die Seite bleibt ohne Randlinie, nichts verbreitert
+    if(Math.abs(dq) > Math.abs(dl)){ q0 = Math.min(q0, aq - 1); q1 = Math.max(q1, aq + 1); if(!br){ l0 = Math.min(l0, al - h - 1); l1 = Math.max(l1, al + h + 1); } tor = { seite: dq > 0 ? 'q1' : 'q0', a: br ? -1e9 : al - h, b: br ? 1e9 : al + h, ende: br ? bq : null }; }
+    else { l0 = Math.min(l0, al - 1); l1 = Math.max(l1, al + 1); if(!br){ q0 = Math.min(q0, aq - h - 1); q1 = Math.max(q1, aq + h + 1); } tor = { seite: dl > 0 ? 'l1' : 'l0', a: br ? -1e9 : aq - h, b: br ? 1e9 : aq + h, ende: br ? bl : null }; } }
   const g = new THREE.Group(); g.position.set(F.x, ISLAND_Y + 0.035, F.z); g.rotation.y = yaw; g.userData.keinKoerper = true; g.userData.deko = true;
   const flach = (w, dd, x, z, m) => { if(w <= 0.05 || dd <= 0.05) return; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, dd), m); o.rotation.x = -Math.PI / 2; o.position.set(x, m === PP.linie ? 0.01 : 0, z); o.receiveShadow = true; g.add(o); };
   // lokal: x = rechts (q), z = hinten (-l)
@@ -232,11 +249,15 @@ function parkplatz(W){
   const kante = (seite, a, b, fest) => { const st = tor && tor.seite === seite ? [[a, tor.a], [tor.b, b]] : [[a, b]];
     for(const [u, v] of st){ const lo = Math.max(a, u), hi = Math.min(b, v); if(hi - lo < 0.3) continue;
       if(seite[0] === 'q') flach(W_, hi - lo, fest, -(lo + hi) / 2, PP.linie); else flach(hi - lo, W_, (lo + hi) / 2, -fest, PP.linie); } };
-  kante('q0', l0 + e, l1 - e, Q0 + e); kante('q1', l0 + e, l1 - e, Q1 - e); kante('l0', Q0 + e, Q1 - e, l0 + e); kante('l1', Q0 + e, Q1 - e, l1 - e);
+  // breite Zufahrt: die beiden Seitenlinien laufen bis an die Randlinie der Strasse durch (das Ende der Zufahrt liegt knapp darauf)
+  const bis = (a, b, achse) => tor && tor.ende !== null && tor.ende !== undefined && tor.seite[0] === achse ? ((z) => [Math.min(a, z), Math.max(b, z)])(tor.ende + Math.sign((a + b) / 2 - tor.ende) * 0.95) : [a, b];   // 0,95 m: bis auf die Randlinie, nicht drueber
+  const [qa, qb] = bis(Q0 + e, Q1 - e, 'q'), [la, lb] = bis(l0 + e, l1 - e, 'l');
+  kante('q0', la, lb, Q0 + e); kante('q1', la, lb, Q1 - e); kante('l0', qa, qb, l0 + e); kante('l1', qa, qb, l1 - e);
   return g;
 }
 const buildIslandAuto = buildIsland;
 buildIsland = function(cx, cz){
+  try { zufahrtAnpassen(cx, cz); } catch(err){ console.warn('Zufahrt:', err); }
   const g = buildIslandAuto.apply(this, arguments);
   try {
     const W = g && wache(cx, cz);
