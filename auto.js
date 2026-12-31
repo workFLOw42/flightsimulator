@@ -505,8 +505,14 @@ function gleisFall(a, T, dt){
   F.t += dt;
   if(!F.platsch){
     F.vy -= GL.G * dt; g.position.x += F.vx * dt; g.position.z += F.vz * dt; g.position.y += F.vy * dt;
-    a.neig = klemme(a.neig + 0.6 * dt, -0.9, 0.9); g.rotation.z += F.dreh * dt;
     const wasser = isOpenWater(g.position.x, g.position.z), boden = wasser ? seaYAt(g.position.x, g.position.z, 0) : evaFootY(g.position.x, g.position.z);
+    // ueber einer Insel (Live-Wunsch 31.12.2026: "nicht unter den Boden platschen, sondern auf den Raedern landen"): gerade richten
+    if(wasser){ a.neig = klemme(a.neig + 0.6 * dt, -0.9, 0.9); g.rotation.z += F.dreh * dt; }
+    else { const k = Math.min(1, 6 * dt); a.neig -= a.neig * k; g.rotation.z -= g.rotation.z * k; }
+    if(!wasser && g.position.y <= boden){                                                     // auf den Raedern landen, normal weiterfahren
+      g.position.y = boden; g.rotation.z = 0; a.neig = 0; a.v = Math.hypot(F.vx, F.vz) * 0.4; a.kurs = a.yaw;
+      a.gleis = null; a.gleisSperre = true; if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.25);
+      g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = 0; eva.group.position.set(g.position.x, boden + T.SITZ, g.position.z); return; }
     if(g.position.y <= boden){ F.platsch = F.t; F.unten = boden;
       if(wasser){ try { wasserRing(g.position.x, g.position.z, 3.5, 1); setTimeout(() => wasserRing(g.position.x, g.position.z, 2.5, 0.8), 260); wasserTropfen(g.position.x, g.position.z, 3.5, 1, 40); } catch(e){} platschTon(1); }
       else if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.5); }
