@@ -419,6 +419,10 @@ const OVAL = { rc: [24, 20, 16], abstand: [32, 46, 62], hlMax: 160, hlMin: 40, r
 const RING = { SCHRITT: 1.5, R: [0.9, 0.87, 0.84, 0.81, 0.78, 0.75, 0.72, 0.69, 0.66, 0.63, 0.6, 0.57], GLATT: 3, ABST: 6, GLEIS_MAX: 170, BAHNHOF_FREI: 75, SPRUNG_AB: 260, ZWEIG_B: 9,
   ANLAUF: 24, KURVE: 34, KUERZ: 5, LUECKE_UMWEG: 70, GERADE_MIN: 0.8 };   // GERADE_MIN: schraeg uebers Gleis bis ~37 Grad   // Gleisquerung: gerader Anlauf, Bogenradius; Abzweig durch eine Schanzenluecke: hoechstens so viel weiter
 const OVAL_SPRUNG = { kante: 6, L: 9, H: 2.2, B: 5, peak: 4.5, ab: 0.7, vmin: 4, tMin: 1.0, tMax: 2.0, landT: 0.55 };
+// Strandrunde (31.12.2026, Live-Wunsch "die Kicker an Land etwas mehr Abstand, dann hat man mehr Zeit fuer eine Drehung", "die normalen
+// Kicker koennen auch etwas weiter auseinander"): Luecke zwischen den Kanten 18 m (normal) bzw. 24 m (Schraube), hoeherer Bogen, laenger in der Luft
+const RING_SPRUNG = Object.assign({}, OVAL_SPRUNG, { kante: 9, peak: 5.5, tMin: 1.2, tMax: 2.5 });
+const SCHRAUBE_SPRUNG = Object.assign({}, OVAL_SPRUNG, { kante: 12, peak: 6.5, tMin: 1.6, tMax: 3.0 });
 // Ovalpunkte (lokal), alle ~1,5 m: nahe Gerade bei u1, Kurve um (u1 + rc, zm +- hl), ferne Gerade bei u1 + 2 rc; geschlossen
 function ovalPunkte(X, u1, rc, zm, hl){
   const Q = [], uc = u1 + rc, st = 1.5;
@@ -664,20 +668,28 @@ function sandAnlegen(cx, cz, e, list, o){
       weg(Pa, SAND_B, 0.035); weg(Pb, SAND_B, 0.035); for(const S of [K1, K2]){ rampeSand(S); d.schanzen.push(S); }
     }
     // Spruenge auf geraden Stuecken
-    const sprung = [];
+    const sprung = []; let schraubeDa = false, erstesPaar = null;
     for(const L of laeufe){ let seit = RING.SPRUNG_AB * 0.5, lauf = 0;
       for(let i = 2; i < L.length - 2; i++){ lauf += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); seit += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
         if(seit < RING.SPRUNG_AB || lauf < 30) continue;
         const c = L[i], p = L[i - 2], n = L[i + 2]; let tx = n[0] - p[0], tz = n[1] - p[1]; const tl = Math.hypot(tx, tz); tx /= tl; tz /= tl;
-        const K = OVAL_SPRUNG, h = K.kante + K.L, f1 = [c[0] - tx * h, c[1] - tz * h], f2 = [c[0] + tx * h, c[1] + tz * h];
-        if(Math.abs((f1[0] - p[0]) * tz - (f1[1] - p[1]) * tx) > 3 || Math.abs((f2[0] - n[0]) * tz - (f2[1] - n[1]) * tx) > 3) continue;   // zu krumm
-        if(!ok(f1[0], f1[1], f2[0], f2[1], 2 * K.B + 1, false, false)) continue;
-        const Si = rampe(K, f1[0], f1[1], tx, tz), So = rampe(K, f2[0], f2[1], -tx, -tz);
-        if(!sprung.length) Si.kipp = So.kipp = SCHRAUBE_KIPP;                                  // erster Sprung der Runde: schraeg, Schraube
+        // laengste passende Fassung: Schraube (einmal je Runde), sonst normal, sonst kurz wie bisher; beide Rampenfuesse auf dem Weg
+        const fuss = (q) => L.some(r => Math.hypot(r[0] - q[0], r[1] - q[1]) < 4);
+        const pruefe = (K) => { const h = K.kante + K.L, f1 = [c[0] - tx * h, c[1] - tz * h], f2 = [c[0] + tx * h, c[1] + tz * h];
+          if(Math.abs((f1[0] - p[0]) * tz - (f1[1] - p[1]) * tx) > 3 || Math.abs((f2[0] - n[0]) * tz - (f2[1] - n[1]) * tx) > 3) return null;   // zu krumm
+          if(K === SCHRAUBE_SPRUNG && (!fuss(f1) || !fuss(f2))) return null;                  // Schraube: der Weg muss so weit gerade sein
+          return ok(f1[0], f1[1], f2[0], f2[1], 2 * K.B + 1, false, false) ? [f1, f2] : null; };
+        let K = null, f = null;
+        for(const k of schraubeDa ? [RING_SPRUNG, OVAL_SPRUNG] : [SCHRAUBE_SPRUNG, RING_SPRUNG, OVAL_SPRUNG]){ f = pruefe(k); if(f){ K = k; break; } }
+        if(!f) continue;
+        const [f1, f2] = f, Si = rampe(K, f1[0], f1[1], tx, tz), So = rampe(K, f2[0], f2[1], -tx, -tz);
+        if(K === SCHRAUBE_SPRUNG){ Si.kipp = So.kipp = SCHRAUBE_KIPP; schraubeDa = true; }   // schraeg: Schraube
+        if(!erstesPaar) erstesPaar = [Si, So];
         const landAuf = (Z) => [Z.fx + Z.ux * Z.L * K.landT, Z.fz + Z.uz * Z.L * K.landT];
         [Si.lx, Si.lz] = landAuf(So); [So.lx, So.lz] = landAuf(Si);
         for(const S of [Si, So]){ rampeSand(S); d.schanzen.push(S); } sprung.push([c[0], c[1], tx, tz]); seit = 0;
       } }
+    if(!schraubeDa && erstesPaar) for(const S of erstesPaar) S.kipp = SCHRAUBE_KIPP;          // nirgends Platz fuer die lange: das erste Paar wird schraeg
     for(const L of laeufe) weg(L, SAND_B, 0.035);
     // Abzweigungen: vom naechsten Ringpunkt geradeaus zum Ziel (erste freie von ein paar Nachbarpunkten)
     const ziele = [[o.xe, o.z0], [o.xc, o.z0 + o.lp], [o.xc, o.z0 - o.lm]];                // [x, z, Erdweg dort?]
@@ -787,7 +799,7 @@ const erdTex = erdTexBauen(false);
 const sandWegMat = new THREE.MeshLambertMaterial({ map: erdTexBauen(true), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const sandHochMat = new THREE.MeshLambertMaterial({ map: erdTex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });const rampeMat = new THREE.MeshLambertMaterial({ color: 0xa8743f, side: THREE.DoubleSide });
 // Kante in 6 rot-weissen Feldern als EIN Mesh mit Vertex-Farben, geteilt je Rampenbreite (31.12.2026 Leistungsmessung: vorher 6 Einzel-Meshes
-// mit eigener Geometrie je Schanze â€“ mit Ring, Oval und Kickern ueber 400 Zeichenaufrufe nur fuer die Streifen)
+// mit eigener Geometrie je Schanze – mit Ring, Oval und Kickern ueber 400 Zeichenaufrufe nur fuer die Streifen)
 const rampeKanteMat = new THREE.MeshLambertMaterial({ vertexColors: true }), _rampeKante = new Map();
 function rampeKanteGeo(B){
   let g = _rampeKante.get(B); if(g) return g;

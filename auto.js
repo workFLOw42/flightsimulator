@@ -277,7 +277,7 @@ function stellAuffrischen(){
 }
 function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.typ, z = Z[typ]; h.visible = !(z && z.heim === h.userData.autoStell); } }
 // Gemerkt, solange Eltern-Gruppe und Lage gleich sind (31.12.2026 Leistungsmessung: trifftAuto rechnete die Weltlage jedes geparkten Autos
-// bei jeder Kollisionsabfrage neu, samt Matrixkette â€“ rund 1,5 ms je Bild im Auto)
+// bei jeder Kollisionsabfrage neu, samt Matrixkette – rund 1,5 ms je Bild im Auto)
 function stellWelt(h){
   const p = h.parent, u = h.userData, c = u._welt, m = p && p.matrixWorld.elements;
   if(c && c.p === p && (!m || (c.mx === m[12] && c.mz === m[14])) && c.hx === h.position.x && c.hz === h.position.z && c.hr === h.rotation.y && c.pr === (p ? p.rotation.y : 0)) return c.w;
@@ -379,7 +379,7 @@ function autoNah(){
   return null;
 }
 // Wie gerade eingestiegen (31.12.2026, Live-Wunsch nach dem Sprung ins Wasser: "ein gespawntes Auto als parkend, aber drinsitzend werten,
-// als ob man gerade eingestiegen ist"): steht, Schub 0, alles von Spruengen, Kuppen und Stuerzen geloescht â€“ beim Einsteigen und nach dem Platsch
+// als ob man gerade eingestiegen ist"): steht, Schub 0, alles von Spruengen, Kuppen und Stuerzen geloescht – beim Einsteigen und nach dem Platsch
 function frischDrin(a){
   a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
   state.throttle = 0; if(eva && eva.roverVel) eva.roverVel.set(0, 0, 0);
@@ -865,7 +865,7 @@ function flugSchritt(a, T, dt){
 }
 // Sprung vom Steg ins Meer (31.12.2026, Live-Wunsch "hinten ueber eine kleine Schanze ins Wasser springen, danach soll das Fahrzeug
 // wieder am Strand spawnen"): freier Bogen in Fahrtrichtung (Absprung aus Tempo), Platsch wie von der Bruecke (Ringe, Spritzer, Ton),
-// eintauchen, dann kurze Blende und das Auto steht am Strand vor dem Steg, Nase zum Steg â€“ gleich nochmal
+// eintauchen, dann kurze Blende und das Auto steht am Strand vor dem Steg, Nase zum Steg – gleich nochmal
 // Weite fest (Live-Wunsch 31.12.2026: "25 m oder 30 m weit ballistisch springen"): 25 m langsam bis 30 m mit Vollgas, immer derselbe hohe Bogen
 // (VY m/s nach oben); die Vorwaertsgeschwindigkeit ergibt sich aus der Flugzeit bis zur Wasserlinie
 const MEER = { VY: 7, WEIT: [25, 30], V_WEIT: [4, 22], SINK: 1.4, WIEDER: 1.6, START_D: -16 };
