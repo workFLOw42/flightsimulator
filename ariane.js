@@ -165,6 +165,13 @@ evaBoardY = function(){
 // Auf Mond und Mars waehrend des Besuchs kein Jetpack (sonst bliebe die Rakete dort stehen und das Flugzeug unsichtbar)
 const evaStartJetAriane = evaStartJet;
 evaStartJet = function(){ if(R.phase !== 'aus' && locale !== 'earth') return; return evaStartJetAriane.apply(this, arguments); };
+// Radar auf Mond/Mars waehrend des Besuchs (Wunsch 31.12.2026): statt des unsichtbar geparkten Flugzeugs ein Punkt, der zur Rakete fuehrt
+const footTargetsAriane = footTargets;
+footTargets = function(){
+  const out = footTargetsAriane.apply(this, arguments);
+  if(R.phase === 'aus' || R.ort === 'erde' || locale !== R.ort) return out;
+  return [{ x: R.x, z: R.z, col: '#ffffff' }].concat(out.filter(o => o.art !== 'flieger'));
+};
 // Y ueber der Rampe (Erde: ueber flugspiel_neu.js yZiel; Mond/Mars: eigenes Zeichen)
 const yZusatzAriane = FS.yZusatz;
 FS.yZusatz = function(){
