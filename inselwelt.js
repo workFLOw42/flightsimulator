@@ -134,7 +134,7 @@ islandBuildings = function(cx, cz){
   if(e.stadt && FS.aufGleis){ const info = islandInfo(cx, cz);                      // Tuerme weichen Gleis und Bahnhof (bahn.js)
     for(let i = list.length - 1; i >= 0; i--){ const b = list[i]; if(b.type === 'tower' && FS.aufGleis(info.wx + b.x, info.wz + b.z, 16)) list.splice(i, 1); } }
   if(e.stadt) for(const b of list) if(b.type === 'tower' && b.hw === undefined) b.hw = (14 + 10 * Math.max(b.r1, b.r2)) / 2;
-  if(e.stadt){ stadtFlughafen(cx, cz, e, list); feuerwacheStadt(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); } else dorfAnlegen(cx, cz, e, list);
+  if(e.stadt){ stadtFlughafen(cx, cz, e, list); feuerwacheStadt(cx, cz, e, list); leuchtturmAnlegen(cx, cz, e, list); stadtStrassen(cx, cz, list); stadtSchanze(cx, cz, e, list); } else dorfAnlegen(cx, cz, e, list);
   seeAnlegen(cx, cz, e, list);
   if(!e.stadt) leuchtturmAnlegen(cx, cz, e, list);                       // Stadt: schon vor den Strassen (sie weichen ihm aus)
   wegweiserAnlegen(cx, cz, e, list);
@@ -672,6 +672,29 @@ function stadtStrassen(cx, cz, list){
     for(const [a, b] of stuecke) if(b - a > 12) strassen.push(laengs ? { ax: fest, az: a, bx: fest, bz: b, b: st.b, y: st.y } : { ax: a, az: fest, bx: b, bz: fest, b: st.b, y: st.y });
   }
   _dorfCache.set(cx + ',' + cz, { strassen, platz: null, beton: true });
+}
+// Stadt-Schanze (Live-Wunsch 31.12.2026: "gibt es in den grossen Staedten auch eine Rampe ueber den Bahnhof? die koennte ja von einer Strasse
+// aus losgehen"): dieselbe Doppelschanze wie auf den Dorfinseln (SCHANZE, Landung auf der Gegenrampe) auf der Querstrasse, die unter dem
+// Bahnhofsdach ueber das Gleis laeuft; die Rampenfuesse liegen auf den Laengsstrassen beiderseits des Bahnhofs. Keine Erdwege.
+function stadtSchanze(cx, cz, e, list){
+  const d = _dorfCache.get(cx + ',' + cz); if(!d) return;
+  d.sand = []; d.schanzen = []; d.wege = [];
+  const info = islandInfo(cx, cz), B = FS.bahn && FS.bahn.BAHNHOF.find(b => b.nr === e.nr); if(!B || !e.d || Math.abs(B.uz) < 0.98) return;
+  const bx = B.x - (e.zelle[0] + e.d[0]) * CELL, bz = B.z - (e.zelle[1] + e.d[1]) * CELL, w = -Math.sign(bx) || 1;   // w: vom Bahnhof zur Landebahn
+  const K = SCHANZE, dach = B.lang * 0.3 - K.B - 1;
+  const frei = (x, z, r) => Math.hypot(x, z) + r < info.radius * 0.9 && !list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + r && Math.abs(b.z - z) < (b.hw || 8) + r);
+  const quer = d.strassen.filter(s => s.az === s.bz && Math.abs(s.az - bz) < dach && Math.min(s.ax, s.bx) < bx - K.kante - K.L - 6 && Math.max(s.ax, s.bx) > bx + K.kante + K.L + 6)
+    .sort((a, b) => Math.abs(a.az - bz) - Math.abs(b.az - bz));
+  for(const s of quer){
+    const z = s.az, fi = bx + w * (K.kante + K.L), fo = bx - w * (K.kante + K.L);
+    let ok = true; for(let x = Math.min(fi, fo) - 8; x <= Math.max(fi, fo) + 8 && ok; x += 2) if(Math.abs(x - bx) > 8 && !frei(x, z, K.B + 0.5)) ok = false;
+    if(!ok) continue;
+    const mk = (fx, ux) => ({ fx, fz: z, ux, uz: 0, L: K.L, H: K.H, B: K.B, ab: K.ab, vmin: K.vmin, peak: K.peak, tMin: K.tMin, tMax: K.tMax, zoneB: 2 * K.B, gross: true });
+    const Si = mk(fi, -w), So = mk(fo, w), land = (Z) => [Z.fx + Z.ux * Z.L * K.landT, Z.fz];
+    [Si.lx, Si.lz] = land(So); [So.lx, So.lz] = land(Si);
+    for(const S of [Si, So]){ d.schanzen.push(S); d.sand.push({ ax: S.fx, az: S.fz, bx: S.fx + S.ux * S.L, bz: S.fz, b: 2 * S.B, y: 0.036, art: 'rampe' }); }
+    return;
+  }
 }
 function strassenBauen(g, cx, cz){
   const d = dorfVon(cx, cz); if(!d) return;
