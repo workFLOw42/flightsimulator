@@ -378,6 +378,12 @@ function autoNah(){
     if(Math.abs(p.x - w.x) < 12 && Math.abs(p.z - w.z) < 12 && inRechteck(p.x, p.z, w.x, w.z, w.yaw, TYP[typ].HALB, AU.RAND_EIN)) return { art: 'stell', typ, h, key: h.userData.autoStell, w }; }
   return null;
 }
+// Wie gerade eingestiegen (31.12.2026, Live-Wunsch nach dem Sprung ins Wasser: "ein gespawntes Auto als parkend, aber drinsitzend werten,
+// als ob man gerade eingestiegen ist"): steht, Schub 0, alles von Spruengen, Kuppen und Stuerzen geloescht â€“ beim Einsteigen und nach dem Platsch
+function frischDrin(a){
+  a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
+  state.throttle = 0; if(eva && eva.roverVel) eva.roverVel.set(0, 0, 0);
+}
 function einsteigen(N){
   const typ = N.typ;
   if(N.art === 'stell'){
@@ -388,8 +394,8 @@ function einsteigen(N){
     stellSichtbar();
   }
   const a = Z[typ];
-  a.v = 0; a.faehrt = true; a.kurs = undefined;
   eva.rover = a.g; eva.roverVel = new THREE.Vector3(); eva.yaw = a.yaw;
+  frischDrin(a); a.faehrt = true;
   eva.group.visible = false;
   state.throttle = 0;
   if(typ === 'feuer') A.feuerT = AU.FEUER_AB[0] * 0.5 + Math.random() * 15;   // das erste kleine Feuer nach einer halben Minute
@@ -581,6 +587,7 @@ function gleisFall(a, T, dt){
     g.position.y = Math.max(F.unten - 3, g.position.y - GL.SINK * dt);                      // taucht ein
     if(F.t - F.platsch > GL.WIEDER){                                                         // wieder auf der Bruecke
       G.fall = null; a.v = 0; g.rotation.z = 0; a.neig = 0;
+      frischDrin(a);                                            // wie gerade eingestiegen
       const p = glPunkt(gleisRing(), G.s); g.position.set(p.x + G.ox, p.y + GL.Y, p.z + G.oz);
       if(typeof flashFade === 'function') flashFade(0.3);
     }
@@ -836,7 +843,8 @@ function sprungStart(a, T, h){
   const S = h.S, I = h.info, g = a.g, qm = Math.max(0, S.zoneB / 2 - T.HALB.b - 0.5), q = klemme(h.q, -qm, qm);
   const x1 = I.wx + S.lx - S.uz * q, z1 = I.wz + S.lz + S.ux * q, D = Math.hypot(x1 - g.position.x, z1 - g.position.z);
   a.flug = { t: 0, T: klemme(D / Math.max(a.v, 1), S.tMin, S.tMax), x0: g.position.x, z0: g.position.z, y0: g.position.y, x1, z1,
-    y1: evaFootY(x1, z1), H: S.peak, yaw0: a.yaw, yaw1: Math.atan2(S.ux, S.uz) + Math.PI, D: Math.max(1, D) };
+    y1: evaFootY(x1, z1), H: S.peak, yaw0: a.yaw, yaw1: Math.atan2(S.ux, S.uz) + Math.PI, D: Math.max(1, D),
+    r0: a.roll || 0, dir: S.kipp ? (Math.abs(a.roll || 0) > 0.03 ? Math.sign(a.roll) : Math.sign(S.kipp)) : 0 };   // schraeger Kicker: Schraube
 }
 function flugSchritt(a, T, dt){
   const f = a.flug, g = a.g; f.t += dt; const u = Math.min(1, f.t / f.T);
@@ -844,7 +852,8 @@ function flugSchritt(a, T, dt){
   g.position.y = f.y0 + (f.y1 - f.y0) * u + 4 * f.H * u * (1 - u);
   const dy = (f.y1 - f.y0) + 4 * f.H * (1 - 2 * u), dw = Math.atan2(Math.sin(f.yaw1 - f.yaw0), Math.cos(f.yaw1 - f.yaw0));
   a.yaw = f.yaw0 + dw * Math.min(1, u * 3); a.kurs = a.yaw; a.neig = Math.atan2(dy, f.D) * 0.8;
-  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = (a.roll || 0) * (1 - u); g.visible = true;
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig;
+  g.rotation.z = f.dir ? f.r0 + (f.dir * 2 * Math.PI - f.r0) * u * u * (3 - 2 * u) : (a.roll || 0) * (1 - u); g.visible = true;   // Schraube: volle Umdrehung bis zur Landung
   eva.yaw = a.yaw; eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   eva.roverVel.set((f.x1 - f.x0) / f.T, 0, (f.z1 - f.z0) / f.T);
   evaKmh += (f.D / f.T * 3.6 - evaKmh) * Math.min(1, 8 * dt);
@@ -864,8 +873,10 @@ function meerStart(a, T, K){
   const g = a.g, ex = -Math.sin(a.yaw), ez = -Math.cos(a.yaw), see = seaYAt(g.position.x, g.position.z, 0), h = Math.max(0, g.position.y - see);
   const tFlug = (MEER.VY + Math.sqrt(MEER.VY * MEER.VY + 2 * GL.G * h)) / GL.G;
   const k = klemme((a.v - MEER.V_WEIT[0]) / (MEER.V_WEIT[1] - MEER.V_WEIT[0]), 0, 1), vh = (MEER.WEIT[0] + (MEER.WEIT[1] - MEER.WEIT[0]) * k) / tFlug;
-  a.meer = { t: 0, vx: ex * vh, vz: ez * vh, vy: MEER.VY, platsch: 0, unten: 0, R: K.R, x0: g.position.x, z0: g.position.z };
-  a.roll = 0; a.g.rotation.z = 0;
+  // Schraube (Live-Wunsch 31.12.2026: Kicker "anschraegen, so dass man perfekt eine Schraube dreht"): vom Kippen auf dem schraegen Keil
+  // weiter in dieselbe Richtung, eine volle Umdrehung bis zum Eintauchen
+  const r0 = a.roll || 0, dir = K.kipp ? (Math.abs(r0) > 0.03 ? Math.sign(r0) : Math.sign(K.kipp)) : 0;
+  a.meer = { t: 0, vx: ex * vh, vz: ez * vh, vy: MEER.VY, platsch: 0, unten: 0, R: K.R, x0: g.position.x, z0: g.position.z, T: tFlug, r0, dir };
 }
 function meerSchritt(a, T, dt){
   const M = a.meer, g = a.g; M.t += dt;
@@ -880,22 +891,25 @@ function meerSchritt(a, T, dt){
     g.position.y = Math.max(M.unten - 3, g.position.y - MEER.SINK * dt);                    // taucht ein
     if(M.t - M.platsch > MEER.WIEDER){                                                       // wieder am Strand vor dem Steg
       const R = M.R, w = FS.stegLokal(R, MEER.START_D, 0), x = R.info.wx + w.x, z = R.info.wz + w.z;
-      a.meer = null; a.v = 0; a.neig = 0; a.roll = 0; a.yaw = a.kurs = R.rot;
+      frischDrin(a); a.yaw = R.rot;                           // wie gerade eingestiegen (Live-Befund 31.12.2026: danach fuhr es nicht mehr)
       g.position.set(x, evaFootY(x, z), z); g.rotation.order = 'YXZ'; g.rotation.set(0, a.yaw, 0, 'YXZ');
       eva.yaw = a.yaw; eva.group.position.set(x, g.position.y + T.SITZ, z); eva.group.rotation.y = a.yaw; eva.group.visible = false; eva.roverVel.set(0, 0, 0);
       if(typeof flashFade === 'function') flashFade(0.3);
       return;
     }
   }
-  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = 0; g.visible = true;
+  const um = Math.min(1, M.t / (M.T || 1)), rz = M.platsch ? 0 : M.dir ? M.r0 + (M.dir * 2 * Math.PI - M.r0) * um * um * (3 - 2 * um) : M.r0 * (1 - um);
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = rz; g.visible = true;
   eva.yaw = a.yaw; eva.group.position.set(g.position.x, Math.max(g.position.y, ISLAND_Y) + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   eva.roverVel.set(M.vx, 0, M.vz); evaKmh += (Math.hypot(M.vx, M.vz) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
 }
+// X losgelassen (Flugspiel.html readInput -> schubHalten: "weiter mit der jetzigen Fahrt"): im Auto zaehlt dessen Tempo, nicht das des
+// abgestellten Fliegers (das war immer 0, der Schub stand danach auf null; Live-Befund 31.12.2026 nach dem Sprung ins Wasser)
+const schubHaltenAuto = schubHalten;
+schubHalten = function(){ const a = fahrend(); if(a && locale === 'earth'){ const T = TYP[a.typ]; return klemme(a.v / ((a.gleis && T.VMAX_GLEIS) || T.VMAX), 0, 1); }
+  return schubHaltenAuto.apply(this, arguments); };
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ if(fahrend()) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
-// Bremse losgelassen: weiter mit der jetzigen Fahrt des Autos (nicht der des geparkten Fliegers)
-const schubHaltenAuto = schubHalten;
-schubHalten = function(){ const a = fahrend(); if(a) return klemme(a.v / TYP[a.typ].VMAX, 0, 1); return schubHaltenAuto.apply(this, arguments); };
 
 // ---- B: Wasserstrahl (Feuerwehr); im Porsche tut B nichts -------------------------------------------------------------------------
 const buttonBAuto = buttonB;

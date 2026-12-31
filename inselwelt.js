@@ -673,6 +673,7 @@ function sandAnlegen(cx, cz, e, list, o){
         if(Math.abs((f1[0] - p[0]) * tz - (f1[1] - p[1]) * tx) > 3 || Math.abs((f2[0] - n[0]) * tz - (f2[1] - n[1]) * tx) > 3) continue;   // zu krumm
         if(!ok(f1[0], f1[1], f2[0], f2[1], 2 * K.B + 1, false, false)) continue;
         const Si = rampe(K, f1[0], f1[1], tx, tz), So = rampe(K, f2[0], f2[1], -tx, -tz);
+        if(!sprung.length) Si.kipp = So.kipp = SCHRAUBE_KIPP;                                  // erster Sprung der Runde: schraeg, Schraube
         const landAuf = (Z) => [Z.fx + Z.ux * Z.L * K.landT, Z.fz + Z.uz * Z.L * K.landT];
         [Si.lx, Si.lz] = landAuf(So); [So.lx, So.lz] = landAuf(Si);
         for(const S of [Si, So]){ rampeSand(S); d.schanzen.push(S); } sprung.push([c[0], c[1], tx, tz]); seit = 0;
@@ -802,10 +803,14 @@ function rampeKanteGeo(B){
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); GETEILT.add(g); _rampeKante.set(B, g);
   return g;
 }
-function rampeGeo(L, H, B){                              // Keil: Fuss bei z 0 (Hoehe 0), Kante bei z L (Hoehe H), senkrechte Rueckwand
+// Schraege Kicker (31.12.2026, Live-Wunsch "2 der Kicker der Strandrunde anschraegen, so dass man perfekt eine Schraube dreht"): seitlich
+// um SCHRAUBE_KIPP geneigt, das Auto kippt schon auf der Rampe und dreht im Flug eine volle Umdrehung (auto.js flugSchritt)
+const SCHRAUBE_KIPP = 0.24;
+function rampeGeo(L, H, B, kipp){                        // Keil: Fuss bei z 0 (Hoehe 0), Kante bei z L (Hoehe H), senkrechte Rueckwand; kipp: seitlich geneigt
   const P = [-B, 0, 0, B, 0, 0, B, H, L,   -B, 0, 0, B, H, L, -B, H, L,               // Schraege
              -B, H, L, B, H, L, B, 0, L,   -B, H, L, B, 0, L, -B, 0, L,               // Rueckwand
              -B, 0, 0, -B, H, L, -B, 0, L,  B, 0, 0, B, 0, L, B, H, L];               // Seiten
+  if(kipp) for(let i = 0; i < P.length; i += 3) if(P[i + 1] > 0) P[i + 1] -= P[i] * Math.tan(kipp) * P[i + 2] / L;   // quer = -x (schanzeBei q)
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 // Band entlang der Punkte (Breite b), Textur alle 12 m wiederholt
@@ -874,9 +879,9 @@ function sandBauen(g, d){
   wegeBauen(g, d);
   for(const W of d.hoch || []){ const m = new THREE.Mesh(hochBand(W, d), sandHochMat); m.position.y = ISLAND_Y; m.receiveShadow = true; g.add(m); }   // Langstrecke
   for(const S of d.schanzen || []){
-    const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), rampeMat);
+    const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B, S.kipp), rampeMat);
     m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
-    const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); m.add(k);   // Kante in rot-weissen Feldern
+    const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); if(S.kipp) k.rotation.z = -S.kipp; m.add(k);   // Kante in rot-weissen Feldern
   }
 }
 
@@ -1783,7 +1788,7 @@ if(typeof untergrundAt === 'function'){
   untergrundAt = function(x, z, y){ const a = untergrundOhneSand.apply(this, arguments); return a === 'erde' && aufSand(x, z) ? 'sand' : a; };
 }
 const evaFootYOhneRampe = evaFootY;
-evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); if(h) return y + h.S.H * h.t;
+evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); if(h) return y + h.S.H * h.t + (h.S.kipp ? h.q * Math.tan(h.S.kipp) * h.t : 0);
   const o = dorfHier(x, z); return o && ((o.d.steil && o.d.steil.length) || (o.d.buckel && o.d.buckel.length)) ? y + zusatzLokal(o.d, o.lx, o.lz) : y; };   // Steilkurven, Buckel
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)

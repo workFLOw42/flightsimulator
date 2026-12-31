@@ -323,11 +323,12 @@ FS.stegY = stegY;
 // Schanze am Stegende (31.12.2026, Live-Wunsch: "der Kleine wollte mit dem Auto drauf fahren und hinten ueber eine kleine Schanze ins
 // Wasser springen, danach soll das Fahrzeug wieder am Strand stehen"): Holzkeil mittig auf den letzten Metern, traegt Auto und Figur
 // (evaFootY); Sprung, Platsch und Zuruecksetzen macht auto.js (meerStart/meerSchritt)
-const KEIL = { L: 6, H: 1.2, B: 3.6, ende: 5 };                // Laenge, Hoehe an der Kante, Breite, Abstand der Kante vom Stegende (so weit, dass auch die Wagenmitte des Feuerwehrautos oben ankommt)
+const KEIL = { L: 6, H: 1.2, B: 3.6, ende: 5, kipp: 0.24 };   // kipp: seitlich geneigt fuer die Schraube (31.12.2026)                // Laenge, Hoehe an der Kante, Breite, Abstand der Kante vom Stegende (so weit, dass auch die Wagenmitte des Feuerwehrautos oben ankommt)
 const keilD0 = () => STEG.dEnde - KEIL.ende - KEIL.L;
-function keilH(s){ if(!s || Math.abs(s.q) > KEIL.B / 2) return 0; const t = (s.d - keilD0()) / KEIL.L; return t >= 0 && t <= 1 ? KEIL.H * t : 0; }
-FS.stegKeil = (x, z) => { if(locale !== 'earth') return null; const s = stegBei(x, z); if(!s || !aufSteg(s, 0)) return null; const h = keilH(s); if(h <= 0) return null;
-  return { t: h / KEIL.H, ux: s.R.rx, uz: s.R.rz, R: s.R, d: s.d, q: s.q }; };
+function keilT(s){ if(!s || Math.abs(s.q) > KEIL.B / 2) return -1; const t = (s.d - keilD0()) / KEIL.L; return t >= 0 && t <= 1 ? t : -1; }
+function keilH(s){ const t = keilT(s); return t < 0 ? 0 : t * (KEIL.H + s.q * Math.tan(KEIL.kipp)); }   // quer geneigt (q = -x im Keil)
+FS.stegKeil = (x, z) => { if(locale !== 'earth') return null; const s = stegBei(x, z); if(!s || !aufSteg(s, 0)) return null; const t = keilT(s); if(t <= 0) return null;
+  return { t, ux: s.R.rx, uz: s.R.rz, R: s.R, d: s.d, q: s.q, kipp: KEIL.kipp }; };
 FS.STEG_KEIL = KEIL;
 const KEIL_MAT = [new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xf6f3ea })];
 // Keil lokal: x quer, z vom Strand aufs Meer (0 = Fuss, L = Kante), y hoch; 'oben' = Schraege, sonst Seiten + Rueckwand
@@ -336,6 +337,7 @@ function keilGeo(L, H, B, teil){
   const tri = (...v) => { for(const p of v) P.push(...p); };
   if(teil === 'oben'){ tri(A, C, Bp); tri(A, D, C); }
   else { tri([b, 0, 0], [b, H, L], [b, 0, L]); tri([-b, 0, 0], [-b, 0, L], [-b, H, L]); tri([-b, 0, L], [b, 0, L], [b, H, L]); tri([-b, 0, L], [b, H, L], [-b, H, L]); }
+  for(let i = 0; i < P.length; i += 3) if(P[i + 1] > 0) P[i + 1] -= P[i] * Math.tan(KEIL.kipp) * P[i + 2] / L;   // seitlich geneigt
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 const aufSteg = (s, rand) => !!s && s.d >= STEG.dSand && s.d <= STEG.dEnde && Math.abs(s.q) < STEG.B / 2 - (rand || 0);
@@ -402,7 +404,7 @@ function baueSteg(R){
   // Schanze am Ende: Holzkeil (Oberseite wie die Planken, Seiten dunkel), Kante in 6 rot-weissen Feldern
   { const p = stegLokal(R, keilD0(), 0), k = new THREE.Group(); k.position.set(p.x, STEG.H, p.z); k.rotation.y = yaw;
     k.add(new THREE.Mesh(keilGeo(KEIL.L, KEIL.H, KEIL.B, 'oben'), STEG_MAT.planke), new THREE.Mesh(keilGeo(KEIL.L, KEIL.H, KEIL.B, 'seiten'), STEG_MAT.dunkel));
-    for(let i = 0; i < 6; i++){ const f = new THREE.Mesh(new THREE.BoxGeometry(KEIL.B / 6, 0.1, 0.35), KEIL_MAT[i % 2]); f.position.set(-KEIL.B / 2 + (i + 0.5) * KEIL.B / 6, KEIL.H + 0.03, KEIL.L - 0.18); k.add(f); }
+    for(let i = 0; i < 6; i++){ const f = new THREE.Mesh(new THREE.BoxGeometry(KEIL.B / 6, 0.1, 0.35), KEIL_MAT[i % 2]); const fx = -KEIL.B / 2 + (i + 0.5) * KEIL.B / 6; f.position.set(fx, KEIL.H + 0.03 - fx * Math.tan(KEIL.kipp), KEIL.L - 0.18); f.rotation.z = -KEIL.kipp; k.add(f); }
     g.add(k); }
   g.traverse(o => { if(o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
   return g;
