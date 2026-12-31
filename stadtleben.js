@@ -17,7 +17,7 @@ if(!FS) return;
 const PAARE = [['Joshi', 'Fuchsi'], ['Samu', 'Barki'], ['HCH']];   // Gruppen; HCH (vierte Person, 04.11.2026) allein
 // Wie oft (Live-Wunsch 04.11.2026): jede Figur 2x im Dorf, 4x in der kleinen Stadt (Dorf ab KLEINSTADT Haeusern), 8x in der Wolkenkratzer-
 // stadt – also doppelt so viele Paare; Feuerwehrautos 1 / 2 / 6. HEIM_R / START_R: m um den Flughafen, in der grossen Stadt weiter.
-const ART = { dorf: { je: 2, autos: 1, heim: 150, start: 120 }, kleinstadt: { je: 4, autos: 2, heim: 150, start: 120 }, stadt: { je: 8, autos: 6, heim: 220, start: 160 } };   // je: wie oft jede Gruppe
+const ART = { dorf: { je: 2, autos: 1, heim: 150, start: 120 }, kleinstadt: { je: 4, autos: 2, heim: 150, start: 120 }, stadt: { je: 12, autos: 6, heim: 220, start: 160 } };   // je: wie oft jede Gruppe (Stadt 31.12.2026: 8 -> 12)
 const KLEINSTADT = 40, GEH_RAND = 0.2, GEH_ABBIEGEN = 0.4, AUTO_V = 7, AUTO_ABBIEGEN = 0.5, AUTO_FOLGE = 14;
 // Masse je Auto (halbe Breite b, halbe Laenge l, frei zum Wenden): Feuerwehr ~8,6 m, Polizei 4,8 m (es ueberstreicht beim Drehen ~2,7 m)
 const AUTO_MASS = { feuer: { b: 1.5, l: 4.3, wende: 5.2 }, polizei: { b: 1.1, l: 2.45, wende: 3.2 } };

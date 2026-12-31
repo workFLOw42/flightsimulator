@@ -9,7 +9,7 @@
 //    Grenzen: Kai, Kranfuss, Container, Schiffsrumpf (hitsBuilding); auf dem Kai kann man laufen (evaSolid, evaFootY).
 // 2. Kran-Minispiel wie in SFG (Etappe 4): Y am Kranfuss. Linker Stick / Pfeile <-> = Ausleger drehen (5 Grad je Druck), LT/RT bzw. Q/E =
 //    Laufkatze (ein Marker je Druck), rechter Stick / W,S = Haken, B = anhaengen / loesen, P (D-Pad links) = Ladeplan, Y = aussteigen.
-//    Pendel und Wind wie in SFG (Wind schwaecher), fuer kleine Kinder: keine Zeit, keine Fehler – daneben abgesetzt heisst nur, der
+//    Pendel wie in SFG, ohne Wind (31.12.2026), Anhaken von selbst, sobald der Haken nah genug ist (B = loslassen); fuer kleine Kinder: keine Zeit, keine Fehler – daneben abgesetzt heisst nur, der
 //    Container steht wieder an seinem Platz am Kai. Alle 4 im Schiff: Daumen hoch, dann Y an der Gangway.
 // 3. Frachtschiff fahren: rechter Stick / W,S = Schub (vor, langsam zurueck), linker Stick / A,D bzw. Pfeile = Ruder, A / Leertaste = Bremse,
 //    B = Horn. Hoechstens 18 m/s, dreht langsam. Kein Land, Strand, keine Bauwerke (stoppt und laesst sich wieder freifahren). Anzeige unten:
@@ -56,11 +56,12 @@ const M_MAX = MARKER_R.length - 1;
 const rVon = m => MARKER_R[Math.max(0, Math.min(M_MAX, m))];
 function rasterPunkt(grad, marker){ const a = grad * Math.PI / 180, r = rVon(marker); return { x: Math.cos(a) * r, z: Math.sin(a) * r }; }
 const DREH_V = 0.18, KATZE_V = 2.2;
-const LUECKE_TOL = 2.4;           // so nah (waagerecht) an der Lueckenmitte rutscht der Container hinein (SFG 0,35..1,2; Wind versetzt bis 1,6 m)
+const LUECKE_TOL = 3.5;           // so nah (waagerecht) an der Lueckenmitte rutscht der Container hinein (31.12.2026: 2,4 -> 3,5, der naechsten Luecke)
+const GREIF_R = 3, GREIF_HOCH = 5;  // Anhaken von selbst: so nah waagerecht, hoechstens so hoch ueber dem Container (vorher 2,5 / 4 und B)
 const LUECKEN = [
   Object.assign({ n: 1, grad: 0,   m: 2 }, rasterPunkt(0, 2)),
   Object.assign({ n: 2, grad: 0,   m: 3 }, rasterPunkt(0, 3)),
-  Object.assign({ n: 3, grad: 35,  m: 2 }, rasterPunkt(35, 2)),
+  Object.assign({ n: 3, grad: 25,  m: 3 }, rasterPunkt(25, 3)),     // 31.12.2026: vorher 35 / 2 (am Anschlag, ohne Wind kaum zu treffen), jetzt gespiegelt zu 4
   Object.assign({ n: 4, grad: -25, m: 3 }, rasterPunkt(-25, 3)),
 ];
 const STAPEL = [ [-20, 0], [-10, 0], [10, 0], [20, 0] ].map(([g, m]) => Object.assign({ grad: g, m }, rasterPunkt(g, m)));
@@ -68,16 +69,6 @@ const LADUNG_FARBEN = [0xd94f2b, 0x1f7fbf, 0x2e9e4a, 0xe0a020];
 const FARBEN = [0xb8412c, 0x2f5f9e, 0x3c7d3a, 0xc98a1b, 0x777777, 0x8a2f6b];
 const SEIL_GREIFEN = 31, SEIL_UEBER_LADUNG = 24, SEIL_IN_LUECKE = 26.5;
 
-// Wind wie SFG (links, rechts ... je langsam auf voll, dann ruckartig 0), schwaecher: 0,6 statt 1,1 m/s^2 (kein Windtrick noetig)
-const WIND_MAX = 0.6, WIND_AUF = 22, WIND_VOLL = 6, WIND_FLAUTE = 7, WIND_DIR = { x: 0, z: 1 };
-const wind = { t: 0, richtung: 1 };
-function windJetzt(){
-  const T = WIND_AUF + WIND_VOLL + WIND_FLAUTE, u = wind.t % T;
-  if(u < WIND_AUF) return wind.richtung * WIND_MAX * Math.pow(u / WIND_AUF, 1.6);
-  if(u < WIND_AUF + WIND_VOLL) return wind.richtung * WIND_MAX;
-  return 0;
-}
-function windTick(dt){ const T = WIND_AUF + WIND_VOLL + WIND_FLAUTE, vor = Math.floor(wind.t / T); wind.t += dt; if(Math.floor(wind.t / T) !== vor) wind.richtung *= -1; }
 const imSchiff = (x, z) => x > RUMPF.x0 && x < RUMPF.x1 && Math.abs(z) < RUMPF.z;
 const rampeY = (x) => ISLAND_Y + (KAI_Y - ISLAND_Y) * Math.max(0, Math.min(1, (x - RAMPE_IN) / (KAI_IN - RAMPE_IN)));
 const rechteckAbst = (x, z, x0, x1, z0, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
@@ -197,6 +188,16 @@ ladeGlb(window.HAFEN_KRAN_GLB, (g) => {
   if(arm){ kran.updateMatrixWorld(true); const ba = new THREE.Box3().setFromObject(arm), ca = new THREE.Vector3(); ba.getCenter(ca);
     if(ca.x < 0) o.rotation.y += Math.PI; kran.updateMatrixWorld(true);
     o.getObjectByName('Null_1').getWorldPosition(dw); o.position.x -= dw.x; o.position.z -= dw.z; kran.updateMatrixWorld(true); }
+  // Ausleger verlaengern (Live-Befund 31.12.2026: "in der letzten Position schwebt die Laufkatze in der Luft" – das Modell endet bei 32 m,
+  // der letzte Marker liegt bei 42,75 m): Arm (Cube_6) und Abspannseile (Sweep_2) vorn auf AUSLEGER_X strecken, Gegenausleger bleibt
+  kran.updateMatrixWorld(true);
+  const AUSLEGER_X = rVon(M_MAX) + 2.5, v = new THREE.Vector3();
+  for(const nm of ['Cube_6', 'Sweep_2']){ const ob = o.getObjectByName(nm); if(!ob) continue;
+    ob.traverse(m => { if(!m.isMesh || !m.geometry) return;
+      const bb = new THREE.Box3().setFromObject(m); if(bb.max.x < 5 || bb.max.x >= AUSLEGER_X) return;
+      const f = AUSLEGER_X / bb.max.x, M = m.matrixWorld, Mi = M.clone().invert(), pos = m.geometry.attributes.position;
+      for(let i = 0; i < pos.count; i++){ v.fromBufferAttribute(pos, i).applyMatrix4(M); if(v.x <= 0) continue; v.x *= f; v.applyMatrix4(Mi); pos.setXYZ(i, v.x, v.y, v.z); }
+      pos.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); }); }
   geoMerken(kran); vorlage.kran = kran;
 });
 }
@@ -530,8 +531,6 @@ function kranPhysik(dt, inp){
   const aTang = kran.r * (kran.vDreh - (kran._vDreh || 0)) / Math.max(dt, 1e-4);
   const aRad  = (kran.vKatze - (kran._vKatze || 0)) / Math.max(dt, 1e-4);
   kran._vDreh = kran.vDreh; kran._vKatze = kran.vKatze;
-  const w = windJetzt(), ca = Math.cos(kran.dreh), sa = Math.sin(kran.dreh);
-  const wR = (WIND_DIR.x * ca + WIND_DIR.z * sa) * w, wT = (-WIND_DIR.x * sa + WIND_DIR.z * ca) * w;
   const g = 9.81, L = kran.L, FEST_L = SEIL_MIN + 2;
   if(kran.haengt === null || L <= FEST_L){                   // ohne Last senkrecht, ganz oben fest unter der Katze
     const k = Math.min(1, (kran.haengt !== null ? 6 : 10) * dt);
@@ -540,19 +539,13 @@ function kranPhysik(dt, inp){
   }
   const nahOben = Math.max(0, 1 - (L - FEST_L) / 6);
   const daempf = DAEMPF + DAEMPF_KURZ / L + nahOben * 1.5;
-  kran.wR += (-(g / L) * Math.sin(kran.phiR) - (aRad - wR) / L * Math.cos(kran.phiR) - daempf * kran.wR) * dt;
-  kran.wT += (-(g / L) * Math.sin(kran.phiT) - (aTang - wT) / L * Math.cos(kran.phiT) - daempf * kran.wT) * dt;
-  if(Math.abs(kran.vDreh) > 0.01 && Math.sign(kran.vDreh * kran.r) === -Math.sign(wT)) kran.wT *= Math.max(0, 1 - Math.abs(wT) * 0.6 * dt);
+  kran.wR += (-(g / L) * Math.sin(kran.phiR) - aRad / L * Math.cos(kran.phiR) - daempf * kran.wR) * dt;
+  kran.wT += (-(g / L) * Math.sin(kran.phiT) - aTang / L * Math.cos(kran.phiT) - daempf * kran.wT) * dt;
   kran.phiR += kran.wR * dt; kran.phiT += kran.wT * dt;
   kran.phiR = Math.max(-0.6, Math.min(0.6, kran.phiR)); kran.phiT = Math.max(-0.6, Math.min(0.6, kran.phiT));
 }
-function windLage(){
-  const w = windJetzt(), ca = Math.cos(kran.dreh), sa = Math.sin(kran.dreh), g = 9.81;
-  return { r: Math.atan((WIND_DIR.x * ca + WIND_DIR.z * sa) * w / g), t: Math.atan((-WIND_DIR.x * sa + WIND_DIR.z * ca) * w / g) };
-}
 function ruhig(){
-  const s = windLage();
-  return Math.abs(kran.L * (kran.phiR - s.r)) < 0.3 && Math.abs(kran.L * (kran.phiT - s.t)) < 0.3
+  return Math.abs(kran.L * kran.phiR) < 0.3 && Math.abs(kran.L * kran.phiT) < 0.3
     && Math.abs(kran.L * kran.wR) < 0.25 && Math.abs(kran.L * kran.wT) < 0.25;
 }
 function steht(){ return Math.abs(kran.vDreh) < 0.003 && Math.abs(kran.vKatze) < 0.03; }
@@ -572,7 +565,21 @@ function aufsetzHoehe(x, z){
 }
 function greifbar(i, h){
   const p = STAPEL[i], oben = KAI_Y + CONT.h;
-  return Math.hypot(p.x - h.x, p.z - h.z) < 2.5 && h.y - oben < 4 && h.y > oben - 0.5;
+  return Math.hypot(p.x - h.x, p.z - h.z) < GREIF_R && h.y - oben < GREIF_HOCH && h.y > oben - 0.5;
+}
+// naechster greifbarer Container am Kai (oder -1)
+function greifNaechster(h){
+  const S = ST[kran.nr]; if(!S) return -1; let best = -1, bd = Infinity;
+  for(let i = 0; i < 4; i++){ if(S.c[i] !== -1 || !greifbar(i, h)) continue; const d = Math.hypot(STAPEL[i].x - h.x, STAPEL[i].z - h.z); if(d < bd){ bd = d; best = i; } }
+  return best;
+}
+// Anhaken von selbst (31.12.2026). Nach dem Loslassen erst wieder, wenn der Haken einmal von allen Containern weg war.
+function autoGreifen(){
+  if(kran.haengt !== null || kran.fertig) return;
+  const h = hakenPos(), i = greifNaechster(h);
+  if(i < 0){ kran.greifSperre = false; return; }
+  if(kran.greifSperre) return;
+  kran.haengt = i; lastRechnen(); hinweis('Angehängt! Jetzt hoch (rechter Stick / W) und zu einer gelben Lücke im Schiff – dort B.', 5);
 }
 function hoeheUeberGrund(){
   const h = hakenPos();
@@ -597,8 +604,8 @@ function greifHinweis(){
   for(let i = 0; i < 4; i++){
     if(S.c[i] !== -1) continue;
     const p = STAPEL[i];
-    if(Math.hypot(p.x - h.x, p.z - h.z) >= 2.5) continue;
-    return greifbar(i, h) ? 'B: anhängen' : '▼ tiefer';
+    if(Math.hypot(p.x - h.x, p.z - h.z) >= GREIF_R) continue;
+    return greifbar(i, h) ? '' : '▼ tiefer';
   }
   return '';
 }
@@ -606,20 +613,14 @@ function greifHinweis(){
 function kranB(){
   if(!kran.aktiv || kran.fertig) return;
   const S = ST[kran.nr]; if(!S) return;
-  if(kran.haengt === null){
-    const h = hakenPos();
-    for(let i = 0; i < 4; i++){
-      if(S.c[i] !== -1 || !greifbar(i, h)) continue;
-      kran.haengt = i; lastRechnen(); hinweis('Angehängt! Jetzt hoch (rechter Stick / W) und zu einer gelben Lücke im Schiff.', 5);
-      return;
-    }
-    hinweis(greifHinweis() === '▼ tiefer' ? 'Noch etwas tiefer – dann B.' : 'Fahr den Haken über einen Container am Kai (Ladeplan: P).', 4);
+  if(kran.haengt === null){                                  // anhaken geht von selbst (autoGreifen)
+    hinweis(greifHinweis() === '▼ tiefer' ? 'Noch etwas tiefer – dann hakt er von selbst an.' : 'Fahr den Haken über einen Container am Kai (Ladeplan: P).', 4);
     return;
   }
   const i = kran.haengt, p = kran.last, hoehe = p.y - CONT.h / 2 - aufsetzHoehe(p.x, p.z);
   let best = -1, bd = LUECKE_TOL;
   LUECKEN.forEach((l, k) => { if(S.c.includes(k)) return; const d = Math.hypot(l.x - p.x, l.z - p.z); if(d < bd){ bd = d; best = k; } });
-  kran.haengt = null;
+  kran.haengt = null; kran.greifSperre = true;              // nicht gleich wieder anhaken
   if(best < 0){
     geaendert(kran.nr);
     if(p.x < KAI_X && hoehe < 0.6) hinweis('Der Container steht wieder an seinem Platz am Kai.', 4);
@@ -640,11 +641,10 @@ function kranEinsteigen(K){
   Object.assign(kran, { aktiv: true, fertig: false, endeT: 0, key: K.cx + ',' + K.cz, nr: K.nr, K,
     dreh: 0, r: rVon(0), L: 20, phiR: 0, phiT: 0, wR: 0, wT: 0, haengt: null, vDreh: 0, vKatze: 0, _vDreh: 0, _vKatze: 0,
     zielGrad: 0, zielM: 0, _dS: 0, _kS: 0, aufgesetzt: false, kam: null });
-  wind.t = 0; wind.richtung = 1;
   if(eva && eva.group) eva.group.visible = false;
   if(typeof flashFade === 'function') flashFade(0.4);
   hinweis('Container-Kran: Linker Stick (◀▶) dreht den Ausleger · LT/RT (Q/E) fährt die Laufkatze · rechter Stick (W/S) hebt und senkt · '
-    + 'B hängt an und löst · P zeigt den Ladeplan · Y steigt aus. Bring alle vier Container in die gelben Lücken!', 14);
+    + 'der Haken hakt von selbst an, B lässt los · P zeigt den Ladeplan · Y steigt aus. Bring alle vier Container in die gelben Lücken!', 14);
   kranHud(); planZeigen();
 }
 function kranAussteigen(){
@@ -657,7 +657,7 @@ function kranAussteigen(){
   if(!beladen(kran.nr)) hinweis('');
 }
 function kranSchritt(dt, inp){
-  if(!kran.fertig){ kranPhysik(dt, inp); windTick(dt); lastRechnen(); }
+  if(!kran.fertig){ kranPhysik(dt, inp); lastRechnen(); autoGreifen(); }
   else { kran.endeT -= dt; if(kran.endeT <= 0){ kranAussteigen(); return; } }
   const I = instanzen.get(kran.key);
   if(I) kranZeigen(I, kran);
@@ -673,10 +673,7 @@ function kranHud(){
   }
   if(!kran.aktiv){ if(kran.hudEl.style.display !== 'none') kran.hudEl.style.display = 'none'; return; }
   kran.hudEl.style.display = 'flex';
-  const w = windJetzt(), st = Math.round(Math.abs(w) / WIND_MAX * 5);
-  const windTxt = (w < -0.02 ? '◀' : w > 0.02 ? '▶' : '·') + ' ' + '█'.repeat(st) + '░'.repeat(5 - st);
-  const wl = windLage();
-  const px = Math.max(-1, Math.min(1, kran.L * (kran.phiT - wl.t) / 2)) * 11, py = Math.max(-1, Math.min(1, kran.L * (kran.phiR - wl.r) / 2)) * 11;
+  const px = Math.max(-1, Math.min(1, kran.L * kran.phiT / 2)) * 11, py = Math.max(-1, Math.min(1, kran.L * kran.phiR / 2)) * 11;
   const pendel = '<span style="position:relative;display:inline-block;width:28px;height:28px;border:2px solid #fff;border-radius:50%">'
     + '<span style="position:absolute;left:' + (11 + px).toFixed(0) + 'px;top:' + (11 + py).toFixed(0) + 'px;width:6px;height:6px;border-radius:50%;background:' + (ruhig() ? '#2ecc40' : '#ffb000') + '"></span></span>';
   const a = Math.max(0, hoeheUeberGrund()), f = a < 0.4 ? '#2ecc40' : a < 3 ? '#ffd23f' : '#fff';
@@ -687,7 +684,7 @@ function kranHud(){
     + '<span>Marker <span style="' + gross + '">' + kran.zielM + '</span></span>'
     + '<span>Seil ' + kran.L.toFixed(1) + ' m</span><span>' + (kran.haengt !== null ? '📦' : '🪝') + ' <span style="font-size:22px;color:' + f + '">'
     + (a < 0.4 ? 'aufgesetzt' : '↕ ' + a.toFixed(1) + ' m') + '</span></span>'
-    + '<span>Wind ' + windTxt + '</span><span>📦 ' + voll + '/4</span><span style="opacity:.75">Y: aussteigen</span>';
+    + '<span>📦 ' + voll + '/4</span><span style="opacity:.75">Y: aussteigen</span>';
   if(kran.hudEl._h !== html){ kran.hudEl.innerHTML = html; kran.hudEl._h = html; }
 }
 const PLAN_W = 260, PLAN_H = 250;
@@ -1121,6 +1118,6 @@ updateCamera = function(){
 FS.inselwelt.neuRechnen();
 modelleLaden();
 FS.hafen = { ringZonen, radarZiel, ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
-  greifbar, LUECKEN, STAPEL, PLAETZE, KAI_X, KAI_Y, KAI_IN, RAMPE_IN, KAI_L, SCHIFF_X, GANG_Z, RUMPF, vorlage, wind,
-  _intern: { kranB, kranEinsteigen, kranAussteigen, schiffEinsteigen, anlegen, trifftHafen, kaiHoehe, aufKaiFlaeche, hinweisText: () => hinwEl ? hinwEl._t : '' } };
+  greifbar, LUECKEN, STAPEL, PLAETZE, KAI_X, KAI_Y, KAI_IN, RAMPE_IN, KAI_L, SCHIFF_X, GANG_Z, RUMPF, vorlage,
+  _intern: { kranB, autoGreifen, kranEinsteigen, kranAussteigen, schiffEinsteigen, anlegen, trifftHafen, kaiHoehe, aufKaiFlaeche, hinweisText: () => hinwEl ? hinwEl._t : '' } };
 })();

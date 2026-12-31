@@ -568,27 +568,58 @@ FS.watGrund = watGrund;
 // einem hohen Fluegel durch, aber nicht durch Rumpf, Fahrwerk oder tiefe Fluegel. Animierte Modelle (Skinned Mesh, X-Wing) als ein
 // Quader aus den echten Punkten der aktuellen Haltung (orcaPunkte der Engine). Nur fuer den Astronauten (updateEva prueft jeden
 // Schritt mit hitsBuilding); wer schon drinsteckt, darf jeden Schritt (nie verhaken).
-const FIG_R = 0.3, FIG_H = 1.8;
-const _inv = new THREE.Matrix4(), _v = new THREE.Vector3(), _bb = new THREE.Box3();
+// Raster statt Quader (Live-Wunsch 31.12.2026: "die Grenzen der Flugzeuge besser an die echten Flugzeuge anpassen" – vorher war ein Teil
+// wie der ganze A380-Rumpf samt Fluegeln EIN Quader, 24 x 27 m, und sperrte die Luft zwischen Fluegel und Leitwerk): die Oberflaeche jedes
+// Teils wird abgetastet (Dreiecke, alle ~0,35 m; Skinned Mesh: die Punkte der aktuellen Haltung, orcaPunkte) und in Saeulen von VOX m
+// einsortiert; je Saeule gilt tiefster bis hoechster Punkt als fest (der Rumpf ist innen voll), dazu ein Feld Rand ringsum.
+// Unter einem hohen Fluegel bleibt man frei (dort ist die Saeule nur der Fluegel), Rumpf, Fahrwerk und tiefe Fluegel sind hart.
+const FIG_R = 0.3, FIG_H = 1.8, VOX = 0.5;
+const _inv = new THREE.Matrix4(), _v = new THREE.Vector3(), _bb = new THREE.Box3(), _vxM = new THREE.Matrix4();
+const _voxCache = new Map();
+const _sk = (ix, iz) => (ix + 20000) * 40000 + (iz + 20000);
 function teileVon(obj){
   if(obj.userData.fsTeile) return obj.userData.fsTeile;
-  const T = []; obj.updateMatrixWorld(true);
-  let skin = false; obj.traverse(o => { if(o.isSkinnedMesh) skin = true; });
-  if(skin){
+  obj.updateMatrixWorld(true);
+  const s = Math.max(1e-6, obj.matrixWorld.getMaxScaleOnAxis()), vl = VOX / s;
+  let skin = false, key = ''; obj.traverse(o => { if(o.isSkinnedMesh) skin = true; if(o.isMesh && o.geometry) key += o.geometry.uuid + (o.visible ? ';' : '-;'); });
+  key += vl.toFixed(5);
+  let R = _voxCache.get(key);
+  if(!R){
     _inv.copy(obj.matrixWorld).invert();
-    const b = new THREE.Box3(); for(const p of orcaPunkte(obj)) b.expandByPoint(_v.copy(p).applyMatrix4(_inv));
-    T.push({ mesh: obj, box: b });
-  } else obj.traverse(o => {
-    if(!o.isMesh || !o.geometry || !o.visible) return;
-    const m = o.material; if(m && m.transparent && m.depthWrite === false) return;   // Schatten, Glanz, Effekte
-    if(!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    const b = o.geometry.boundingBox; if(b.isEmpty()) return;
-    T.push({ mesh: o, box: b });
-  });
+    const roh = new Map();                                   // Saeule -> [ymin, ymax] (lokal)
+    const rein = (p) => { const k = _sk(Math.floor(p.x / vl), Math.floor(p.z / vl)), r = roh.get(k);
+      if(r){ if(p.y < r[0]) r[0] = p.y; if(p.y > r[1]) r[1] = p.y; } else roh.set(k, [p.y, p.y]); };
+    if(skin){ for(const p of orcaPunkte(obj)) rein(_v.copy(p).applyMatrix4(_inv)); }
+    else {
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), p = new THREE.Vector3(), schritt = 0.35 / s;
+      obj.traverse(o => {
+        if(!o.isMesh || !o.geometry || !o.visible) return;
+        const m = o.material; if(m && m.transparent && m.depthWrite === false) return;   // Schatten, Glanz, Effekte
+        _vxM.multiplyMatrices(_inv, o.matrixWorld);
+        const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
+        for(let i = 0; i + 2 < n; i += 3){
+          a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(_vxM);
+          b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(_vxM);
+          c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(_vxM);
+          const k = Math.min(60, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / schritt));
+          for(let u = 0; u <= k; u++) for(let w = 0; w <= k - u; w++){
+            const fu = k ? u / k : 0, fw = k ? w / k : 0;
+            rein(p.copy(a).multiplyScalar(1 - fu - fw).addScaledVector(b, fu).addScaledVector(c, fw));
+          }
+        }
+      });
+    }
+    // Rand: jede Saeule nimmt die Spanne ihrer Nachbarn mit auf (ein Feld ringsum)
+    const S = new Map();
+    for(const [k, r] of roh){ const ix = Math.floor(k / 40000) - 20000, iz = k % 40000 - 20000;
+      for(let dx = -1; dx <= 1; dx++) for(let dz = -1; dz <= 1; dz++){ const kk = _sk(ix + dx, iz + dz), q = S.get(kk);
+        if(q){ if(r[0] < q[0]) q[0] = r[0]; if(r[1] > q[1]) q[1] = r[1]; } else S.set(kk, [r[0], r[1]]); } }
+    R = { S, vl }; _voxCache.set(key, R);
+  }
   // Mittelpunkt und Radius des ganzen Objekts fuer die schnelle Vorpruefung
   _bb.setFromObject(obj); const c = _bb.getCenter(new THREE.Vector3());
-  obj.userData.fsTeile = T; obj.userData.fsMitte = obj.worldToLocal(c.clone()); obj.userData.fsR = _bb.getSize(_v).length() / 2 + 1;
-  return T;
+  obj.userData.fsTeile = R; obj.userData.fsMitte = obj.worldToLocal(c.clone()); obj.userData.fsR = _bb.getSize(_v).length() / 2 + 1;
+  return R;
 }
 function grenzObjekte(){
   const L = [];
@@ -601,24 +632,22 @@ function grenzObjekte(){
   if(eva && !istPlatzhalter() && planeGroup.visible) L.push(planeGroup);
   return L;
 }
-// Steckt eine Saeule (Fuss fy, Hoehe FIG_H, Radius FIG_R) bei (x, z) in einem Teil? Gibt die groesste Eindringtiefe (> 0 = steckt).
+// Steckt eine Saeule (Fuss fy, Hoehe FIG_H) bei (x, z) im Raster? > 0 = steckt; grobe Tiefe (Zahl der Hoehen darin) – vergleichbar
+// mit der Lage davor: hinaus oder seitlich (nicht tiefer) darf man immer
 const _c = new THREE.Vector3();
 function steckt(x, fy, z, L){
   let tief = 0;
   for(const o of L){
     if(!o.parent) continue;
-    const T = teileVon(o);
+    const R = teileVon(o);
     _c.copy(o.userData.fsMitte); o.localToWorld(_c);
     if(Math.hypot(x - _c.x, z - _c.z) > o.userData.fsR + FIG_R) continue;
-    for(const t of T){
-      t.mesh.updateWorldMatrix(true, false);
-      _inv.copy(t.mesh.matrixWorld).invert();
-      const s = Math.max(1e-6, t.mesh.matrixWorld.getMaxScaleOnAxis()), r = FIG_R / s, b = t.box;
-      for(let h = 0.25; h <= FIG_H; h += 0.5){
-        _v.set(x, fy + h, z).applyMatrix4(_inv);
-        const e = Math.min(_v.x - b.min.x + r, b.max.x + r - _v.x, _v.y - b.min.y, b.max.y - _v.y, _v.z - b.min.z + r, b.max.z + r - _v.z);
-        if(e > 0) tief = Math.max(tief, e * s);
-      }
+    o.updateWorldMatrix(true, false); _inv.copy(o.matrixWorld).invert();
+    const s = Math.max(1e-6, o.matrixWorld.getMaxScaleOnAxis()), rand = R.vl * 0.5;
+    for(let h = 0.25; h <= FIG_H; h += 0.5){
+      _v.set(x, fy + h, z).applyMatrix4(_inv);
+      const q = R.S.get(_sk(Math.floor(_v.x / R.vl), Math.floor(_v.z / R.vl)));
+      if(q && _v.y >= q[0] - rand && _v.y <= q[1] + rand) tief += VOX * 0.5;            // je Hoehe, die drinsteckt (mehr = tiefer)
     }
   }
   return tief;
@@ -653,7 +682,7 @@ function rumpfTief(x, z, yaw, halbL, halbB, hoehen, L){
   for(let i = -n; i <= n; i++){ const s = halbL * i / n;
     for(const q of (Math.abs(i) === n ? [0] : [-halbB, 0, halbB])){
       const px = x + fx * s + rx * q, pz = z + fz * s + rz * q;
-      for(const fy of hoehen) t = Math.max(t, steckt(px, fy, pz, L)); } }
+      for(const fy of hoehen) t += steckt(px, fy, pz, L); } }
   return t;
 }
 FS.schwimmSperre = function(p, nx, nz){
@@ -661,7 +690,7 @@ FS.schwimmSperre = function(p, nx, nz){
   if(stegPfahl(nx, nz, FIG_R) && !stegPfahl(p.x, p.z, FIG_R)) return true;
   const L = wasserGrenzen(); if(!L.length) return false;
   const neu = steckt(nx, p.y - 0.4, nz, L); if(neu <= 0) return false;
-  return neu >= steckt(p.x, p.y - 0.4, p.z, L);
+  return neu > steckt(p.x, p.y - 0.4, p.z, L) + 1e-4;
 };
 // Schlauchboot (eva.boat): nach dem Fahrschritt der Engine zurueck, wenn es in ein Boot am Steg fahren wuerde
 const updateDinghyGrenze = updateDinghy;
@@ -673,7 +702,7 @@ updateDinghy = function(dt){
   const L = wasserGrenzen().filter(o => o !== b); if(!L.length) return r;
   const y = seaYAt(b.position.x, b.position.z) - 0.6, hoehen = [y];
   const neu = rumpfTief(b.position.x, b.position.z, eva.yaw, 2.1, 1.2, hoehen, L);
-  if(neu > 0 && neu >= rumpfTief(x0, z0, eva.yaw, 2.1, 1.2, hoehen, L)){
+  if(neu > 0 && neu > rumpfTief(x0, z0, eva.yaw, 2.1, 1.2, hoehen, L) + 1e-4){
     b.position.x = x0; b.position.z = z0; if(eva.boatVel){ eva.boatVel.x = 0; eva.boatVel.z = 0; }
     eva.group.position.x = x0; eva.group.position.z = z0;
   }
@@ -691,7 +720,7 @@ stepPhysics = function(dt){
   const f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), yaw = Math.atan2(-f.x, -f.z), sub = isSub(), y = state.pos.y;
   const halbL = sub ? 41 : 8, halbB = sub ? 5 : 2.2, hoehen = sub ? [y - 9.5, y - 5, y - 1] : [y - 1];
   const neu = rumpfTief(state.pos.x, state.pos.z, yaw, halbL, halbB, hoehen, L);
-  if(neu > 0 && neu >= rumpfTief(x0, z0, yaw, halbL, halbB, hoehen, L)){
+  if(neu > 0 && neu > rumpfTief(x0, z0, yaw, halbL, halbB, hoehen, L) + 1e-4){
     state.pos.x = x0; state.pos.z = z0; state.vel.x = 0; state.vel.z = 0;
     planeGroup.position.x = x0; planeGroup.position.z = z0;
   }
@@ -710,7 +739,7 @@ hitsBuilding = function(x, y, z){
   const p = eva.group.position;
   if(S.jetzt === null) S.jetzt = steckt(p.x, p.y, p.z, S.L);
   const neu = steckt(x, y - 1, z, S.L);
-  return neu > 0 && neu > S.jetzt - 1e-4;                     // steckt er schon, darf er hinaus (nie verhaken)
+  return neu > 0 && neu > S.jetzt + 1e-4;                     // steckt er schon, darf er hinaus oder seitlich (nie verhaken)
 };
 
 // ============================================================================================================================

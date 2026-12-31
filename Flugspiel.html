@@ -8766,7 +8766,7 @@ function makeParkedPlane(name){
 // Zusammen 94,8 m + 5 x 6 m Luft = 124,8 m (z = -61,6 .. +63,1) – passt auf PARK_LEN = 150. Die Tiefe PARK_WID = 30 m reicht fuer das
 // laengste Flugzeug (A380, 24,93 m). Vorher zwei Reihen a 34 m mit Nasen zueinander (der Platz war auf den Airbus ausgelegt).
 const PARK_REIHE = [['Airbus', 27.1], ['AlphaJet', 8.5], ['XWing', 11], ['Mustang', 11], ['Canadair', 18.5], ['Transall', 18.6]];
-const PARK_LUFT = 6;      // m zwischen zwei Spannweiten
+const PARK_LUFT = 10;     // m zwischen zwei Spannweiten (31.12.2026: 6 -> 10, der Kleine faehrt gern zwischen den Fliegern durch; Reihe 144,8 m, z = -71,6 .. +73,1)
 function parkSlots(cx, cz){
   const pk = parkLocal(cx, cz);
   if(!pk) return [];
@@ -15756,7 +15756,8 @@ function aiStepCrash(e, dt){
     e.chute.group.position.y += e.chute.vy*dt;
     e.chute.group.position.x += Math.sin(e.chute.group.position.y*0.1)*2*dt;
     const cs=isOnCarrier(e.chute.group.position.x,e.chute.group.position.z)?fordDeckY:(isOnLand(e.chute.group.position.x,e.chute.group.position.z)?ISLAND_Y:0);
-    if(e.chute.group.position.y<=cs+1) e.chute.group.position.y=cs+1;
+    // ueber offenem Wasser nicht festhalten (31.12.2026: er hing 1 m ueber dem Meer, die Bootsrettung greift erst an der Wasserlinie)
+    if(e.chute.group.position.y<=cs+1 && !isOpenWater(e.chute.group.position.x,e.chute.group.position.z)) e.chute.group.position.y=cs+1;
   }
   // Führerloser Flieger: trudelt und stürzt zu Boden
   if(!e.wrecked){
@@ -15895,7 +15896,7 @@ function flybyStepCrash(dt){
     f.chute.group.position.y += f.chute.vy*dt;
     f.chute.group.position.x += Math.sin(f.chute.group.position.y*0.1)*2*dt;
     const cs=isOnCarrier(f.chute.group.position.x,f.chute.group.position.z)?fordDeckY:(isOnLand(f.chute.group.position.x,f.chute.group.position.z)?ISLAND_Y:0);
-    if(f.chute.group.position.y<=cs+1) f.chute.group.position.y=cs+1;
+    if(f.chute.group.position.y<=cs+1 && !isOpenWater(f.chute.group.position.x,f.chute.group.position.z)) f.chute.group.position.y=cs+1;   // wie aiStepCrash
   }
   if(!f.wrecked){
     f.vy=Math.max(f.vy-14*dt, -55);

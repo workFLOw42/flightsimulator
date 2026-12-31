@@ -166,6 +166,31 @@ function wache(cx, cz){
   return W;
 }
 FS.feuerwehrWache = wache;
+// Porsche in den grossen Staedten (Live-Wunsch 31.12.2026: "die grossen Staedte brauchen mehr Porsche, 10 gleichmaessig parkend"):
+// gleichmaessig ueber die ganze Strassenlaenge (inselwelt.js stadtStrassen), am Strassenrand neben der Fahrbahn, laengs; je Platz geprueft
+// (freiLokal), sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man einen anderen, kehrt der alte heim.
+const STADT_PORSCHE = 10;
+const _stadtPo = new Map();
+function stadtPorsche(cx, cz){
+  const key = cx + ',' + cz; if(_stadtPo.has(key)) return _stadtPo.get(key);
+  const d = FS.inselwelt && FS.inselwelt.dorfVon && FS.inselwelt.dorfVon(cx, cz), info = islandInfo(cx, cz);
+  if(!d || !info) return [];                                   // Strassen noch nicht angelegt: nichts merken, spaeter nochmal
+  const L = []; _stadtPo.set(key, L);
+  if(!d.beton || !d.strassen || !d.strassen.length) return L;
+  const S = d.strassen.map(s => ({ s, l: Math.hypot(s.bx - s.ax, s.bz - s.az) })), ges = S.reduce((a, q) => a + q.l, 0), TP = TYP.porsche.HALB;
+  const stelle = (u) => { let r = u; for(const q of S){ if(r <= q.l) return { q, t: r }; r -= q.l; } return { q: S[S.length - 1], t: S[S.length - 1].l }; };
+  for(let i = 0; i < STADT_PORSCHE; i++){
+    const { q, t } = stelle((i + 0.5) / STADT_PORSCHE * ges), s = q.s, ux = (s.bx - s.ax) / q.l, uz = (s.bz - s.az) / q.l, yaw = Math.atan2(-ux, -uz);
+    let P = null;
+    for(const dl of [0, 6, -6, 12, -12, 18, -18]){ const tt = t + dl; if(tt < 4 || tt > q.l - 4) continue;
+      for(const seite of [1, -1]){ const o = seite * (s.b / 2 + TP.b + 0.6), x = s.ax + ux * tt - uz * o, z = s.az + uz * tt + ux * o;
+        if(L.some(p => Math.hypot(p.x - x, p.z - z) < 8)) continue;
+        if(freiLokal(info, x, z, yaw, TP)){ P = { x, z, yaw, key: key + '#po' + i }; break; } }
+      if(P) break; }
+    if(P) L.push(P);
+  }
+  return L;
+}
 
 // ---- Zustand je Typ: das Auto unterwegs (frei geparkt oder gefahren); die geparkten an den Wachen sind in der Inselgruppe -----------
 const Z = { feuer: null, porsche: null };                    // { g, heim, v, yaw, faehrt, typ }
@@ -201,6 +226,8 @@ buildIsland = function(cx, cz){
     if(W) g.add(parkplatz(W));
     if(W) for(const typ of Object.keys(W.P)){ const P = W.P[typ], h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
       h.add(autoModell(typ)); h.userData.autoStell = W.key; h.userData.typ = typ; g.add(h); _stell.set(W.key + '|' + typ, h); }
+    if(g) for(const P of stadtPorsche(cx, cz)){ const h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;   // Stadt-Porsche
+      h.add(autoModell('porsche')); h.userData.autoStell = P.key; h.userData.typ = 'porsche'; g.add(h); _stell.set(P.key + '|porsche', h); }
     stellSichtbar();
   } catch(err){ console.warn('Feuerwehr:', err); }
   return g;
@@ -412,30 +439,38 @@ function umriss(T){
   for(let i = 1; i < nb; i++){ const lx = -H.b + 2 * H.b * i / nb; P.push([lx, -H.l], [lx, H.l]); }
   _umriss.set(T, P); return P;
 }
-function lageFrei(x, z, yaw, T){
-  const c = Math.cos(yaw), s = Math.sin(yaw), H = T.HALB;
+// Lage pruefen: lageTreffer zaehlt, was im Weg ist (Umrisspunkte + Feuer/Geher/Tiere); lageFrei = nichts im Weg.
+// Verhakt (Live-Befund 31.12.2026: anderes Auto, Hochhaus, Bahnsteigkante – weder vor noch zurueck): siehe fahren, raus darf man immer.
+function lageFrei(x, z, yaw, T){ return lageTreffer(x, z, yaw, T, true) === 0; }
+function lageTreffer(x, z, yaw, T, frueh){
+  const c = Math.cos(yaw), s = Math.sin(yaw), H = T.HALB; let n = 0;
   const a0 = fahrend(), zugEgal = !!(a0 && autoImZug(a0.g.position.x, a0.g.position.z, a0.yaw, T));   // faehrt der Zug ins Auto: hinaus darf es
   for(const [lx, lz] of umriss(T)){
     const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
-    if(!evaSolid(wx, wz)) return false;
-    if(imBahnhof(wx, wz)) return false;
     const gy = evaFootY(wx, wz);
-    if(!zugEgal && imZug(wx, gy + 1, wz)) return false;
-    if(festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)) return false;
+    if(!evaSolid(wx, wz) || imBahnhof(wx, wz) || (!zugEgal && imZug(wx, gy + 1, wz)) ||
+       festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)){ n++; if(frueh) return n; }
   }
   // Feuer: nicht hinein, aber immer heraus – gesperrt nur, wenn das Auto tiefer hineinkaeme, als es jetzt steckt
   const ft = feuerTiefe(x, z, yaw, T);
-  if(ft > 0){ const a = fahrend(); if(!a || ft > feuerTiefe(a.g.position.x, a.g.position.z, a.yaw, T) + 1e-4) return false; }
+  if(ft > 0){ const a = fahrend(); if(!a || ft > feuerTiefe(a.g.position.x, a.g.position.z, a.yaw, T) + 1e-4){ n++; if(frueh) return n; } }
   const L = FS.stadtleben;
   if(L && L.geher) for(const w of L.geher){
-    if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, H, 0.7)) return false;
-    if(w.tier && inRechteck(w.tier.position.x, w.tier.position.z, x, z, yaw, H, 0.6)) return false;
+    if(inRechteck(w.g.position.x, w.g.position.z, x, z, yaw, H, 0.7)){ n++; if(frueh) return n; }
+    if(w.tier && inRechteck(w.tier.position.x, w.tier.position.z, x, z, yaw, H, 0.6)){ n++; if(frueh) return n; }
   }
   // Inseltiere: ihre Lage ist lokal zur Inselgruppe (inselwelt.js insel.add) – Welt = Insel + lokal (Live-Befund 04.11.2026: vorher
   // Weltkoordinaten verglichen, das ergab unsichtbare "Tiere" mitten auf der Wiese)
   if(FS.tiere) for(const t of FS.tiere){ const I = t.insel, p = t.g && t.g.position; if(!p || !I || !I.parent || t.g.parent !== I) continue;
-    const wx = I.position.x + p.x, wz = I.position.z + p.z; if(Math.abs(wx - x) < 8 && Math.abs(wz - z) < 8 && inRechteck(wx, wz, x, z, yaw, H, 0.8)) return false; }
-  return true;
+    const wx = I.position.x + p.x, wz = I.position.z + p.z; if(Math.abs(wx - x) < 8 && Math.abs(wz - z) < 8 && inRechteck(wx, wz, x, z, yaw, H, 0.8)){ n++; if(frueh) return n; } }
+  return n;
+}
+// Festgefahren: naechste freie Lage in der Naehe (Ringe 1..12 m, gleiche Nase)
+function freiSchieben(a, T){
+  const g = a.g;
+  for(let r = 1; r <= 12; r += 1) for(let k = 0; k < 16; k++){ const w = k / 16 * Math.PI * 2, x = g.position.x + Math.cos(w) * r, z = g.position.z + Math.sin(w) * r;
+    if(lageFrei(x, z, a.yaw, T)){ g.position.x = x; g.position.z = z; return true; } }
+  return false;
 }
 let _schubAlt = 0;
 function fahren(dt, inp){
@@ -477,14 +512,24 @@ function fahren(dt, inp){
   // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
+  const x0 = g.position.x, z0 = g.position.z;
   if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
+    const jetzt = lageTreffer(x0, z0, a.yaw, T, false);           // steckt das Auto schon drin?
     if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }
+    else if(jetzt > 0 && lageTreffer(nx, nz, nyaw, T, false) <= jetzt){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }   // heraus darf es immer
     else if(lageFrei(g.position.x, g.position.z, nyaw, T) && Math.abs(a.v) < 0.3){ a.yaw = nyaw; a.v = 0; }
     else {                                                     // dagegen: stehen bleiben (rueckwaerts oder lenken kommt man frei)
       if(Math.abs(a.v) > 2 && typeof playCrash === 'function') playCrash(AU.CRASH);   // Aufprall: Crash-Geraeusch, leiser als im Flugzeug
       a.v = 0; a.kurs = a.yaw;
     }
   }
+  // Sicherheitsnetz: mit Gas/Bremse ueber 1 s nicht vom Fleck und verhakt (steckt drin oder vorn und hinten zu) -> zur naechsten freien Stelle
+  const bewegt = Math.hypot(g.position.x - x0, g.position.z - z0);
+  if(Math.abs(th) > 0.05 && bewegt < 0.02 * Math.max(dt * 60, 1)) a.steckT = (a.steckT || 0) + dt; else a.steckT = 0;
+  if(a.steckT > 1){ a.steckT = 0;
+    const fx = -Math.sin(a.yaw) * 0.6, fz = -Math.cos(a.yaw) * 0.6;
+    if(lageTreffer(g.position.x, g.position.z, a.yaw, T, true) > 0 || (!lageFrei(g.position.x + fx, g.position.z + fz, a.yaw, T) && !lageFrei(g.position.x - fx, g.position.z - fz, a.yaw, T))){
+      if(freiSchieben(a, T)){ a.v = 0; a.kurs = a.yaw; } } }
   g.position.y = evaFootY(g.position.x, g.position.z);
   neigen(a, T, dt);
   g.rotation.y = a.yaw; g.visible = true;
@@ -666,7 +711,7 @@ footTargets = function(){
 };
 porscheLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();
