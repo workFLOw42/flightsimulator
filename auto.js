@@ -569,7 +569,7 @@ function gleisSchritt(a, T, dt, inp){
   a.yaw = a.kurs = Math.atan2(-ux, -uz);
   const vor = glPunkt(L, G.s + G.dir * 1.2), hin = glPunkt(L, G.s - G.dir * 1.2);
   a.neig = klemme(Math.atan2(vor.y - hin.y, 2 * DS * 1.2), -0.45, 0.45);
-  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.visible = true;
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = 0; a.roll = 0; g.visible = true;
   eva.yaw = a.yaw; eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   eva.roverVel.set(-Math.sin(a.yaw) * a.v, 0, -Math.cos(a.yaw) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
@@ -742,7 +742,11 @@ function neigen(a, T, dt){
   const g = a.g, l = T.HALB.l * 0.8, fx = -Math.sin(a.yaw) * l, fz = -Math.cos(a.yaw) * l;
   const ziel = klemme(Math.atan2(evaFootY(g.position.x + fx, g.position.z + fz) - evaFootY(g.position.x - fx, g.position.z - fz), 2 * l), -0.45, 0.45);
   a.neig = (a.neig || 0) + (ziel - (a.neig || 0)) * Math.min(1, 10 * dt);
-  g.rotation.order = 'YXZ'; g.rotation.x = a.neig;
+  // quer (Steilkurve, 31.12.2026): Boden rechts und links, rechts hoeher -> rotation.z positiv
+  const b = T.HALB.b, sx = Math.cos(a.yaw) * b, sz = -Math.sin(a.yaw) * b;
+  const rz = klemme(Math.atan2(evaFootY(g.position.x + sx, g.position.z + sz) - evaFootY(g.position.x - sx, g.position.z - sz), 2 * b), -0.5, 0.5);
+  a.roll = (a.roll || 0) + (rz - (a.roll || 0)) * Math.min(1, 10 * dt);
+  g.rotation.order = 'YXZ'; g.rotation.x = a.neig; g.rotation.z = a.roll;
 }
 // Sprung (Live-Wunsch 30.12.2026: "mit beiden Autos drueber springen und immer auf der Landezone landen"): vom Absprung in fester Bahn
 // zum Landepunkt (Zonenmitte, die seitliche Lage auf der Rampe bleibt), Hoehe als Bogen (peak ueber der Sehne), Dauer aus dem Tempo.
@@ -759,12 +763,12 @@ function flugSchritt(a, T, dt){
   g.position.y = f.y0 + (f.y1 - f.y0) * u + 4 * f.H * u * (1 - u);
   const dy = (f.y1 - f.y0) + 4 * f.H * (1 - 2 * u), dw = Math.atan2(Math.sin(f.yaw1 - f.yaw0), Math.cos(f.yaw1 - f.yaw0));
   a.yaw = f.yaw0 + dw * Math.min(1, u * 3); a.kurs = a.yaw; a.neig = Math.atan2(dy, f.D) * 0.8;
-  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.visible = true;
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = (a.roll || 0) * (1 - u); g.visible = true;
   eva.yaw = a.yaw; eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   eva.roverVel.set((f.x1 - f.x0) / f.T, 0, (f.z1 - f.z0) / f.T);
   evaKmh += (f.D / f.T * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   if(u < 1) return;
-  a.flug = null; a.v = Math.min(a.v, T.VMAX) * 0.85; a.neig = 0; g.rotation.x = 0;
+  a.flug = null; a.v = Math.min(a.v, T.VMAX) * 0.85; a.neig = 0; g.rotation.x = 0; a.roll = 0; g.rotation.z = 0;
   if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.35);
   if(typeof spurAn === 'function') for(const q of [-1.2, 1.2]) for(const l of [-2, 0, 2]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
     try { spurAn(g.position.x + q * c + l * s, g.position.z - q * s + l * c, g.position.y, 2.6, 12, 0, 0); } catch(e){} }

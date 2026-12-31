@@ -409,9 +409,68 @@ function rundePunkte(P, r){
   out.push(P[P.length - 1].slice());
   return out;
 }
+// Langstrecke (Oval, 31.12.2026): Kurvenradius (Mitte), Abstand der nahen Geraden zur aeusseren Geraden des Rundkurses, halbe Laenge der
+// Geraden, Steilkurve aussen H m hoch (Profil q^2 ueber die Breite) plus Wall WALL m, Buckelpiste (Hoehe, Abstand der Buckel)
+const OVAL = { rc: [24, 20, 16], abstand: [32, 46, 62], hlMax: 160, hlMin: 40, rcInnen: [15, 13], hlInnen: 120, H: 2.5, WALL: 3.5, BUCKEL: 0.55, PER: 7 };
+// Strandring (31.12.2026): Schritt (Grad), Abstaende vom Mittelpunkt (Anteil R, erster freier zaehlt), Glaettung (Nachbarn je Seite),
+// Abstand zu Rampen/Oval, Gleisquerung hoechstens GLEIS_MAX m Luecke und nicht naeher als BAHNHOF_FREI am Bahnhof, Sprung alle SPRUNG_AB m
+const RING = { SCHRITT: 1.5, R: [0.9, 0.87, 0.84, 0.81, 0.78, 0.75, 0.72, 0.69, 0.66, 0.63, 0.6, 0.57], GLATT: 3, ABST: 6, GLEIS_MAX: 170, BAHNHOF_FREI: 75, SPRUNG_AB: 260, ZWEIG_B: 9 };
+const OVAL_SPRUNG = { kante: 4, L: 9, H: 2.2, B: 5, peak: 4.5, ab: 0.7, vmin: 4, tMin: 1.0, tMax: 2.0, landT: 0.55 };
+// Ovalpunkte (lokal), alle ~1,5 m: nahe Gerade bei u1, Kurve um (u1 + rc, zm +- hl), ferne Gerade bei u1 + 2 rc; geschlossen
+function ovalPunkte(X, u1, rc, zm, hl){
+  const Q = [], uc = u1 + rc, st = 1.5;
+  for(let z = zm - hl; z < zm + hl; z += st) Q.push([u1, z]);
+  for(let k = 0, n = Math.ceil(Math.PI * rc / st); k < n; k++){ const f = Math.PI - Math.PI * k / n; Q.push([uc + rc * Math.cos(f), zm + hl + rc * Math.sin(f)]); }
+  for(let z = zm + hl; z > zm - hl; z -= st) Q.push([u1 + 2 * rc, z]);
+  for(let k = 0, n = Math.ceil(Math.PI * rc / st); k < n; k++){ const f = -Math.PI * k / n; Q.push([uc + rc * Math.cos(f), zm - hl + rc * Math.sin(f)]); }
+  Q.push(Q[0].slice());
+  return Q.map(([u, z]) => [X(u), z]);
+}
+// Zusatzhoehe auf der Langstrecke (lokal): Steilkurve (setzt 6 m vor der Kurve ein) und Buckel
+function zusatzLokal(d, x, z){
+  let h = 0;
+  for(const S of d.steil || []){
+    const dx = x - S.cx, dz = z - S.cz, rho = Math.hypot(dx, dz), inn = S.r - S.b / 2, aus = S.r + S.b / 2;
+    if(rho < inn || rho > aus + S.berm) continue;
+    let f = Math.max(0, Math.min(1, (dx * S.ax + dz * S.az + 6) / 12)); if(f <= 0) continue; f = f * f * (3 - 2 * f);
+    const q = (rho - inn) / S.b, hq = rho <= aus ? S.H * q * q : S.H * (1 - (rho - aus) / S.berm);
+    h = Math.max(h, hq * f);
+  }
+  for(const B of d.buckel || []){
+    const vx = B.bx - B.ax, vz = B.bz - B.az, L = Math.hypot(vx, vz) || 1, t = ((x - B.ax) * vx + (z - B.az) * vz) / L, q = Math.abs((x - B.ax) * vz - (z - B.az) * vx) / L;
+    if(t < 0 || t > L || q > B.b / 2 + 1) continue;
+    const seit = q <= B.b / 2 ? 1 : 1 - (q - B.b / 2);                                    // 1 m Boeschung seitlich
+    h = Math.max(h, B.H * Math.pow(Math.sin(Math.PI * t / B.per), 2) * seit);
+  }
+  return h;
+}
+// Band mit Hoehen (Langstrecke): quer 7 Spalten ueber die Breite, dazu je eine Randspalte (Wall/Boeschung), die auf den Wegrand
+// zusammenfaellt, wo dort nichts hoch ist
+function hochBand(W, d){
+  const P = W.P, b = W.b, ext = OVAL.WALL, cols = [-b / 2 - 1.2]; for(let k = 0; k <= 6; k++) cols.push(-b / 2 + b * k / 6); cols.push(b / 2 + ext);
+  const pos = [], uv = [], idx = [], nc = cols.length; let v = 0;
+  for(let i = 0; i < P.length; i++){
+    const p = P[Math.max(0, i - 1)], n = P[Math.min(P.length - 1, i + 1)]; let tx = n[0] - p[0], tz = n[1] - p[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+    let nx = tz, nz = -tx; if(nx * (P[i][0] - W.mitte[0]) + nz * (P[i][1] - W.mitte[1]) < 0){ nx = -nx; nz = -nz; }   // nach aussen
+    if(i > 0) v += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) / 12;
+    const hAt = (o) => zusatzLokal(d, P[i][0] + nx * o, P[i][1] + nz * o);
+    for(let c = 0; c < nc; c++){
+      let o = cols[c]; const rand = c === 0 || c === nc - 1, nb = c === 0 ? -b / 2 : b / 2;
+      if(rand && hAt(o) < 0.01 && hAt(nb) < 0.01) o = nb;                                   // nichts hoch: Randspalte faellt weg
+      pos.push(P[i][0] + nx * o, 0.036 + hAt(o), P[i][1] + nz * o); uv.push(Math.max(0, Math.min(1, (o + b / 2) / b)), v);
+    }
+    if(i > 0) for(let c = 0; c < nc - 1; c++){ const a = (i - 1) * nc + c, e = i * nc + c;                       // Dreiecke von oben gegen den Uhrzeigersinn (Vorderseite oben)
+      const ax = pos[a * 3], az = pos[a * 3 + 2], bx2 = pos[(a + 1) * 3], bz2 = pos[(a + 1) * 3 + 2], ex = pos[e * 3], ez2 = pos[e * 3 + 2];
+      if((bz2 - az) * (ex - ax) - (bx2 - ax) * (ez2 - az) >= 0) idx.push(a, a + 1, e, a + 1, e + 1, e); else idx.push(a, e, a + 1, a + 1, e, e + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const nr = g.attributes.normal; for(let i = 0; i < nr.count; i++) if(nr.getY(i) < 0) nr.setXYZ(i, -nr.getX(i), -nr.getY(i), -nr.getZ(i));   // nach oben
+  return g;
+}
 function sandAnlegen(cx, cz, e, list, o){
   const d = _dorfCache.get(cx + ',' + cz); if(!d) return;
-  d.sand = []; d.schanzen = []; d.wege = [];
+  d.sand = []; d.schanzen = []; d.wege = []; d.hoch = []; d.steil = []; d.buckel = [];
   const info = islandInfo(cx, cz), { R, side, pk, rl, fuji } = o, s = side;
   const gleis = (x, z, r) => !!(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, r));
   const frei = (x, z, rand, amRand) => {
@@ -466,6 +525,112 @@ function sandAnlegen(cx, cz, e, list, o){
         for(const S of [Si, So, K1, K2]){ rampeSand(S); d.schanzen.push(S); }
       }
     }
+  }
+  // Langstrecke (Live-Wunsch 31.12.2026: "ein paar mehr und laengere Strecken mit ein paar Spruengen und ein paar sandigen Steilkurven"):
+  // ein Oval (Geraden laengs der Bahn), beide Enden als Steilkurve (aussen OVAL.H m hoch, dahinter ein Wall), auf der fernen Geraden eine
+  // Doppelschanze (Rampe hinauf, Luecke, Rampe hinab, beide Richtungen), auf der nahen eine Buckelpiste. Lage: hinter dem Rundkurs (ein
+  // Querweg von dessen aeusserer Gerader); wo dort der Fuji steht, innen zwischen Landebahn und Gleis als Verlaengerung der inneren Geraden
+  // am Ende, an dem der Zubringer nicht hereinkommt.
+  if(aussenPunkt){
+    const ua = 84 - (aussenPunkt[0] - bx) * s, zm0 = aussenPunkt[1], zjR = d.schanzen[0].fz, zkR = d.schanzen[2].fz, halbRund = Math.abs(zjR - zkR) / 2;
+    let best = null;
+    for(const rc of OVAL.rc) for(const gap of OVAL.abstand){ const u1 = ua + gap;
+      for(const dzm of [0, 40, -40, 80, -80, 120, -120, 160, -160]){ const zm = zm0 + dzm;
+        for(let hl = OVAL.hlMax; hl >= OVAL.hlMin; hl -= 20){
+          if(best && hl <= best.hl) break;
+          const zl = Math.max(zm - hl + 15, Math.min(zm + hl - 15, zm0)); if(Math.abs(zl - zm0) > halbRund - 15) continue;
+          const P = ovalPunkte(X, u1, rc, zm, hl), grob = P.filter((p, i) => i % 3 === 0), Q = [[X(ua), zl], [X(u1) + s * SAND_B / 2, zl]];
+          if(!kette(grob, SAND_B + 2 * OVAL.WALL) || !kette(Q, SAND_B)) continue;
+          best = { u1, rc, zm, hl, zl, P, Q }; break;
+        } } }
+    if(!best){                                                                            // innen (Fuji-Inseln)
+      const zMitte = (zjR + zkR) / 2, zuDir = Math.sign(ez * (Math.min(260, R * 1.4) / 2 + 20) - zMitte) || ez, ui = RUND.innen;
+      for(const zE of [zjR, zkR]){ const dir = Math.sign(zE - zMitte); if(dir === zuDir || best) continue;
+        for(const rc of OVAL.rcInnen) for(let hl = OVAL.hlInnen; hl >= 30 && !best; hl -= 10){
+          const zN = zE + dir * 18, zm = zN + dir * hl, P = ovalPunkte(X, ui, rc, zm, hl), grob = P.filter((p, i) => i % 3 === 0), Q = [[X(ui), zE], [X(ui), zN]];
+          if(kette(grob, SAND_B + 2 * OVAL.WALL) && kette(Q, SAND_B)) best = { u1: ui, rc, zm, hl, zl: zN, P, Q, innen: true };
+        } }
+    }
+    if(best){
+      const { u1, rc, zm, hl, zl, P, Q } = best, u2 = u1 + 2 * rc;
+      d.hoch.push({ P, b: SAND_B, mitte: [X(u1 + rc), zm] });
+      for(let i = 1; i < P.length; i++) d.sand.push({ ax: P[i - 1][0], az: P[i - 1][1], bx: P[i][0], bz: P[i][1], b: SAND_B, y: 0.036, art: 'weg', oval: true });
+      weg(Q, SAND_B, 0.033);                                                              // Verbindung zum Rundkurs
+      for(const v of [1, -1]) d.steil.push({ cx: X(u1 + rc), cz: zm + v * hl, ax: 0, az: v, r: rc, b: SAND_B, H: OVAL.H, berm: OVAL.WALL });
+      // Doppelschanze auf der fernen Geraden (Mitte)
+      const K = OVAL_SPRUNG, Si = rampe(K, X(u2), zm - K.kante - K.L, 0, 1), So = rampe(K, X(u2), zm + K.kante + K.L, 0, -1);
+      const landAuf = (Z) => [Z.fx + Z.ux * Z.L * K.landT, Z.fz + Z.uz * Z.L * K.landT];
+      [Si.lx, Si.lz] = landAuf(So); [So.lx, So.lz] = landAuf(Si);
+      for(const S of [Si, So]){ rampeSand(S); d.schanzen.push(S); }
+      // Buckelpiste auf der nahen Geraden, auf der Haelfte ohne Verbindung
+      const a0 = zl >= zm ? zm - hl + 14 : zm + 10, a1 = zl >= zm ? zm - 10 : zm + hl - 14, n = Math.floor((a1 - a0) / OVAL.PER);
+      if(n >= 3) d.buckel.push({ ax: X(u1), az: a0, bx: X(u1), bz: a0 + n * OVAL.PER, b: SAND_B, H: OVAL.BUCKEL, per: OVAL.PER });
+    }
+  }
+  // Strandring (Live-Wunsch 31.12.2026: "auf den Inseln ohne die grossen Staedte einen Rally-Ring neben dem Strand, einmal rund um die Insel,
+  // ab und an ein paar Spruenge und ein paar Abzweigungen, damit man ueberall gut hin kommt"): je Richtung (alle RING.SCHRITT Grad) der
+  // aeusserste freie Abstand (RING.R, Anteil des Inselradius), geglaettet; wo nichts frei ist, eine Luecke. Ueber das Gleis quer mit
+  // zwei Kickern (wie am Rundkurs). Auf geraden Stuecken alle RING.SPRUNG_AB m eine Doppelschanze; Abzweigungen zu Dorf, Terminal, Rundkurs.
+  {
+    const nRing = Math.round(360 / RING.SCHRITT), belegt = (x, z) => d.sand.some(q => (q.art === 'rampe' || q.oval) && abstandStrecke(x, z, q) < q.b / 2 + RING.ABST);
+    const punktOk = (x, z) => frei(x, z, SAND_B / 2 + 0.5) && !gleis(x, z, SAND_B / 2 + 1) && !belegt(x, z);
+    let rr = [];
+    for(let i = 0; i < nRing; i++){ const th = i * RING.SCHRITT * Math.PI / 180; let r = null;
+      for(const f of RING.R){ const x = Math.cos(th) * R * f, z = Math.sin(th) * R * f; if(punktOk(x, z)){ r = R * f; break; } }
+      rr.push(r); }
+    // glaetten (gleitendes Mittel ueber die gueltigen Nachbarn), danach neu pruefen
+    const gl = rr.map((r, i) => { if(r === null) return null; let su = 0, n = 0; for(let k = -RING.GLATT; k <= RING.GLATT; k++){ const q = rr[(i + k + nRing) % nRing]; if(q !== null){ su += q; n++; } } return su / n; });
+    const pt = gl.map((r, i) => { if(r === null) return null; const th = i * RING.SCHRITT * Math.PI / 180, x = Math.cos(th) * r, z = Math.sin(th) * r; return punktOk(x, z) ? [x, z] : null; });
+    // Stuecke: aufeinanderfolgende Punkte, deren Verbindung frei ist
+    const verb = (a, b) => a && b && ok(a[0], a[1], b[0], b[1], SAND_B, false, false) && !belegt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    let start = pt.findIndex((p, i) => p && !verb(pt[(i - 1 + nRing) % nRing], p)); const ganz = start < 0 && pt.every(Boolean);
+    if(start < 0) start = 0;
+    const laeufe = []; let cur = [];
+    for(let k = 0; k <= nRing; k++){ const i = (start + k) % nRing, p = pt[i];
+      if(p && (!cur.length || verb(cur[cur.length - 1], p))) cur.push(p);
+      else { if(cur.length > 1) laeufe.push(cur); cur = p ? [p] : []; } }
+    if(cur.length > 1) laeufe.push(cur);
+    if(ganz && laeufe.length === 1){ laeufe[0].push(laeufe[0][0].slice()); }
+    // Gleis: zwischen zwei Laeufen, deren Enden beiderseits des Gleises liegen, quer hinueber mit zwei Kickern
+    if(bahnOk) for(let k = 0; k < laeufe.length; k++){
+      const A = laeufe[k], Bn = laeufe[(k + 1) % laeufe.length]; if(A === Bn && !(laeufe.length === 1 && !ganz)) continue;
+      const a = A[A.length - 1], b = Bn[0], ua = 84 - (a[0] - bx) * s, ub = 84 - (b[0] - bx) * s;
+      if(Math.sign(ua - 84) === Math.sign(ub - 84) || Math.hypot(a[0] - b[0], a[1] - b[1]) > RING.GLEIS_MAX) continue;
+      if(Math.abs((a[1] + b[1]) / 2 - bz) < RING.BAHNHOF_FREI) continue;                    // nicht am Bahnhof (Bahnsteige)
+      const zc = (a[1] + b[1]) / 2, ka = ua < 84 ? -s : s;                                 // Richtung von a zum Gleis
+      const fa = X(84 - Math.sign(84 - ua) * (KICKER.kante + KICKER.L)), fb = X(84 + Math.sign(84 - ua) * (KICKER.kante + KICKER.L));
+      const K1 = rampe(KICKER, fa, zc, ka, 0), K2 = rampe(KICKER, fb, zc, -ka, 0);
+      if(!gleis(bx, zc, 0) || !ok(K1.fx, zc, K1.fx + K1.ux * K1.L, zc, 2 * KICKER.B, true) || !ok(K2.fx, zc, K2.fx + K2.ux * K2.L, zc, 2 * KICKER.B, true)) continue;
+      const Pa = rundePunkte([a, [fa - ka * 14, zc], [fa, zc]], KURVE_R), Pb = rundePunkte([[fb, zc], [fb + ka * 14, zc], b], KURVE_R);
+      if(!kette(Pa, SAND_B) || !kette(Pb, SAND_B)) continue;
+      weg(Pa, SAND_B, 0.035); weg(Pb, SAND_B, 0.035); for(const S of [K1, K2]){ rampeSand(S); d.schanzen.push(S); }
+    }
+    // Spruenge auf geraden Stuecken
+    const sprung = [];
+    for(const L of laeufe){ let seit = RING.SPRUNG_AB * 0.5, lauf = 0;
+      for(let i = 2; i < L.length - 2; i++){ lauf += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); seit += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
+        if(seit < RING.SPRUNG_AB || lauf < 30) continue;
+        const c = L[i], p = L[i - 2], n = L[i + 2]; let tx = n[0] - p[0], tz = n[1] - p[1]; const tl = Math.hypot(tx, tz); tx /= tl; tz /= tl;
+        const K = OVAL_SPRUNG, h = K.kante + K.L, f1 = [c[0] - tx * h, c[1] - tz * h], f2 = [c[0] + tx * h, c[1] + tz * h];
+        if(Math.abs((f1[0] - p[0]) * tz - (f1[1] - p[1]) * tx) > 3 || Math.abs((f2[0] - n[0]) * tz - (f2[1] - n[1]) * tx) > 3) continue;   // zu krumm
+        if(!ok(f1[0], f1[1], f2[0], f2[1], 2 * K.B + 1, false, false)) continue;
+        const Si = rampe(K, f1[0], f1[1], tx, tz), So = rampe(K, f2[0], f2[1], -tx, -tz);
+        const landAuf = (Z) => [Z.fx + Z.ux * Z.L * K.landT, Z.fz + Z.uz * Z.L * K.landT];
+        [Si.lx, Si.lz] = landAuf(So); [So.lx, So.lz] = landAuf(Si);
+        for(const S of [Si, So]){ rampeSand(S); d.schanzen.push(S); } sprung.push(c); seit = 0;
+      } }
+    for(const L of laeufe) weg(L, SAND_B, 0.035);
+    // Abzweigungen: vom naechsten Ringpunkt geradeaus zum Ziel (erste freie von ein paar Nachbarpunkten)
+    const ziele = [[o.xe, o.z0], [o.xc, o.z0 + o.lp], [o.xc, o.z0 - o.lm]];
+    if(w) ziele.push([w.x, w.z]);
+    if(aussenPunkt) ziele.push(aussenPunkt);
+    if(d.schanzen.length >= 4 && bahnOk) ziele.push([X(RUND.innen), (d.schanzen[0].fz + d.schanzen[2].fz) / 2]);
+    const alle = [].concat(...laeufe); let abzw = 0;
+    for(const T of ziele){ if(!alle.length) break;
+      const sortiert = alle.map(p => [Math.hypot(p[0] - T[0], p[1] - T[1]), p]).sort((u, v) => u[0] - v[0]).slice(0, 8);
+      for(const [dist, p] of sortiert){ if(dist < 15) break;
+        if(ok(p[0], p[1], T[0], T[1], RING.ZWEIG_B, false, false) && !belegt((p[0] + T[0]) / 2, (p[1] + T[1]) / 2)){ weg([p, T], RING.ZWEIG_B, 0.034); abzw++; break; } } }
+    d.ring = { laeufe: laeufe.length, punkte: alle.length, spruenge: sprung.length, abzw, ganz };
   }
   // Surfweg: bis in den Sand vor dem Brett
   const sw = SURF_W[e.nr];
@@ -549,6 +714,7 @@ function sandBauen(g, d){
     const m = new THREE.Mesh(wegBand(W.P, W.b), sandWegMat);
     m.position.y = ISLAND_Y + W.y; m.receiveShadow = true; g.add(m);
   }
+  for(const W of d.hoch || []){ const m = new THREE.Mesh(hochBand(W, d), sandWegMat); m.position.y = ISLAND_Y; m.receiveShadow = true; g.add(m); }   // Langstrecke
   for(const S of d.schanzen || []){
     const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), rampeMat);
     m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
@@ -1429,7 +1595,8 @@ if(typeof untergrundAt === 'function'){
   untergrundAt = function(x, z, y){ const a = untergrundOhneSand.apply(this, arguments); return a === 'erde' && aufSand(x, z) ? 'sand' : a; };
 }
 const evaFootYOhneRampe = evaFootY;
-evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); return h ? y + h.S.H * h.t : y; };
+evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); if(h) return y + h.S.H * h.t;
+  const o = dorfHier(x, z); return o && ((o.d.steil && o.d.steil.length) || (o.d.buckel && o.d.buckel.length)) ? y + zusatzLokal(o.d, o.lx, o.lz) : y; };   // Steilkurven, Buckel
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
 let seeStartet = false, seeSchwimmt = null;
