@@ -380,6 +380,7 @@ FS.aufStrasse = aufStrasse;
 //   Surfinseln (wie surfen.js SURF): ein Weg zum Brett – hinter dem Gleis von der aeusseren Geraden aus, sonst vom Dorf aus.
 // Auf den Wegen fahren die Autos rutschiger (auto.js, Untergrund 'sand'). Rampenhoehe: evaFootY (laufen und fahren hinauf).
 const SAND_B = 11, KURVE_R = 12;
+const UEBERGANG = { GERADE: 20, L: 10, KURVE: 14, BREIT: 1.2 };   // Erdweg -> Strassenende: gerades Stueck, Verlauf auf der Strasse, Kurvenradius, Breite x Strasse
 // Doppelschanze: Kante 10 m neben der Gleisachse (Bahnsteig/Dach enden bei 7,1 m), Rampe 12 m lang, 3,5 m hoch; Landung bei landT der Gegenrampe
 const SCHANZE = { kante: 10, L: 12, H: 3.5, B: 5, peak: 7, ab: 0.75, vmin: 4, tMin: 1.4, tMax: 2.4, landT: 0.55 };
 const KICKER = { kante: 5, L: 6, H: 1.2, B: 4.5, land: 16, peak: 5, ab: 0.6, vmin: 3, tMin: 1.0, tMax: 1.8 };
@@ -415,7 +416,7 @@ const OVAL = { rc: [24, 20, 16], abstand: [32, 46, 62], hlMax: 160, hlMin: 40, r
 // Strandring (31.12.2026): Schritt (Grad), Abstaende vom Mittelpunkt (Anteil R, erster freier zaehlt), Glaettung (Nachbarn je Seite),
 // Abstand zu Rampen/Oval, Gleisquerung hoechstens GLEIS_MAX m Luecke und nicht naeher als BAHNHOF_FREI am Bahnhof, Sprung alle SPRUNG_AB m
 const RING = { SCHRITT: 1.5, R: [0.9, 0.87, 0.84, 0.81, 0.78, 0.75, 0.72, 0.69, 0.66, 0.63, 0.6, 0.57], GLATT: 3, ABST: 6, GLEIS_MAX: 170, BAHNHOF_FREI: 75, SPRUNG_AB: 260, ZWEIG_B: 9,
-  ANLAUF: 24, KURVE: 34, KUERZ: 5, LUECKE_UMWEG: 70 };   // Gleisquerung: gerader Anlauf, Bogenradius; Abzweig durch eine Schanzenluecke: hoechstens so viel weiter
+  ANLAUF: 24, KURVE: 34, KUERZ: 5, LUECKE_UMWEG: 70, GERADE_MIN: 0.8 };   // GERADE_MIN: schraeg uebers Gleis bis ~37 Grad   // Gleisquerung: gerader Anlauf, Bogenradius; Abzweig durch eine Schanzenluecke: hoechstens so viel weiter
 const OVAL_SPRUNG = { kante: 6, L: 9, H: 2.2, B: 5, peak: 4.5, ab: 0.7, vmin: 4, tMin: 1.0, tMax: 2.0, landT: 0.55 };
 // Ovalpunkte (lokal), alle ~1,5 m: nahe Gerade bei u1, Kurve um (u1 + rc, zm +- hl), ferne Gerade bei u1 + 2 rc; geschlossen
 function ovalPunkte(X, u1, rc, zm, hl){
@@ -471,7 +472,7 @@ function hochBand(W, d){
 }
 function sandAnlegen(cx, cz, e, list, o){
   const d = _dorfCache.get(cx + ',' + cz); if(!d) return;
-  d.sand = []; d.schanzen = []; d.wege = []; d.hoch = []; d.steil = []; d.buckel = [];
+  d.sand = []; d.schanzen = []; d.wege = []; d.hoch = []; d.steil = []; d.buckel = []; d.uebergang = [];
   const info = islandInfo(cx, cz), { R, side, pk, rl, fuji } = o, s = side;
   const gleis = (x, z, r) => !!(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, r));
   const frei = (x, z, rand, amRand) => {
@@ -510,6 +511,31 @@ function sandAnlegen(cx, cz, e, list, o){
   const bx = B.x - (e.zelle[0] + e.d[0]) * CELL, bz = B.z - (e.zelle[1] + e.d[1]) * CELL;
   const bahnOk = Math.abs(B.uz) > 0.98 && Math.abs(bx + s * 84) < 3;
   const w = o.weg, ez = w ? Math.sign(w.z - o.z0) || s : s;
+  // Uebergang Erde -> Asphalt (31.12.2026, Live-Wunsch "koennten die Rally-Strassen am Ende eines Dorfes nahtlos in die Asphaltstrassen uebergehen?"):
+  // ein Erdweg, der an einem Strassenende ankommt, laeuft die letzten UEBERGANG.GERADE m in Strassenrichtung und weitet sich auf die
+  // Strassenbreite; auf den letzten UEBERGANG.L m der Strasse geht der Asphalt in Erde ueber (d.uebergang, sandBauen), die Markierung endet davor.
+  const asphaltEnden = [{ x: o.xe, z: o.z0, ux: s, uz: 0, b: STRASSE_B }];
+  if(o.lp + o.lm > 20) asphaltEnden.push({ x: o.xc, z: o.z0 + o.lp, ux: 0, uz: 1, b: STRASSE_B }, { x: o.xc, z: o.z0 - o.lm, ux: 0, uz: -1, b: STRASSE_B });
+  if(w) asphaltEnden.push({ x: w.x, z: w.z, ux: 0, uz: ez, b: WEG_B });
+  const amEnde = (x, z) => asphaltEnden.find(A => Math.hypot(A.x - x, A.z - z) < 0.5) || null;
+  // Weg von p zum Strassenende A: Bogen, dann gerade in Strassenrichtung hinein; null, wenn das nicht frei ist (dann gerade wie bisher)
+  const zumEnde = (p, A, b, amRand, extra) => { const U = UEBERGANG, at = (t) => [A.x + A.ux * t, A.z + A.uz * t];
+    for(const g of [U.GERADE, 12, 7]){ const k = at(g);                     // kurz, wenn gleich dahinter etwas steht (Wahrzeichen am Ende der Dorfstrasse)
+      if((p[0] - A.x) * A.ux + (p[1] - A.z) * A.uz < g * 0.6 || Math.hypot(p[0] - k[0], p[1] - k[1]) < 8) continue;   // nicht zurueck ueber die Strasse
+      if(!ok(k[0], k[1], A.x, A.z, b, false, false) || !ok(k[0], k[1], p[0], p[1], b, false, amRand) || (extra && !extra(p, k))) continue;
+      return rundePunkte([p, k, at(g * 0.3)], Math.min(U.KURVE, g)).concat([4, 2].filter(t => t < g * 0.3 - 0.5).map(at), [[A.x, A.z]]); }
+    // Ecke (geradeaus steht gleich etwas, das Ziel liegt seitlich): kurz hinter dem Strassenende quer weg, der Anfang liegt unter dem Verlauf
+    for(const g of [5, 3]){ const k = at(g);
+      if((p[0] - A.x) * A.ux + (p[1] - A.z) * A.uz < -5 || Math.hypot(p[0] - k[0], p[1] - k[1]) < 10) continue;
+      if(!ok(k[0], k[1], A.x, A.z, b, false, false) || !ok(k[0], k[1], p[0], p[1], b, false, amRand) || (extra && !extra(p, k))) continue;
+      return rundePunkte([p, k, at(-2)], 6); }
+    return null; };
+  const asphaltWeg = (P, b, y, A, anf, breit = true) => { const { Q, B } = anf ? aufweiten(P, b, true, false) : { Q: P.map(q => q.slice()), B: P.map(() => b) }, U = UEBERGANG;
+    for(let i = 0; i < Q.length; i++){ const dd = Math.hypot(Q[i][0] - A.x, Q[i][1] - A.z);
+      if(breit && dd < U.GERADE){ const f = 1 - dd / U.GERADE; B[i] = Math.max(B[i], b + (A.b * U.BREIT - b) * f * f * (3 - 2 * f)); } }
+    d.wege.push({ P: Q, b, B, y: y || 0.036 });
+    for(let i = 1; i < P.length; i++) d.sand.push({ ax: P[i - 1][0], az: P[i - 1][1], bx: P[i][0], bz: P[i][1], b, y: y || 0.036, art: 'weg' });
+    if(!d.uebergang.some(V => V.x === A.x && V.z === A.z)) d.uebergang.push({ x: A.x, z: A.z, ux: A.ux, uz: A.uz, b: A.b, L: U.L }); };
   const X = (u) => bx + s * (84 - u);                                     // u: Abstand von der Bahnachse Richtung Bahnhof -> lokales x
   let aussenPunkt = null;
   for(const [dz, dk] of RUND.lagen){                                     // erste Lage, in die der ganze Rundkurs passt
@@ -607,6 +633,22 @@ function sandAnlegen(cx, cz, e, list, o){
       const a = A[A.length - 1], b = Bn[0], ua = 84 - (a[0] - bx) * s, ub = 84 - (b[0] - bx) * s;
       if(Math.sign(ua - 84) === Math.sign(ub - 84) || Math.hypot(a[0] - b[0], a[1] - b[1]) > RING.GLEIS_MAX) continue;
       if(Math.abs((a[1] + b[1]) / 2 - bz) < RING.BAHNHOF_FREI) continue;                    // nicht am Bahnhof (Bahnsteige)
+      // gerade (Live-Befund 31.12.2026: "eine Kurve vor dem Gleissprung, wo die Strasse eigentlich gerade laufen koennte"): liegen die Ringenden
+      // fast gegenueber, laeuft der Weg auf der Verbindung zwischen ihnen gerade (auch schraeg) uebers Gleis; die Kicker stehen in Wegrichtung,
+      // ihre Kante mit demselben Abstand zur Gleisachse wie quer. Sonst wie bisher quer mit Anlauf.
+      { const kA = A.length > RING.KUERZ + 4 ? RING.KUERZ : 0, kB = Bn.length > RING.KUERZ + 4 ? RING.KUERZ : 0;
+        const a1 = A[A.length - 1 - kA], a0 = A[A.length - 3 - kA], b0 = Bn[kB], b1 = Bn[kB + 2];
+        const dx = b0[0] - a1[0], dz = b0[1] - a1[1], dl = Math.hypot(dx, dz), ex = dx / dl, ey = dz / dl, tr = (bx - a1[0]) / dx, cz = a1[1] + dz * tr;
+        if(Math.abs(ex) > RING.GERADE_MIN && tr > 0.15 && tr < 0.85 && Math.abs(cz - bz) >= RING.BAHNHOF_FREI && gleis(bx, cz, 0)){
+          const h = KICKER.kante / Math.abs(ex) + KICKER.L, f1 = [bx - ex * h, cz - ey * h], f2 = [bx + ex * h, cz + ey * h];
+          const K1 = rampe(KICKER, f1[0], f1[1], ex, ey), K2 = rampe(KICKER, f2[0], f2[1], -ex, -ey);
+          const Pa = rundePunkte([a0, a1, f1], RING.KURVE), Pb = rundePunkte([f2, b0, b1], RING.KURVE);
+          if(ok(f1[0], f1[1], f1[0] + ex * KICKER.L, f1[1] + ey * KICKER.L, 2 * KICKER.B, true) && ok(f2[0], f2[1], f2[0] - ex * KICKER.L, f2[1] - ey * KICKER.L, 2 * KICKER.B, true)
+             && kette(Pa, SAND_B) && kette(Pb, SAND_B)){
+            if(kA) A.splice(A.length - kA, kA); if(kB) Bn.splice(0, kB);
+            weg(Pa, SAND_B, 0.035); weg(Pb, SAND_B, 0.035); for(const S of [K1, K2]){ rampeSand(S); d.schanzen.push(S); }
+            d.gleisGerade = (d.gleisGerade || 0) + 1; continue;
+          } } }
       const zc = (a[1] + b[1]) / 2, ka = ua < 84 ? -s : s;                                 // Richtung von a zum Gleis
       const fa = X(84 - Math.sign(84 - ua) * (KICKER.kante + KICKER.L)), fb = X(84 + Math.sign(84 - ua) * (KICKER.kante + KICKER.L));
       const K1 = rampe(KICKER, fa, zc, ka, 0), K2 = rampe(KICKER, fb, zc, -ka, 0);
@@ -656,7 +698,8 @@ function sandAnlegen(cx, cz, e, list, o){
       }
       if(!p) for(const [dist, q] of sortiert.slice(0, 14)){ if(dist < 15) break; if(rampeNah(q[0], q[1], 12)) continue;
         if(ok(q[0], q[1], tx, tz, RING.ZWEIG_B, false, false) && !belegt((q[0] + tx) / 2, (q[1] + tz) / 2) && !quert(q, [tx, tz])){ p = q; break; } }
-      if(p){ weg([p, [tx, tz]], RING.ZWEIG_B, 0.034, { a: !luecke, e: !!erdZiel }); abzw++; if(luecke) d.ringLuecken = (d.ringLuecken || 0) + 1; }
+      if(p){ const A = !erdZiel && amEnde(tx, tz), P = A && zumEnde(p, A, RING.ZWEIG_B, false, (u, v) => !quert(u, v));
+        if(A) asphaltWeg(P || [p, [tx, tz]], RING.ZWEIG_B, 0.034, A, !luecke, !!P); else weg([p, [tx, tz]], RING.ZWEIG_B, 0.034, { a: !luecke, e: !!erdZiel }); abzw++; if(luecke) d.ringLuecken = (d.ringLuecken || 0) + 1; }
     }    d.ring = { laeufe: laeufe.length, punkte: alle.length, spruenge: sprung.length, abzw, ganz };
   }
   // Surfweg: bis in den Sand vor dem Brett
@@ -665,7 +708,9 @@ function sandAnlegen(cx, cz, e, list, o){
     const th = sw * Math.PI / 180, ziel = [Math.cos(th) * R * 1.03, Math.sin(th) * R * 1.03];
     const hinterGleis = Math.cos(th) * -s > 0;
     const starts = hinterGleis ? (aussenPunkt ? [aussenPunkt] : []) : [[o.xe, o.z0], [o.xc, o.z0 + o.lp], [o.xc, o.z0 - o.lm]];
-    for(const a of starts) if(ok(a[0], a[1], ziel[0], ziel[1], SAND_B, false, true)){ weg([a, ziel], SAND_B, 0.032, { a: hinterGleis }); break; }
+    for(const a of starts){ const A = !hinterGleis && amEnde(a[0], a[1]), P = A && zumEnde(ziel, A, SAND_B, true);
+      if(P){ asphaltWeg(P, SAND_B, 0.032, A, false); break; }
+      if(ok(a[0], a[1], ziel[0], ziel[1], SAND_B, false, true)){ if(A) asphaltWeg([ziel, a], SAND_B, 0.032, A, false, false); else weg([a, ziel], SAND_B, 0.032, { a: hinterGleis }); break; } }
   }
 }
 function aufSandLokal(d, x, z, rand){
@@ -743,7 +788,20 @@ function wegBand(P, b, B){                                // B: Breite je Punkt 
   const nr = g.attributes.normal; for(let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);     // flach, egal wie herum gewickelt
   return g;
 }
+// Uebergang Asphalt -> Erde (31.12.2026): Erdtextur ueber den letzten U.L m der Strasse, zum Strassenende hin deckend (Verlauf als alphaMap)
+const verlaufTex = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 64, 0, 0);
+  gr.addColorStop(0, '#000'); gr.addColorStop(0.35, '#3a3a3a'); gr.addColorStop(0.75, '#d0d0d0'); gr.addColorStop(1, '#fff'); x.fillStyle = gr; x.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(c); })();
+const uebergangMat = new THREE.MeshLambertMaterial({ map: sandWegMat.map, alphaMap: verlaufTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12 });
+function uebergangGeo(U){
+  const n = 4, h = U.b * UEBERGANG.BREIT / 2, qx = U.uz * h, qz = -U.ux * h, pos = [], uv = [], nor = [], idx = [];
+  for(let i = 0; i <= n; i++){ const t = -U.L + U.L * i / n, x = U.x + U.ux * t, z = U.z + U.uz * t;
+    pos.push(x + qx, 0, z + qz, x - qx, 0, z - qz); uv.push(0, i / n, 1, i / n); nor.push(0, 1, 0, 0, 1, 0);
+    if(i){ const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+}
 function sandBauen(g, d){
+  for(const U of d.uebergang || []){ const m = new THREE.Mesh(uebergangGeo(U), uebergangMat); m.position.y = ISLAND_Y + 0.04; m.receiveShadow = true; g.add(m); }
   for(const W of d.wege || []){
     const m = new THREE.Mesh(wegBand(W.P, W.b, W.B), sandWegMat);
     m.position.y = ISLAND_Y + W.y; m.receiveShadow = true; g.add(m);
@@ -798,9 +856,12 @@ function dorfAnlegen(cx, cz, e, list){
   // Dorfstrasse: so lang, wie sie auf der Insel frei ist (je Richtung bis 75 m)
   const lang = (dir) => { let l = 0; while(l < 75 && frei(xc, z0 + dir * (l + 8), STRASSE_B / 2)) l += 5; return l; };
   const lp = lang(1), lm = lang(-1);
-  const strassen = [{ ax: xi, az: z0, bx: xe, bz: z0, b: STRASSE_B, y: 0.03 }];
+  // Zufahrt (31.12.2026, Live-Wunsch "die Strasse sollte hier einfach abknicken und nicht bis zum Rollfeld gehen"): mit Terminal-Weg beginnt sie
+  // an dessen Aussenkante, der Weg knickt als Ecke in die Zufahrt ab und nichts reicht mehr ans Vorfeld; der Weg beginnt dafuer an der Gegenkante
+  const za = fh && fh.weg ? fh.weg.x - side * WEG_B / 2 : xi;
+  const strassen = [{ ax: za, az: z0, bx: xe, bz: z0, b: STRASSE_B, y: 0.03 }];
   if(lp + lm > 20) strassen.push({ ax: xc, az: z0 - lm, bx: xc, bz: z0 + lp, b: STRASSE_B, y: 0.034 });
-  if(fh && fh.weg) strassen.push({ ax: fh.weg.x, az: z0, bx: fh.weg.x, bz: fh.weg.z, b: WEG_B, y: 0.032 });   // Weg vom Terminal zur Zufahrt
+  if(fh && fh.weg) strassen.push({ ax: fh.weg.x, az: z0 - Math.sign(fh.weg.z - z0) * STRASSE_B / 2, bx: fh.weg.x, bz: fh.weg.z, b: WEG_B, y: 0.032 });   // Weg vom Terminal zur Zufahrt
   _dorfCache.set(cx + ',' + cz, { strassen, platz: { x: xc, z: z0, r: PLATZ_R }, beton: false });
   // Haeuser
   let idx = 0;
@@ -898,7 +959,7 @@ function stadtSchanze(cx, cz, e, list){
   }
 }
 // Fahrbahnmarkierung (Live-Wunsch 31.12.2026, Vorlage: Foto Landstrasse): durchgehende Randlinien und gestrichelte Mittellinie,
-// an Kreuzungen (wo eine andere Strasse quert) unterbrochen. Eine Geometrie je Insel, Stuecke hoechstens MARK.STUECK m (gekruemmter Horizont).
+// unterbrochen, wo sie auf einer anderen Fahrbahn liegen. Eine Geometrie je Insel, Stuecke hoechstens MARK.STUECK m (gekruemmter Horizont).
 const MARK = { RAND: 0.18, MITTE: 0.15, EIN: 0.5, STRICH: 3, LUECKE: 5, KREUZ: 1, STUECK: 6, HOCH: 0.012 };
 const markMat = new THREE.MeshLambertMaterial({ color: 0x1c1c1e });   // schwarz auf grau (Wunsch: Strassen heller als auf dem Foto)
 function markierungBauen(g, d){
@@ -906,28 +967,37 @@ function markierungBauen(g, d){
     const hx = ux * w / 2, hz = uz * w / 2;
     P.push(ax - hx, y, az - hz, bx - hx, y, bz - hz, bx + hx, y, bz + hz,  ax - hx, y, az - hz, bx + hx, y, bz + hz, ax + hx, y, az + hz);   // Normale nach oben
   };
+  // 31.12.2026 (Live-Befund "die Linienfuehrung an Kreuzungen und Abzweigungen stimmt nicht"): eine Linie entfaellt nur dort, wo sie auf der
+  // Fahrbahn einer anderen Strasse liegt (innerhalb von deren Randlinien). So laeuft an einer Einmuendung die gegenueberliegende Randlinie
+  // durch, die Randlinien der einmuendenden Strasse stossen an die der anderen, an Ecken treffen sich die Randlinien.
+  const pl = d.platz, R0 = MARK.EIN + MARK.RAND / 2;
+  const aufAnderer = (x, z, s) => d.strassen.some(o => { if(o === s) return false;
+    const vx = o.bx - o.ax, vz = o.bz - o.az, l = Math.hypot(vx, vz); if(l < 1) return false;
+    const t = ((x - o.ax) * vx + (z - o.az) * vz) / l, q = Math.abs((x - o.ax) * vz - (z - o.az) * vx) / l;
+    return t > R0 && t < l - R0 && q < o.b / 2 - R0; });
   for(const s of d.strassen){
     const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 8) continue;
     const fx = (s.bx - s.ax) / len, fz = (s.bz - s.az) / len, ux = fz, uz = -fx, y = ISLAND_Y + s.y + MARK.HOCH;
-    // Abschnitte, in denen eine andere Strasse quert (dort keine Linien)
-    const sperr = [];
-    for(const o of d.strassen){ if(o === s) continue;
-      for(let t = 0; t <= len; t += 1){ const x = s.ax + fx * t, z = s.az + fz * t;
-        if(abstandStrecke(x, z, o) < o.b / 2 + MARK.KREUZ){ const l = sperr[sperr.length - 1]; if(l && t - l[1] <= 1.01) l[1] = t; else sperr.push([t, t]); } } }
-    const rampen = (d.sand || []).filter(r => r.art === 'rampe'), pl = d.platz;
-    const frei = (t) => { if(sperr.some(([a, b]) => t >= a - 1 && t <= b + 1)) return false; const x = s.ax + fx * t, z = s.az + fz * t;
-      if(pl && Math.hypot(x - pl.x, z - pl.z) < pl.r + MARK.KREUZ) return false; return !rampen.some(r => abstandStrecke(x, z, r) < r.b / 2 + 0.5); };
-    const linie = (q, w, an, aus) => {                                    // q: Querabstand von der Mitte; an/aus: Strich/Luecke (0 = durchgehend)
-      const ox = ux * q, oz = uz * q; let t = 0;
-      while(t < len){ const l = aus ? an : MARK.STUECK, e = Math.min(len, t + l);
-        let a = t; while(a < e && !frei(a)) a += 0.5;
-        let b = a; while(b < e && frei(b + 0.5)) b += 0.5; if(b > e) b = e;
-        if(b - a > 0.4) quad(s.ax + fx * a + ox, s.az + fz * a + oz, s.ax + fx * b + ox, s.az + fz * b + oz, ux, uz, w, y);
-        t = b > a ? b : e; if(aus && b >= e) t = e + aus; else if(!aus) t = Math.max(t, a + 0.5);
-      }
-    };
-    for(const v of [-1, 1]) linie(v * (s.b / 2 - MARK.EIN), MARK.RAND, 0, 0);
-    linie(0, MARK.MITTE, MARK.STRICH, MARK.LUECKE);
+    const frei = (t, q) => { const x = s.ax + fx * t + ux * q, z = s.az + fz * t + uz * q;
+      if(aufAnderer(x, z, s)) return false;
+      if((d.uebergang || []).some(U => { const t = (x - U.x) * U.ux + (z - U.z) * U.uz; return t > -U.L - 0.5 && t < 1 && Math.abs((x - U.x) * U.uz - (z - U.z) * U.ux) < U.b / 2 + 1; })) return false;   // Erd-Uebergang
+      if(pl && Math.hypot(x - pl.x, z - pl.z) < pl.r + MARK.KREUZ) return false;
+      // Erdwege (Live-Befund 31.12.2026: "die durchgezogenen Linien duerfen an Abzweigungen nicht sein"): wo ein Erdweg auf die Strasse kommt, keine Linie
+      return !(d.sand || []).some(r => abstandStrecke(x, z, r) < r.b / 2 + 0.5); };
+    // freie Abschnitte einer Linie im Querabstand q (Raster 0,25 m, Grenzen genau nachgeschaerft); an einem freien Strassenende hoert sie EIN vorher auf
+    const grenze = (ja, nein, q) => { for(let i = 0; i < 8; i++){ const m = (ja + nein) / 2; if(frei(m, q)) ja = m; else nein = m; } return ja; };
+    const abschnitte = (q) => { const A = [], t0 = MARK.EIN - MARK.RAND / 2, t1 = len - t0, n = Math.ceil((t1 - t0) / 0.25); let a = null, e = 0, vor = t0;
+      for(let i = 0; i <= n; i++){ const t = t0 + (t1 - t0) * i / n;
+        if(frei(t, q)){ if(a === null) a = i ? grenze(t, vor, q) : t; e = t; } else if(a !== null){ A.push([a, grenze(e, t, q)]); a = null; }
+        vor = t; }
+      if(a !== null) A.push([a, e]); return A; };
+    const band = (q, w, a, b) => { for(let t = a; t < b - 0.05; t += MARK.STUECK){ const e = Math.min(b, t + MARK.STUECK);
+      quad(s.ax + fx * t + ux * q, s.az + fz * t + uz * q, s.ax + fx * e + ux * q, s.az + fz * e + uz * q, ux, uz, w, y); } };
+    for(const v of [-1, 1]){ const q = v * (s.b / 2 - MARK.EIN); for(const [a, b] of abschnitte(q)) if(b - a > 0.4) band(q, MARK.RAND, a, b); }
+    // Mittellinie gestrichelt; ein Strich, der an eine Kreuzung stoesst, wird dort gekuerzt
+    const M = abschnitte(0);
+    for(let k = MARK.LUECKE / 2; k < len; k += MARK.STRICH + MARK.LUECKE)
+      for(const [a, b] of M){ const p = Math.max(a, k), e = Math.min(b, k + MARK.STRICH); if(e - p > 0.4) band(0, MARK.MITTE, p, e); }
   }
   if(!P.length) return;
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
