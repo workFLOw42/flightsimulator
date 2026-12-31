@@ -49,7 +49,7 @@ function heimVon(cx, cz, info){
 function netzBauen(cx, cz, info){
   const d = FS.inselwelt && FS.inselwelt.dorfVon ? FS.inselwelt.dorfVon(cx, cz) : null;
   if(!d || !d.strassen.length) return null;
-  const S = d.strassen.map(s => { const ax = info.wx + s.ax, az = info.wz + s.az, l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
+  const S = d.strassen.filter(s => !s.pp).map(s => { const ax = info.wx + s.ax, az = info.wz + s.az, l = Math.hypot(s.bx - s.ax, s.bz - s.az) || 1;
     const ux = (s.bx - s.ax) / l, uz = (s.bz - s.az) / l; return { ax, az, ux, uz, nx: -uz, nz: ux, l, b: s.b, y: ISLAND_Y + (s.y || 0.03), kreuz: [] }; }).filter(s => s.l > 8);
   if(!S.length) return null;
   for(let i = 0; i < S.length; i++) for(let j = i + 1; j < S.length; j++){

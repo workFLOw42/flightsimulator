@@ -346,6 +346,7 @@ hitsBuilding = function(x, y, z){
 // Baumabstand gelten von selbst. r1/r2 sind so gesetzt, dass die Schaetzungen der Engine (KI-Hoehen) ungefaehr passen.
 // Live-Wunsch 30.12.2026 ("die Strassen in den Orten sind zu schmal, wir muessten sie doppelt so breit machen"): Dorf 6 -> 12 m, Stadt 10 -> 20 m;
 // die Haeuser ruecken mit (HAUS_VERSATZ 11 -> 14: Hausfront 9 m von der Mitte, 3 m Gehweg), die Zufahrt laesst am Vorfeld ZUFAHRT_FREI m frei
+const PP_WEG_B = 6;   // Zufahrt zum Feuerwehr-Parkplatz (31.12.2026)
 const STRASSE_B = 12, STADT_STRASSE_B = 20, STADT_STRASSE_BAHN = 14, HAUS_ABST = 15, HAUS_VERSATZ = 14, ZUFAHRT_FREI = 22, PLATZ_R = 13, WEG_B = 8;
 // 31.12.2026: alle Strassen grau mit schwarzer Markierung (Dorf vorher beige)
 const kiesMat = new THREE.MeshLambertMaterial({ color: 0x75797e });
@@ -707,7 +708,18 @@ function sandAnlegen(cx, cz, e, list, o){
         if(ok(q[0], q[1], tx, tz, RING.ZWEIG_B, false, false) && !belegt((q[0] + tx) / 2, (q[1] + tz) / 2) && !quert(q, [tx, tz])){ p = q; break; } }
       if(p){ const A = !erdZiel && amEnde(tx, tz), P = A && zumEnde(p, A, RING.ZWEIG_B, false, (u, v) => !quert(u, v));
         if(A) asphaltWeg(P || [p, [tx, tz]], RING.ZWEIG_B, 0.034, A, !luecke, !!P); else weg([p, [tx, tz]], RING.ZWEIG_B, 0.034, { a: !luecke, e: !!erdZiel }); abzw++; if(luecke) d.ringLuecken = (d.ringLuecken || 0) + 1; }
-    }    d.ring = { laeufe: laeufe.length, punkte: alle.length, spruenge: sprung.length, abzw, ganz };
+    }
+    // Erdweg an der Vorfeld-Ecke (31.12.2026, Live-Wunsch "hier koennte auch eine Sandstrecke losgehen"): verlaengert den Terminal-Weg ueber die
+    // Zufahrt hinaus am Vorfeld entlang, bis er auf einen Erdweg (Ring, Abzweig) trifft oder am Strand auslaeuft
+    if(w){ const dzv = -ez, xv = w.x + s * 1, z0v = o.z0 + dzv * (STRASSE_B / 2 - 1), bv = RING.ZWEIG_B; let ende = null, t = 0;
+      const aufErde = (x, z) => d.sand.some(q => q.art === 'weg' && abstandStrecke(x, z, q) < q.b / 2 - 1);
+      for(t = 6; t <= 400; t += 3){ const x = xv, z = z0v + dzv * t;
+        if(aufErde(x, z)){ ende = [x, z + dzv * 2]; break; }
+        if(Math.hypot(x, z) > R){ ende = [x, z]; break; }
+        if(!frei(x, z, bv / 2 + 0.5, true) || gleis(x, z, bv / 2 + 1) || belegt(x, z)) break; }
+      if(ende && t >= 24) weg([[xv, z0v], ende], bv, 0.034);
+    }
+    d.ring = { laeufe: laeufe.length, punkte: alle.length, spruenge: sprung.length, abzw, ganz };
   }
   // Surfweg: bis in den Sand vor dem Brett
   const sw = SURF_W[e.nr];
@@ -942,6 +954,16 @@ function dorfAnlegen(cx, cz, e, list){
   const fw = list.filter(b => b.dorf && b.dorf.art === 'haus' && Math.abs(Math.abs(b.z - z0) - HAUS_VERSATZ) < 0.01 && (b.x - xi) * side > 0)
     .sort((a, b) => Math.abs(a.x - xi) - Math.abs(b.x - xi))[0];
   if(fw){ fw.dorf.art = 'feuerwehr'; fw.hh = fw.dorf.m.h + 0.5; }
+  // Zufahrt zum Feuerwehr-Parkplatz (31.12.2026, Live-Wunsch "den Parkplatz mit der Strasse verbinden, achtung ggf. Laterne im Weg"): vom
+  // Stellplatz hinter dem Haus (wie auto.js wache: hw + 5,3 hinter der Front) gerade zur naechsten Strasse, kuerzeste freie Richtung. Als Strasse
+  // mit pp: ohne eigene Markierung, ohne Laternen/Wegweiser daran, kein Stadtverkehr; Laternen der anderen Strassen weichen ihr aus.
+  if(fw){ const vz = Math.sign(z0 - fw.z) || 1, P = [fw.x, fw.z - vz * (fw.hw + 5.3)]; let best = null;
+    for(const [ux, uz] of [[1, 0], [-1, 0], [0, -vz]]){
+      for(let t = 4; t <= 40; t += 1){ const x = P[0] + ux * t, z = P[1] + uz * t;
+        if(strassen.some(q => abstandStrecke(x, z, q) < q.b / 2 - 0.5)){ if(!best || t < best.t) best = { t, x, z }; break; }
+        if(!frei(x, z, PP_WEG_B / 2)) break;
+        if(list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + PP_WEG_B / 2 && Math.abs(b.z - z) < (b.hw || 8) + PP_WEG_B / 2)) break; } }
+    if(best) strassen.push({ ax: P[0], az: P[1], bx: best.x, bz: best.z, b: PP_WEG_B, y: 0.0335, pp: true }); }
   sandAnlegen(cx, cz, e, list, { R, side, pk, rl, fuji, xc, xe, z0, lp, lm, weg: fh && fh.weg });   // Sandwege und Schanzen (5c)
 }
 // Stadt: Betonstrassen im Raster zwischen den Tuermen (Engine: STEP 46, Schneise |x| < 26 um die Bahn)
@@ -1014,7 +1036,7 @@ function markierungBauen(g, d){
     const t = ((x - o.ax) * vx + (z - o.az) * vz) / l, q = Math.abs((x - o.ax) * vz - (z - o.az) * vx) / l;
     return t > R0 && t < l - R0 && q < o.b / 2 - R0; });
   for(const s of d.strassen){
-    const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 8) continue;
+    const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 8 || s.pp) continue;   // Parkplatz-Zufahrt: ohne eigene Linien
     const fx = (s.bx - s.ax) / len, fz = (s.bz - s.az) / len, ux = fz, uz = -fx, y = ISLAND_Y + s.y + MARK.HOCH;
     const frei = (t, q) => { const x = s.ax + fx * t + ux * q, z = s.az + fz * t + uz * q;
       if(aufAnderer(x, z, s)) return false;
@@ -1493,6 +1515,7 @@ function wegweiserAnlegen(cx, cz, e, list){
   const d = dorfVon(cx, cz); if(!d || e.godzilla) return;
   const info = islandInfo(cx, cz), S = d.strassen, gesetzt = [];
   for(let i = 0; i < S.length; i++) for(let j = i + 1; j < S.length; j++){
+    if(S[i].pp || S[j].pp) continue;                                   // nicht an der Parkplatz-Zufahrt
     const A = S[i], B = S[j], la = Math.hypot(A.bx - A.ax, A.bz - A.az), lb = Math.hypot(B.bx - B.ax, B.bz - B.az); if(la < 1 || lb < 1) continue;
     const ua = [(A.bx - A.ax) / la, (A.bz - A.az) / la], ub = [(B.bx - B.ax) / lb, (B.bz - B.az) / lb], den = ua[0] * ub[1] - ua[1] * ub[0];
     if(Math.abs(den) < 0.3) continue;
@@ -1566,7 +1589,7 @@ function inselLaternen(cx, cz){
   const d = (islandBuildings(cx, cz), dorfVon(cx, cz)), list = islandBuildings(cx, cz) || [], out = [];
   if(d){
     for(const s of d.strassen){
-      const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 10) continue;
+      const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 10 || s.pp) continue;   // keine Laternen an der Parkplatz-Zufahrt
       const ux = (s.bx - s.ax) / len, uz = (s.bz - s.az) / len, ab = d.beton ? LATERNE.abstStadt : LATERNE.abst;
       let seite = 1;
       for(let t = ab / 2; t < len - 4; t += ab, seite = -seite){

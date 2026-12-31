@@ -32,6 +32,8 @@ const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 // Sand (Live-Wunsch 30.12.2026: "mehr Staub, das Driften sehr viel staerker, ohne dass das Auto komplett ausbricht; bremsen und lenken:
 // quer stellen"): ab AB rutscht das Heck mit (EXTRA), die Fahrtrichtung folgt der Nase nur mit HAFT, hoechstens MAX schraeg (rad).
 // Bremse + Lenken: QUER (fast 90 Grad). Bremsen auf Sand schwaecher (BREMS), Rutschen kostet weniger Tempo (VERLUST).
+// Kuppensprung (31.12.2026): Schwerkraft, Mindesttempo, Steigen ab (m/s) und mindestens so lange (s), Absprung hoechstens, Boden darunter ab (m), Landeschlag ab (m/s)
+const KUPPE = { G: 12, VMIN: 7, VY_AB: 1.5, STEIG_T: 0.12, VY_MAX: 9, AB: 0.12, SCHLAG: 5 };
 const SAND = { AB: 5, EXTRA: 0.75, HAFT: 2.1, MAX: 0.85, BREMS: 0.55, VERLUST: 1.4, QUER: { AB: 2.5, EXTRA: 2.6, HAFT: 0.55, MAX: 1.6 } };
 let _genauAn = false, _imTreffer = false;    // genaue Grenzen an (Auto, zu Fuss) · gerade in der Engine-Pruefung (dort gilt die islandBuildings-Kopie)
 
@@ -198,24 +200,39 @@ const A = { t: 0, osc: null, gain: null, sirT: 0, hoch: true, strahl: null, stra
 FS.auto = A; A.Z = Z;
 const fahrend = () => (eva && eva.rover && eva.rover.userData.autoTyp) ? Z[eva.rover.userData.autoTyp] : null;
 const _stell = new Map();                                     // 'Zelle|Typ' -> Halter in der Inselgruppe
-// Parkplatz (Live-Wunsch 04.11.2026, Vorbild Vorfeld): Betonflaeche unter beiden Stellplaetzen, weisse Linien zwischen und neben den
-// Buchten und vorn eine Querlinie. Lokal zur Insel, laengs der Autos (yaw); flach, keine Grenze.
-const PP = { beton: new THREE.MeshLambertMaterial({ color: 0xc4c4c0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-  linie: new THREE.MeshLambertMaterial({ color: 0xf4f4f4, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), RAND: 1.6, LINIE: 0.18 };
+// Parkplatz (Live-Wunsch 04.11.2026, Vorbild Vorfeld): Flaeche unter beiden Stellplaetzen, Linien zwischen und neben den Buchten und vorn eine
+// Querlinie. Lokal zur Insel, laengs der Autos (yaw); flach, keine Grenze. 31.12.2026 (Live-Wunsch "in Asphaltfarbe, mit Umrandungen, mit der
+// Strasse verbinden"): grau wie die Strassen, schwarze Linien, rundum eine Randlinie mit Luecke, wo die Zufahrt (inselwelt.js, pp) ankommt
+const PP = { beton: new THREE.MeshLambertMaterial({ color: 0x75797e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+  linie: new THREE.MeshLambertMaterial({ color: 0x1c1c1e, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), RAND: 1.6, LINIE: 0.18, EIN: 0.4 };
 function parkplatz(W){
   const F = W.P.feuer, yaw = F.yaw, rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
   // Buchten quer (rechts-Achse): Lage jedes Autos auf dieser Achse, Breite = Auto + RAND_EIN
   const bucht = Object.keys(W.P).map(t => { const P = W.P[t], q = (P.x - F.x) * rx + (P.z - F.z) * rz, l = (P.x - F.x) * fx + (P.z - F.z) * fz;
     return { q, l, h: TYP[t].HALB.b + AU.RAND_EIN }; });
-  const q0 = Math.min(...bucht.map(b => b.q - b.h)), q1 = Math.max(...bucht.map(b => b.q + b.h));
-  const L = Math.max(...Object.keys(W.P).map(t => TYP[t].HALB.l)) + PP.RAND, l0 = Math.min(...bucht.map(b => b.l)) - L, l1 = Math.max(...bucht.map(b => b.l)) + L;
+  let q0 = Math.min(...bucht.map(b => b.q - b.h)), q1 = Math.max(...bucht.map(b => b.q + b.h));
+  const L = Math.max(...Object.keys(W.P).map(t => TYP[t].HALB.l)) + PP.RAND; let l0 = Math.min(...bucht.map(b => b.l)) - L, l1 = Math.max(...bucht.map(b => b.l)) + L;
+  // Zufahrt: Lage im Parkplatz-Rahmen; die Flaeche reicht bis an sie heran
+  const d = FS.inselwelt && FS.inselwelt.dorfVon && FS.inselwelt.dorfVon(W.cx, W.cz), zu = d && d.strassen.find(s => s.pp);
+  let tor = null;
+  if(zu){ const lq = (x, z) => [(x - F.x) * rx + (z - F.z) * rz, (x - F.x) * fx + (z - F.z) * fz], [aq, al] = lq(zu.ax, zu.az), [bq, bl] = lq(zu.bx, zu.bz);
+    const dq = bq - aq, dl = bl - al, h = zu.b / 2;
+    if(Math.abs(dq) > Math.abs(dl)){ q0 = Math.min(q0, aq - 1); q1 = Math.max(q1, aq + 1); l0 = Math.min(l0, al - h - 1); l1 = Math.max(l1, al + h + 1); tor = { seite: dq > 0 ? 'q1' : 'q0', a: al - h, b: al + h }; }
+    else { l0 = Math.min(l0, al - 1); l1 = Math.max(l1, al + 1); q0 = Math.min(q0, aq - h - 1); q1 = Math.max(q1, aq + h + 1); tor = { seite: dl > 0 ? 'l1' : 'l0', a: aq - h, b: aq + h }; } }
   const g = new THREE.Group(); g.position.set(F.x, ISLAND_Y + 0.035, F.z); g.rotation.y = yaw; g.userData.keinKoerper = true; g.userData.deko = true;
-  const flach = (w, d, x, z, m) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.position.set(x, m === PP.linie ? 0.01 : 0, z); o.receiveShadow = true; g.add(o); };
+  const flach = (w, dd, x, z, m) => { if(w <= 0.05 || dd <= 0.05) return; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, dd), m); o.rotation.x = -Math.PI / 2; o.position.set(x, m === PP.linie ? 0.01 : 0, z); o.receiveShadow = true; g.add(o); };
   // lokal: x = rechts (q), z = hinten (-l)
-  flach(q1 - q0 + 1, l1 - l0, (q0 + q1) / 2, -(l0 + l1) / 2, PP.beton);
-  const grenzen = [q0]; bucht.sort((a, b) => a.q - b.q).forEach((b, i, A) => grenzen.push(i < A.length - 1 ? (b.q + b.h + A[i + 1].q - A[i + 1].h) / 2 : q1));
-  for(const q of grenzen) flach(PP.LINIE, l1 - l0 - 0.6, q, -(l0 + l1) / 2, PP.linie);                               // Buchtlinien laengs
-  flach(q1 - q0, PP.LINIE, (q0 + q1) / 2, -(l1 - 0.3), PP.linie);                                                     // Querlinie vorn
+  const Q0 = q0 - 0.5, Q1 = q1 + 0.5;
+  flach(Q1 - Q0, l1 - l0, (Q0 + Q1) / 2, -(l0 + l1) / 2, PP.beton);
+  const grenzen = [q0]; bucht.sort((a, b) => a.q - b.q).forEach((b, i, A) => grenzen.push(i < A.length - 1 ? (b.q + b.h + A[i + 1].q - A[i + 1].h) / 2 : b.q + b.h));
+  const bl0 = Math.min(...bucht.map(b => b.l)) - L, bl1 = Math.max(...bucht.map(b => b.l)) + L;
+  for(const q of grenzen.slice(1, -1)) flach(PP.LINIE, bl1 - bl0 - 0.6, q, -(bl0 + bl1) / 2, PP.linie);              // Buchtlinien laengs (nur zwischen den Buchten, aussen die Randlinie)
+  // Randlinie rundum (EIN innen), Luecke an der Zufahrt
+  const e = PP.EIN, W_ = PP.LINIE;
+  const kante = (seite, a, b, fest) => { const st = tor && tor.seite === seite ? [[a, tor.a], [tor.b, b]] : [[a, b]];
+    for(const [u, v] of st){ const lo = Math.max(a, u), hi = Math.min(b, v); if(hi - lo < 0.3) continue;
+      if(seite[0] === 'q') flach(W_, hi - lo, fest, -(lo + hi) / 2, PP.linie); else flach(hi - lo, W_, (lo + hi) / 2, -fest, PP.linie); } };
+  kante('q0', l0 + e, l1 - e, Q0 + e); kante('q1', l0 + e, l1 - e, Q1 - e); kante('l0', Q0 + e, Q1 - e, l0 + e); kante('l1', Q0 + e, Q1 - e, l1 - e);
   return g;
 }
 const buildIslandAuto = buildIsland;
@@ -728,15 +745,30 @@ function fahren(dt, inp){
     const fx = -Math.sin(a.yaw) * 0.6, fz = -Math.cos(a.yaw) * 0.6;
     if(lageTreffer(g.position.x, g.position.z, a.yaw, T, true) > 0 || (!lageFrei(g.position.x + fx, g.position.z + fz, a.yaw, T) && !lageFrei(g.position.x - fx, g.position.z - fz, a.yaw, T))){
       if(freiSchieben(a, T)){ a.v = 0; a.kurs = a.yaw; } } }
-  g.position.y = evaFootY(g.position.x, g.position.z);
-  neigen(a, T, dt);
+  // Abheben an Kuppen (Live-Wunsch 31.12.2026: "kann man auch springen, wenn man ueber die Steilkurve senkrecht faehrt, von vorne oder hinten"):
+  // das Auto behaelt seine Steiggeschwindigkeit; faellt der Boden schneller weg als die Schwerkraft zieht, fliegt es im Bogen weiter.
+  // Nur nach KUPPE.STEIG_T s Steigen (eine Stufe im Boden ist kein Sprung), ab KUPPE.VMIN, Absprung hoechstens KUPPE.VY_MAX m/s
+  const K = KUPPE, boden = evaFootY(g.position.x, g.position.z), yv = g.position.y;
+  if(a.luft){ a.vy -= K.G * dt; const y = yv + a.vy * dt;
+    if(y <= boden){ g.position.y = boden; a.luft = false;
+      if(a.vy < -K.SCHLAG){ if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.3);
+        if(typeof spurAn === 'function') for(const q of [-1.2, 1.2]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw); try { spurAn(g.position.x + q * c, g.position.z - q * s, boden, 2.4, 10, 0, 0); } catch(e){} } }
+      a.vy = 0; a.steigT = 0; }
+    else g.position.y = y; }
+  else { const ball = yv + (a.vy || 0) * dt - 0.5 * K.G * dt * dt;
+    if(Math.abs(a.v) > K.VMIN && (a.vy || 0) > K.VY_AB && (a.steigT || 0) >= K.STEIG_T && boden < ball - K.AB){
+      a.luft = true; a.vy = Math.min(a.vy, K.VY_MAX); g.position.y = ball; }
+    else { a.vy = klemme((boden - yv) / dt, -30, 30); a.steigT = a.vy > K.VY_AB ? (a.steigT || 0) + dt : 0; g.position.y = boden; } }
+  if(a.luft){ a.neig = (a.neig || 0) + (klemme(Math.atan2(a.vy, Math.max(4, Math.abs(a.v))), -0.6, 0.6) - (a.neig || 0)) * Math.min(1, 4 * dt);
+    g.rotation.order = 'YXZ'; g.rotation.x = a.neig; }
+  else neigen(a, T, dt);
   g.rotation.y = a.yaw; g.visible = true;
   eva.yaw = a.yaw;
   eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
   const kv = a.kurs === undefined ? a.yaw : a.kurs; eva.roverVel.set(-Math.sin(kv) * a.v, 0, -Math.cos(kv) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
-  gleisEinstieg(a, T);                                         // laengs aufs Gleis: einrasten (Gleisfahrt)
+  if(!a.luft) gleisEinstieg(a, T);                                         // laengs aufs Gleis: einrasten (Gleisfahrt)
 }
 // Neigung laengs (Rampen): Boden vorn und hinten
 function neigen(a, T, dt){
@@ -769,7 +801,7 @@ function flugSchritt(a, T, dt){
   eva.roverVel.set((f.x1 - f.x0) / f.T, 0, (f.z1 - f.z0) / f.T);
   evaKmh += (f.D / f.T * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   if(u < 1) return;
-  a.flug = null; a.v = Math.min(a.v, T.VMAX) * 0.85; a.neig = 0; g.rotation.x = 0; a.roll = 0; g.rotation.z = 0;
+  a.flug = null; a.luft = false; a.vy = 0; a.steigT = 0; a.v = Math.min(a.v, T.VMAX) * 0.85; a.neig = 0; g.rotation.x = 0; a.roll = 0; g.rotation.z = 0;
   if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.35);
   if(typeof spurAn === 'function') for(const q of [-1.2, 1.2]) for(const l of [-2, 0, 2]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
     try { spurAn(g.position.x + q * c + l * s, g.position.z - q * s + l * c, g.position.y, 2.6, 12, 0, 0); } catch(e){} }
