@@ -347,8 +347,9 @@ hitsBuilding = function(x, y, z){
 // Live-Wunsch 30.12.2026 ("die Strassen in den Orten sind zu schmal, wir muessten sie doppelt so breit machen"): Dorf 6 -> 12 m, Stadt 10 -> 20 m;
 // die Haeuser ruecken mit (HAUS_VERSATZ 11 -> 14: Hausfront 9 m von der Mitte, 3 m Gehweg), die Zufahrt laesst am Vorfeld ZUFAHRT_FREI m frei
 const STRASSE_B = 12, STADT_STRASSE_B = 20, STADT_STRASSE_BAHN = 14, HAUS_ABST = 15, HAUS_VERSATZ = 14, ZUFAHRT_FREI = 22, PLATZ_R = 13, WEG_B = 8;
-const kiesMat = new THREE.MeshLambertMaterial({ color: 0xb8ab90 });
-const betonMat = new THREE.MeshLambertMaterial({ color: 0x8e9297 });
+// 31.12.2026: alle Strassen grau mit schwarzer Markierung (Dorf vorher beige)
+const kiesMat = new THREE.MeshLambertMaterial({ color: 0x75797e });
+const betonMat = new THREE.MeshLambertMaterial({ color: 0x6e7277 });
 const platzMat = new THREE.MeshLambertMaterial({ color: 0xcfc5ae });
 const _dorfCache = new Map();                            // Zelle -> { strassen: [{ ax, az, bx, bz, b, y }], platz: { x, z, r } | null, beton }
 function dorfVon(cx, cz){ return _dorfCache.get(cx + ',' + cz) || null; }
@@ -696,6 +697,42 @@ function stadtSchanze(cx, cz, e, list){
     return;
   }
 }
+// Fahrbahnmarkierung (Live-Wunsch 31.12.2026, Vorlage: Foto Landstrasse): durchgehende Randlinien und gestrichelte Mittellinie,
+// an Kreuzungen (wo eine andere Strasse quert) unterbrochen. Eine Geometrie je Insel, Stuecke hoechstens MARK.STUECK m (gekruemmter Horizont).
+const MARK = { RAND: 0.18, MITTE: 0.15, EIN: 0.5, STRICH: 3, LUECKE: 5, KREUZ: 1, STUECK: 6, HOCH: 0.012 };
+const markMat = new THREE.MeshLambertMaterial({ color: 0x1c1c1e });   // schwarz auf grau (Wunsch: Strassen heller als auf dem Foto)
+function markierungBauen(g, d){
+  const P = [], quad = (ax, az, bx, bz, ux, uz, w, y) => {               // Band von a nach b, Breite w, quer (ux, uz)
+    const hx = ux * w / 2, hz = uz * w / 2;
+    P.push(ax - hx, y, az - hz, bx - hx, y, bz - hz, bx + hx, y, bz + hz,  ax - hx, y, az - hz, bx + hx, y, bz + hz, ax + hx, y, az + hz);   // Normale nach oben
+  };
+  for(const s of d.strassen){
+    const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 8) continue;
+    const fx = (s.bx - s.ax) / len, fz = (s.bz - s.az) / len, ux = fz, uz = -fx, y = ISLAND_Y + s.y + MARK.HOCH;
+    // Abschnitte, in denen eine andere Strasse quert (dort keine Linien)
+    const sperr = [];
+    for(const o of d.strassen){ if(o === s) continue;
+      for(let t = 0; t <= len; t += 1){ const x = s.ax + fx * t, z = s.az + fz * t;
+        if(abstandStrecke(x, z, o) < o.b / 2 + MARK.KREUZ){ const l = sperr[sperr.length - 1]; if(l && t - l[1] <= 1.01) l[1] = t; else sperr.push([t, t]); } } }
+    const rampen = (d.sand || []).filter(r => r.art === 'rampe'), pl = d.platz;
+    const frei = (t) => { if(sperr.some(([a, b]) => t >= a - 1 && t <= b + 1)) return false; const x = s.ax + fx * t, z = s.az + fz * t;
+      if(pl && Math.hypot(x - pl.x, z - pl.z) < pl.r + MARK.KREUZ) return false; return !rampen.some(r => abstandStrecke(x, z, r) < r.b / 2 + 0.5); };
+    const linie = (q, w, an, aus) => {                                    // q: Querabstand von der Mitte; an/aus: Strich/Luecke (0 = durchgehend)
+      const ox = ux * q, oz = uz * q; let t = 0;
+      while(t < len){ const l = aus ? an : MARK.STUECK, e = Math.min(len, t + l);
+        let a = t; while(a < e && !frei(a)) a += 0.5;
+        let b = a; while(b < e && frei(b + 0.5)) b += 0.5; if(b > e) b = e;
+        if(b - a > 0.4) quad(s.ax + fx * a + ox, s.az + fz * a + oz, s.ax + fx * b + ox, s.az + fz * b + oz, ux, uz, w, y);
+        t = b > a ? b : e; if(aus && b >= e) t = e + aus; else if(!aus) t = Math.max(t, a + 0.5);
+      }
+    };
+    for(const v of [-1, 1]) linie(v * (s.b / 2 - MARK.EIN), MARK.RAND, 0, 0);
+    linie(0, MARK.MITTE, MARK.STRICH, MARK.LUECKE);
+  }
+  if(!P.length) return;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, markMat); m.receiveShadow = true; g.add(m);
+}
 function strassenBauen(g, cx, cz){
   const d = dorfVon(cx, cz); if(!d) return;
   const mat = d.beton ? betonMat : kiesMat;
@@ -708,6 +745,7 @@ function strassenBauen(g, cx, cz){
     m.rotation.y = Math.atan2(s.bx - s.ax, s.bz - s.az);
     m.receiveShadow = true; g.add(m);
   }
+  markierungBauen(g, d);
   if(d.platz){
     const p = new THREE.Mesh(new THREE.RingGeometry(0, d.platz.r, 24, 2).rotateX(-Math.PI / 2), platzMat);
     p.position.set(d.platz.x, ISLAND_Y + 0.04, d.platz.z); p.receiveShadow = true; g.add(p);

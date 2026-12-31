@@ -695,7 +695,17 @@ function fahren(dt, inp){
   const rutscht = (D || sand) && Math.abs(schief) > 0.12, sandStaub = sand && Math.abs(a.v) > 3;   // auf Sand staubt es immer
   if((rutscht || sandStaub) && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
     if(a.staubT <= 0){ a.staubT = rutscht ? (sand ? 0.04 : 0.06) : 0.1; const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
-      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, sand ? 2.3 : 1.6, a.v, -bx, -bz); } catch(e){} } } }
+      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, sand ? 2.3 : 1.6, a.v, -bx, -bz); } catch(e){} }
+      // Drift (Live-Wunsch 31.12.2026: "beim Driften auch seitwaerts richtig stauben"): grosse Wolken an den Hinterraedern, die mit der Querbewegung
+      // nach aussen fliegen (Geschwindigkeit quer zur Nase)
+      if(rutscht) try { const vx = -Math.sin(kurs) * a.v, vz = -Math.cos(kurs) * a.v, fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), l = vx * fx + vz * fz,
+          qx = vx - fx * l, qz = vz - fz * l, ql = Math.hypot(qx, qz);
+        if(ql > 1.5) for(const q of [-1, 1]){ const x = g.position.x + q * c + s * 1.4, z = g.position.z - q * s + c * 1.4, art = untergrundFuer(x, z, g.position.y, 2.5);
+          if(!art || art === 'wasser') continue;
+          staubPuff(x, evaFootY(x, z), z, art, sand ? 3 : 2.2, 1);
+          let best = null, bd = 9; for(const p of spuren.staub){ if(p.alter !== 0) continue; const dd = (p.sp.position.x - x) ** 2 + (p.sp.position.z - z) ** 2; if(dd < bd){ bd = dd; best = p; } }
+          if(best){ const k = 0.55 + Math.random() * 0.35; best.dx = qx * k; best.dz = qz * k; best.dauer *= 1.4; best.s1 *= 1.5; } }
+      } catch(e){} } }
   // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
