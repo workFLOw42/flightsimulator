@@ -22,7 +22,7 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 
 const TYP = {
   feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
-  porsche: { VMAX: 100 / 3.6, ACC: 5.5, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
+  porsche: { VMAX: 150 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
@@ -488,7 +488,7 @@ let _schubAlt = 0;
 // Auf der Bruecke kraeftig lenken (Live-Wunsch 31.12.2026: "ins Wasser platschen darf man schon, es darf auch Platsch machen"): das Auto
 // springt seitlich hinunter, faellt ins Meer (Ringe, Spritzer, Platsch-Ton), taucht kurz ein und steht dann wieder an derselben Stelle
 // auf der Bruecke (GL.WIEDER s nach dem Aufschlag).
-const GL = { QUER: 1.8, PARALLEL: 0.9, V_AB: 1, RAUS_LENK: 0.7, RAUS_T: 0.35, Y: 0.4, SEIT: 7, HOCH: 4, G: 9.81, WIEDER: 1.6, SINK: 2.5 };
+const GL = { QUER: 1.2, PARALLEL: 0.96, V_AB: 1, RAUS_LENK: 0.35, RAUS_T: 0.15, Y: 0.4, KAM_HINTEN: 14, KAM_Y: 3.2, SEIT: 7, HOCH: 4, G: 9.81, WIEDER: 1.6, SINK: 2.5 };   // 31.12.: leichter herunter, weniger leicht drauf
 // Platsch: kurzes Rauschen, Tiefpass faellt von hell nach dumpf (kein Platsch-Ton in sounds.js)
 let _platschBuf = null;
 function platschTon(staerke){
@@ -594,8 +594,13 @@ updateCamera = function(){
     const a = fahrend();
     if(a && a.gleis && locale === 'earth'){
       if(FS.zug && FS.zug.g) FS.zug.g.visible = false;
-      const p = glPunkt(gleisRing(), a.gleis.s);
-      if(p.typ === 'erde' && (isOnLand(camera.position.x, camera.position.z) || isOnBeach(camera.position.x, camera.position.z)) && camera.position.y < ISLAND_Y + 16){
+      const R = gleisRing(), p = glPunkt(R, a.gleis.s), G = a.gleis;
+      // Glastunnel im Meer (Live-Befund 31.12.2026: "je nach Tiefe sieht man nur das Meer"): Kamera IN der Roehre (Radius 4,6 m, Mitte 2,2 m
+      // ueber dem Gleis), GL.KAM_HINTEN m hinter dem Auto entlang der Strecke, Blick aufs Auto und voraus
+      if(p.typ === 'glas' && !G.fall){
+        const DS = FS.bahn.DS, h = glPunkt(R, G.s - G.dir * GL.KAM_HINTEN / DS), v = glPunkt(R, G.s + G.dir * 8 / DS);
+        camera.position.set(h.x + G.ox, h.y + GL.KAM_Y, h.z + G.oz); camera.up.set(0, 1, 0); camera.lookAt(v.x + G.ox, v.y + 1.2, v.z + G.oz);
+      } else if(p.typ === 'erde' && (isOnLand(camera.position.x, camera.position.z) || isOnBeach(camera.position.x, camera.position.z)) && camera.position.y < ISLAND_Y + 16){
         camera.position.y = ISLAND_Y + 16; camera.lookAt(a.g.position.x, a.g.position.y, a.g.position.z); }
     }
   } catch(e){ console.warn('Gleisfahrt:', e); }
