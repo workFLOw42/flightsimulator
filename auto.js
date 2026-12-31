@@ -22,7 +22,7 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 
 const TYP = {
   feuer:   { VMAX: 50 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
-  porsche: { VMAX: 150 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
+  porsche: { VMAX: 100 / 3.6, VMAX_GLEIS: 200 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
@@ -562,7 +562,7 @@ function gleisSchritt(a, T, dt, inp){
   const L = gleisRing(), G = a.gleis, g = a.g, th = state.throttle, DS = FS.bahn.DS;
   if(G.fall) return gleisFall(a, T, dt);
   if(th < -0.01){ if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * dt); else a.v = Math.max(-T.RUECK, a.v - T.ACC * 0.6 * dt); }
-  else { const ziel = klemme(th, 0, 1) * T.VMAX, dv = ziel - a.v; a.v += Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 && a.v >= 0 ? T.ACC : a.v < 0 ? T.BREMS : T.VERZ) * dt); }
+  else { const ziel = klemme(th, 0, 1) * (T.VMAX_GLEIS || T.VMAX), dv = ziel - a.v; a.v += Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 && a.v >= 0 ? T.ACC : a.v < 0 ? T.BREMS : T.VERZ) * dt); }   // 31.12.: Porsche auf Land 100, auf Schienen 200 km/h
   G.s += G.dir * a.v * dt / DS; G.s = ((G.s % L.length) + L.length) % L.length;
   const p = glPunkt(L, G.s), ul = Math.hypot(p.ux, p.uz) || 1, ux = p.ux / ul * G.dir, uz = p.uz / ul * G.dir;
   g.position.set(p.x + G.ox, p.y + GL.Y, p.z + G.oz);
@@ -585,7 +585,7 @@ function gleisSchritt(a, T, dt, inp){
   }
   if((p.typ === 'boden' || p.typ === 'kunst') && Math.abs(lenk) > GL.RAUS_LENK && Math.abs(g.position.y - GL.Y - evaFootY(g.position.x, g.position.z)) < 1.2){
     G.rausT += dt;
-    if(G.rausT > GL.RAUS_T){ a.gleis = null; a.gleisSperre = true; g.position.y = evaFootY(g.position.x, g.position.z); a.yaw -= Math.sign(lenk) * 0.5; a.kurs = a.yaw; g.rotation.y = a.yaw; }
+    if(G.rausT > GL.RAUS_T){ a.gleis = null; a.gleisSperre = true; a.v = Math.min(a.v, T.VMAX); g.position.y = evaFootY(g.position.x, g.position.z); a.yaw -= Math.sign(lenk) * 0.5; a.kurs = a.yaw; g.rotation.y = a.yaw; }
   } else G.rausT = 0;
 }
 // Erdtunnel von innen (Live-Wunsch 31.12.2026: "im Erdtunnel auch die Kamera hinters Auto"): bahn.js zeichnet im Erdtunnel nichts
