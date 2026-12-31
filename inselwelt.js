@@ -2086,7 +2086,7 @@ const BESATZ = {
   asien: [['panda', 3], ['shiba', 2], ['godzi', 3]],
   wueste: [['kamel', 3], ['lama', 3]],
 };
-const TIER_SICHT = 450, TIER_ANIM = 260;
+const TIER_SICHT = 450, TIER_ANIM = 260, TIER_SAND_ABST = 3;                     // Abstand zu Rallywegen (m)
 const tierVorlagen = {};
 function tierVorlage(art){
   const T = TIERE[art], v = tierVorlagen[art];
@@ -2120,6 +2120,7 @@ const tiere = [];                                         // { art, g, mx, acts,
 // Freie Stelle fuer ein Landtier (lokal): Insel, nicht Bahn/Vorfeld/See/Haus/Baum/Strasse
 function tierFrei(cx, cz, info, x, z, ort){
   const r = Math.hypot(x, z), R = info.radius;
+  if(aufSandLokal(dorfVon(cx, cz), x, z, TIER_SAND_ABST)) return false;               // nie auf Rallywegen, Rampen, Oval (Live-Wunsch 31.12.2026)
   if(ort === 'strand') return r > R * 1.01 && r < R * 1.09;
   if(r > R * 0.88 || Math.abs(x) < 40) return false;                             // nicht auf Bahn, Rollweg und Anflug (04.11.2026)
   const pk = parkLocal(cx, cz); if(pk && inParkLocal(pk, x, z, 12)) return false;
@@ -2203,7 +2204,8 @@ function tiereSchritt(dt){
       if(t.warte <= 0){
         if(!t.T.lauf || !t.T.v){ t.warte = 4 + Math.random() * 6; t.g.rotation.y += (Math.random() - 0.5) * 1.2; tierClip(t, t.T.steh); continue; }
         const a = Math.random() * Math.PI * 2, s = 5 + Math.random() * 14, x = t.g.position.x + Math.cos(a) * s, z = t.g.position.z + Math.sin(a) * s;
-        if(tierFrei(t.cx, t.cz, t.info, x, z, t.T.ort) && tierFrei(t.cx, t.cz, t.info, (x + t.g.position.x) / 2, (z + t.g.position.z) / 2, t.T.ort)){
+        const px = t.g.position.x, pz = t.g.position.z, weg = [1, 0.75, 0.5, 0.25].every(f => tierFrei(t.cx, t.cz, t.info, px + (x - px) * f, pz + (z - pz) * f, t.T.ort));
+        if(weg){
           t.ziel = { x, z }; tierClip(t, t.T.lauf);
         } else t.warte = 1 + Math.random() * 2;
       }
@@ -2556,6 +2558,8 @@ FS.inselwelt = { wegweiserZiele, namensSchild, wuesteMat, STECKBRIEF, BAUM, inse
 FS.inselwelt.neuRechnen = () => { for(const c of [_bldgCache, _rockCache, _xwpCache, _parkCache]) c.clear();
   _baumCache.clear(); _dorfCache.clear(); _laternenCache.clear(); _seeCache.clear(); refreshIslands(); };
 // Konsole: FS_NEU.tierInfo() – wie viele Tiere je Art in der Welt sind und wie viele Vorlagen geladen
+// Rallyweg oder Rampe unter einem Weltpunkt, mit Rand (stadtleben.js: Hunde nicht auf die Wege)
+FS.inselwelt.aufRally = (x, z, rand) => { const h = dorfHier(x, z); return !!h && aufSandLokal(h.d, h.lx, h.lz, rand || 0); };
 FS.tiere = tiere;                                          // fuer auto.js (das Feuerwehrauto haelt vor Tieren)
 FS.tierInfo = () => { const n = {}; for(const t of tiere) n[t.art] = (n[t.art] || 0) + 1; return { tiere: n, vorlagen: Object.keys(tierVorlagen).filter(k => tierVorlagen[k].tpl) }; };
 })();

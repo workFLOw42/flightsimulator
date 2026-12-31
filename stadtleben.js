@@ -147,6 +147,8 @@ function tierSchritt(netz, w, dt){
   if(d < 0.01) return;
   const schritt = Math.min(d, Math.max(w.v * 1.6, d * 3) * dt), nx = a.x + dx / d * schritt, nz = a.z + dz / d * schritt;
   if(imWeg(nx, nz, R_TIER + 0.35) || imAuto(nx, nz, R_TIER)) return;
+  // nie auf einen Rallyweg (Live-Wunsch 31.12.2026 "keine Tiere auf den Rally-Strecken"): am Rand warten, bis der Mensch weiter ist
+  const SA = FS.inselwelt && FS.inselwelt.aufRally; if(SA && SA(nx, nz, 0.5) && !SA(a.x, a.z, 0.5)) return;
   a.x = nx; a.z = nz; a.y = z.y;
 }
 // Feuerwehrauto: Fahrbahnmitte plus Spur (rechts in Fahrtrichtung), weich auf die neue Spur nach dem Abbiegen
@@ -231,12 +233,16 @@ function blaulicht(a){                                     // wie bei der Feuerw
 }
 // a) harte Grenzen fuer die eigene Figur: Menschen und Tiere als Kreis, das Auto als gedrehtes Rechteck (nur in Bodennaehe)
 const hitsBuildingStadt = hitsBuilding;
+// Nur so hoch wie die Figur/das Tier selbst (Live-Wunsch 31.12.2026: "ueber ein Tier springen sollte moeglich sein, die Grenze ist nur so hoch
+// wie das Tier selber"): geprueft wird in Hoehe y = Fuesse + 1 m (Engine-Regel), gesperrt nur, solange die Fuesse unter dem Scheitel sind.
+const hoeheVon = (o) => o.userData.hoch || (o.userData.hoch = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()).y || 1);
 hitsBuilding = function(x, y, z){
   if(hitsBuildingStadt.apply(this, arguments)) return true;
   if(!leben.key || !eva || y > ISLAND_Y + 4) return false;
+  const fuss = y - 1;
   for(const w of leben.geher){
-    if(Math.hypot(x - w.g.position.x, z - w.g.position.z) < R_MENSCH) return true;
-    if(w.tier && Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER) return true;
+    if(Math.hypot(x - w.g.position.x, z - w.g.position.z) < R_MENSCH && fuss < w.g.position.y + hoeheVon(w.g)) return true;
+    if(w.tier && Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER && fuss < w.tier.position.y + hoeheVon(w.tier)) return true;
   }
   for(const a of leben.autos){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
     const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < a.H.b && Math.abs(lz) < a.H.l) return true; }

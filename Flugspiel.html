@@ -7962,7 +7962,7 @@ function updateEva(dt, inp){
     // Häuser, die es gar nicht gibt. Auf dem Mars landet man um (0,0), und Zelle (0,0) ist immer
     // die Startinsel mit acht Gebäuden: jeder Schritt war blockiert.
     const free = (x,z)=> evaSolid(x,z) &&
-      (locale !== 'earth' || !hitsBuilding(x, evaFootY(x,z)+1, z, false));
+      (locale !== 'earth' || !hitsBuilding(x, Math.max(evaFootY(x,z), g.position.y)+1, z, false));   // 31.12.2026: in der echten Hoehe (ueber ein Tier springen)
     if(free(nx, nz)){ g.position.x = nx; g.position.z = nz; }
     else if(free(nx, g.position.z)) g.position.x = nx;
     else if(free(g.position.x, nz)) g.position.z = nz;
