@@ -694,19 +694,20 @@ function fahren(dt, inp){
   const nx = g.position.x - Math.sin(kurs) * a.v * dt, nz = g.position.z - Math.cos(kurs) * a.v * dt;
   const rutscht = (D || sand) && Math.abs(schief) > 0.12, sandStaub = sand && Math.abs(a.v) > 3;   // auf Sand staubt es immer
   if((rutscht || sandStaub) && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
-    if(a.staubT <= 0){ a.staubT = rutscht ? (sand ? 0.04 : 0.06) : 0.1; const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
-      for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, sand ? 2.3 : 1.6, a.v, -bx, -bz); } catch(e){} }
-      // Drift (Live-Wunsch 31.12.2026: "beim Driften auch seitwaerts richtig stauben"): grosse Wolken an den Hinterraedern, die mit der Querbewegung
-      // nach aussen fliegen (Geschwindigkeit quer zur Nase)
-      if(rutscht) try { const vx = -Math.sin(kurs) * a.v, vz = -Math.cos(kurs) * a.v, fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), l = vx * fx + vz * fz,
-          qx = vx - fx * l, qz = vz - fz * l, ql = Math.hypot(qx, qz);
-        if(ql > 1.5) for(const q of [-1, 1]){ const x = g.position.x + q * c + s * 1.4, z = g.position.z - q * s + c * 1.4, art = untergrundFuer(x, z, g.position.y, 2.5);
+    if(a.staubT <= 0){ a.staubT = rutscht ? (sand ? 0.04 : 0.06) : (sand ? 0.06 : 0.1); const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
+      if(!sand) for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, 1.6, a.v, -bx, -bz); } catch(e){} }
+      // Rally-Staub (Live-Wunsch 31.12.2026: "es sollte doller stauben und in den Kurven ordentlich Staub nach aussen werfen", vorher schon
+      // "beim Driften seitwaerts"): grosse Wolken an den Hinterraedern, die mit der Querbewegung (Rutschen) und in Kurven nach aussen fliegen
+      if(sand || rutscht) try { const vx = -Math.sin(kurs) * a.v, vz = -Math.cos(kurs) * a.v, fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), l = vx * fx + vz * fz,
+          qx = vx - fx * l, qz = vz - fz * l, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
+        const dreh = (nyaw - a.yaw) / Math.max(dt, 1e-3), aus = klemme(dreh * Math.abs(a.v) * 0.55, -10, 10);   // Linkskurve (dreh > 0): nach rechts
+        const ox = qx * 0.7 + rx * aus, oz = qz * 0.7 + rz * aus, gross = sand ? 1.7 + Math.min(1.3, Math.abs(a.v) / 18) : 1.5;
+        if(sand || Math.hypot(ox, oz) > 1.5) for(const q of [-1, 1]){ const x = g.position.x + q * c + s * 1.4, z = g.position.z - q * s + c * 1.4, art = untergrundFuer(x, z, g.position.y, 2.5);
           if(!art || art === 'wasser') continue;
-          staubPuff(x, evaFootY(x, z), z, art, sand ? 3 : 2.2, 1);
+          staubPuff(x, evaFootY(x, z), z, art, 3, 1);
           let best = null, bd = 9; for(const p of spuren.staub){ if(p.alter !== 0) continue; const dd = (p.sp.position.x - x) ** 2 + (p.sp.position.z - z) ** 2; if(dd < bd){ bd = dd; best = p; } }
-          if(best){ const k = 0.55 + Math.random() * 0.35; best.dx = qx * k; best.dz = qz * k; best.dauer *= 1.4; best.s1 *= 1.5; } }
-      } catch(e){} } }
-  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
+          if(best){ const k = 0.55 + Math.random() * 0.4; best.dx = ox * k - fx * a.v * 0.1; best.dz = oz * k - fz * a.v * 0.1; best.dauer *= sand ? 1.8 : 1.4; best.s1 *= gross; best.hoch *= 1.6; } }
+      } catch(e){} } }  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
   const x0 = g.position.x, z0 = g.position.z;
@@ -740,11 +741,11 @@ function fahren(dt, inp){
 // Neigung laengs (Rampen): Boden vorn und hinten
 function neigen(a, T, dt){
   const g = a.g, l = T.HALB.l * 0.8, fx = -Math.sin(a.yaw) * l, fz = -Math.cos(a.yaw) * l;
-  const ziel = klemme(Math.atan2(evaFootY(g.position.x + fx, g.position.z + fz) - evaFootY(g.position.x - fx, g.position.z - fz), 2 * l), -0.45, 0.45);
+  const ziel = klemme(Math.atan2(evaFootY(g.position.x + fx, g.position.z + fz) - evaFootY(g.position.x - fx, g.position.z - fz), 2 * l), -0.6, 0.6);
   a.neig = (a.neig || 0) + (ziel - (a.neig || 0)) * Math.min(1, 10 * dt);
   // quer (Steilkurve, 31.12.2026): Boden rechts und links, rechts hoeher -> rotation.z positiv
   const b = T.HALB.b, sx = Math.cos(a.yaw) * b, sz = -Math.sin(a.yaw) * b;
-  const rz = klemme(Math.atan2(evaFootY(g.position.x + sx, g.position.z + sz) - evaFootY(g.position.x - sx, g.position.z - sz), 2 * b), -0.5, 0.5);
+  const rz = klemme(Math.atan2(evaFootY(g.position.x + sx, g.position.z + sz) - evaFootY(g.position.x - sx, g.position.z - sz), 2 * b), -0.8, 0.8);
   a.roll = (a.roll || 0) + (rz - (a.roll || 0)) * Math.min(1, 10 * dt);
   g.rotation.order = 'YXZ'; g.rotation.x = a.neig; g.rotation.z = a.roll;
 }
