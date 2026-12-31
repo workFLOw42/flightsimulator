@@ -337,6 +337,11 @@ function einsteigen(N){
 function aussteigen(){
   const a = fahrend(); if(!a) return false;
   if(Math.abs(a.v) > AU.STEHT) return false;                  // nur im Stand
+  // auf dem Gleis: auf der Insel normal (dann vom Gleis); auf der Bruecke springt die Figur ins Meer (Live-Wunsch 31.12.2026: "die Figur kann
+  // ja schwimmen"), das Auto bleibt oben stehen; im Tunnel nicht
+  let brueckeY = null;
+  if(a.gleis){ const p = glPunkt(gleisRing(), a.gleis.s); if(a.gleis.fall || p.typ === 'glas' || p.typ === 'erde') return false;
+    if(p.typ === 'bruecke') brueckeY = a.g.position.y + 0.5; else a.gleis = null; }
   const H = TYP[a.typ].HALB, c = Math.cos(a.yaw), s = Math.sin(a.yaw), p = a.g.position;   // rechts = (cos, -sin), vorn = (-sin, -cos)
   let ex = null, ez = null;
   // q = nach rechts, l = nach vorn: zuerst links vorn (Fahrertuer), dann rechts, hinten, vorn
@@ -348,6 +353,8 @@ function aussteigen(){
   a.faehrt = false; a.v = 0;
   eva.rover = null; eva.roverVel = null;
   eva.group.position.set(ex, evaFootY(ex, ez), ez); eva.group.visible = true; eva.vy = 0; eva.onGround = true;
+  if(brueckeY !== null){ const H2 = TYP[a.typ].HALB, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);           // seitlich neben der Fahrbahn, faellt
+    eva.group.position.set(p.x - rx * (H2.b + 6), brueckeY, p.z - rz * (H2.b + 6)); eva.vy = 2; eva.onGround = false; }
   state.throttle = 0;
   FS.leineFrei = true;                                         // nach einer langen Fahrt: EVA-Leine kurz um die Figur (hafen.js)
   strahlAus(); sireneAus(); blaulicht(a.g, false, 0);
@@ -473,10 +480,132 @@ function freiSchieben(a, T){
   return false;
 }
 let _schubAlt = 0;
+// ---- Auf dem Gleis von Insel zu Insel (Live-Wunsch 31.12.2026: "Joshi versucht es dauernd") ---------------------------------------
+// Faehrt das Auto laengs auf dem Ring-Gleis (hoechstens GL.QUER m daneben, Nase fast parallel, in Fahrt), rastet es ein und faehrt wie
+// ein Schienenfahrzeug: Gas/Bremse wie sonst, Lenken nicht – ueber die Bruecken, durch die Glas- und Erdtunnel, durch die Bahnhoefe,
+// in beide Richtungen. Herunter: auf einer Insel (Gleis an der Oberflaeche) GL.RAUS_T s lang kraeftig lenken. Solange ein Auto auf dem
+// Gleis ist, ist der Zug weg (er wartet sonst am Bahnhof der Insel und stuende im Weg). Kamera im Erdtunnel ueber dem Boden (wie zug.js).
+// Auf der Bruecke kraeftig lenken (Live-Wunsch 31.12.2026: "ins Wasser platschen darf man schon, es darf auch Platsch machen"): das Auto
+// springt seitlich hinunter, faellt ins Meer (Ringe, Spritzer, Platsch-Ton), taucht kurz ein und steht dann wieder an derselben Stelle
+// auf der Bruecke (GL.WIEDER s nach dem Aufschlag).
+const GL = { QUER: 1.8, PARALLEL: 0.9, V_AB: 1, RAUS_LENK: 0.7, RAUS_T: 0.35, Y: 0.4, SEIT: 7, HOCH: 4, G: 9.81, WIEDER: 1.6, SINK: 2.5 };
+// Platsch: kurzes Rauschen, Tiefpass faellt von hell nach dumpf (kein Platsch-Ton in sounds.js)
+let _platschBuf = null;
+function platschTon(staerke){
+  if(typeof audioCtx === 'undefined' || !audioCtx || audioCtx.state !== 'running' || (typeof soundOn !== 'undefined' && !soundOn)) return;
+  const sr = audioCtx.sampleRate, n = Math.floor(sr * 1.1);
+  if(!_platschBuf){ _platschBuf = audioCtx.createBuffer(1, n, sr); const d = _platschBuf.getChannelData(0); for(let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.2); }
+  const q = audioCtx.createBufferSource(), f = audioCtx.createBiquadFilter(), g = audioCtx.createGain(), t = audioCtx.currentTime;
+  q.buffer = _platschBuf; f.type = 'lowpass'; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(260, t + 0.9);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9 * staerke, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
+  q.connect(f); f.connect(g); g.connect(audioCtx.destination); q.start(t); q.stop(t + 1.1);
+}
+function gleisFall(a, T, dt){
+  const G = a.gleis, F = G.fall, g = a.g;
+  F.t += dt;
+  if(!F.platsch){
+    F.vy -= GL.G * dt; g.position.x += F.vx * dt; g.position.z += F.vz * dt; g.position.y += F.vy * dt;
+    a.neig = klemme(a.neig + 0.6 * dt, -0.9, 0.9); g.rotation.z += F.dreh * dt;
+    const wasser = isOpenWater(g.position.x, g.position.z), boden = wasser ? seaYAt(g.position.x, g.position.z, 0) : evaFootY(g.position.x, g.position.z);
+    if(g.position.y <= boden){ F.platsch = F.t; F.unten = boden;
+      if(wasser){ try { wasserRing(g.position.x, g.position.z, 3.5, 1); setTimeout(() => wasserRing(g.position.x, g.position.z, 2.5, 0.8), 260); wasserTropfen(g.position.x, g.position.z, 3.5, 1, 40); } catch(e){} platschTon(1); }
+      else if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.5); }
+  } else {
+    g.position.y = Math.max(F.unten - 3, g.position.y - GL.SINK * dt);                      // taucht ein
+    if(F.t - F.platsch > GL.WIEDER){                                                         // wieder auf der Bruecke
+      G.fall = null; a.v = 0; g.rotation.z = 0; a.neig = 0;
+      const p = glPunkt(gleisRing(), G.s); g.position.set(p.x + G.ox, p.y + GL.Y, p.z + G.oz);
+      if(typeof flashFade === 'function') flashFade(0.3);
+    }
+  }
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.visible = true;
+  eva.group.position.set(g.position.x, Math.max(g.position.y, ISLAND_Y) + T.SITZ, g.position.z); eva.group.visible = false;
+  eva.roverVel.set(F.vx, 0, F.vz); evaKmh += (Math.hypot(F.vx, F.vz, F.vy) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
+}
+const gleisRing = () => FS.bahn && FS.bahn.LINIEN && FS.bahn.LINIEN.ring;
+const glUmlauf = (d) => { const TK = FS.bahn.TK; return d - Math.round(d / TK) * TK; };
+function glPunkt(L, s){
+  const n = L.length; let i = Math.floor(s); const f = s - i; i = ((i % n) + n) % n;
+  const a = L[i], b = L[(i + 1) % n];
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, ux: a.ux + (b.ux - a.ux) * f, uz: a.uz + (b.uz - a.uz) * f, typ: f < 0.5 ? a.typ : b.typ };
+}
+// naechster Ringpunkt (Index, Abstand, Kachelkopie) – nur gerufen, wenn das Auto schon auf einem Gleis an der Oberflaeche steht
+function glNaechster(x, z, L){
+  let best = -1, bd = Infinity;
+  for(let i = 0; i < L.length; i++){ const p = L[i]; const dx = glUmlauf(x - p.x), dz = glUmlauf(z - p.z), d = dx * dx + dz * dz; if(d < bd){ bd = d; best = i; } }
+  if(best < 0) return null;
+  const p = L[best];
+  // genauer: auf dem Stueck davor oder danach
+  let s = best, q = Infinity;
+  for(const j of [best - 1, best]){ const a = glPunkt(L, j), b = glPunkt(L, j + 1), vx = b.x - a.x, vz = b.z - a.z, l2 = vx * vx + vz * vz || 1;
+    const px = glUmlauf(x - a.x), pz = glUmlauf(z - a.z), t = Math.max(0, Math.min(1, (px * vx + pz * vz) / l2)), d = Math.hypot(px - vx * t, pz - vz * t);
+    if(d < q){ q = d; s = j + t; } }
+  return { s, quer: q, ox: x - p.x - glUmlauf(x - p.x), oz: z - p.z - glUmlauf(z - p.z) };
+}
+function gleisEinstieg(a, T){
+  const L = gleisRing(); if(!L || a.gleis || Math.abs(a.v) < GL.V_AB || locale !== 'earth') return;
+  const g = a.g.position; if(!(FS.aufGleis && FS.aufGleis(g.x, g.z, 0.5))){ a.gleisSperre = false; return; }
+  if(a.gleisSperre) return;                                    // gerade heruntergefahren: erst wieder, wenn es einmal ganz vom Gleis war
+  const N = glNaechster(g.x, g.z, L); if(!N || N.quer > GL.QUER) return;
+  const p = glPunkt(L, N.s); if(p.typ !== 'boden') return;
+  const ul = Math.hypot(p.ux, p.uz) || 1, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw), dot = (fx * p.ux + fz * p.uz) / ul;
+  if(Math.abs(dot) < GL.PARALLEL) return;
+  a.gleis = { s: N.s, dir: Math.sign(dot) * Math.sign(a.v || 1), ox: N.ox, oz: N.oz, rausT: 0 };
+}
+function gleisSchritt(a, T, dt, inp){
+  const L = gleisRing(), G = a.gleis, g = a.g, th = state.throttle, DS = FS.bahn.DS;
+  if(G.fall) return gleisFall(a, T, dt);
+  if(th < -0.01){ if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * dt); else a.v = Math.max(-T.RUECK, a.v - T.ACC * 0.6 * dt); }
+  else { const ziel = klemme(th, 0, 1) * T.VMAX, dv = ziel - a.v; a.v += Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 && a.v >= 0 ? T.ACC : a.v < 0 ? T.BREMS : T.VERZ) * dt); }
+  G.s += G.dir * a.v * dt / DS; G.s = ((G.s % L.length) + L.length) % L.length;
+  const p = glPunkt(L, G.s), ul = Math.hypot(p.ux, p.uz) || 1, ux = p.ux / ul * G.dir, uz = p.uz / ul * G.dir;
+  g.position.set(p.x + G.ox, p.y + GL.Y, p.z + G.oz);
+  a.yaw = a.kurs = Math.atan2(-ux, -uz);
+  const vor = glPunkt(L, G.s + G.dir * 1.2), hin = glPunkt(L, G.s - G.dir * 1.2);
+  a.neig = klemme(Math.atan2(vor.y - hin.y, 2 * DS * 1.2), -0.45, 0.45);
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.visible = true;
+  eva.yaw = a.yaw; eva.group.position.set(g.position.x, g.position.y + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
+  eva.roverVel.set(-Math.sin(a.yaw) * a.v, 0, -Math.cos(a.yaw) * a.v);
+  evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
+  A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
+  // herunter: auf der Insel kraeftig lenken; auf der Bruecke: Sprung ins Meer
+  const lenk = (inp && inp.yaw) || 0;
+  if(p.typ === 'bruecke' && Math.abs(lenk) > GL.RAUS_LENK && g.position.y > ISLAND_Y + 6){
+    G.rausT += dt;
+    if(G.rausT > GL.RAUS_T * 0.6){ const sx = Math.cos(a.yaw), sz = -Math.sin(a.yaw), seite = lenk > 0 ? 1 : -1;   // rechts = (cos, -sin)
+      G.fall = { t: 0, vx: -Math.sin(a.yaw) * a.v * 0.6 + sx * seite * GL.SEIT, vz: -Math.cos(a.yaw) * a.v * 0.6 + sz * seite * GL.SEIT, vy: GL.HOCH, dreh: -seite * 0.9, platsch: 0 };
+      G.rausT = 0; }
+    return;
+  }
+  if((p.typ === 'boden' || p.typ === 'kunst') && Math.abs(lenk) > GL.RAUS_LENK && Math.abs(g.position.y - GL.Y - evaFootY(g.position.x, g.position.z)) < 1.2){
+    G.rausT += dt;
+    if(G.rausT > GL.RAUS_T){ a.gleis = null; a.gleisSperre = true; g.position.y = evaFootY(g.position.x, g.position.z); a.yaw -= Math.sign(lenk) * 0.5; a.kurs = a.yaw; g.rotation.y = a.yaw; }
+  } else G.rausT = 0;
+}
+FS.gleisAuto = () => { const a = fahrend(); return !!(a && a.gleis); };
+// Zug weg, solange ein Auto auf dem Gleis faehrt; Kamera im Erdtunnel ueber dem Boden
+const camGleis = updateCamera;
+updateCamera = function(){
+  const r = camGleis.apply(this, arguments);
+  try {
+    // Zug faehrt (man sitzt drin): Autos, die noch auf den Gleisen stehen, fahren heim (Live-Wunsch 31.12.2026: "einfach loeschen")
+    if(FS.zugFahrt && FS.zugFahrt()) for(const typ in Z){ const z = Z[typ]; if(!z || z.faehrt) continue;
+      if(z.gleis || (FS.aufGleis && FS.aufGleis(z.g.position.x, z.g.position.z, TYP[typ].HALB.l))){ scene.remove(z.g); Z[typ] = null; stellSichtbar(); } }
+    const a = fahrend();
+    if(a && a.gleis && locale === 'earth'){
+      if(FS.zug && FS.zug.g) FS.zug.g.visible = false;
+      const p = glPunkt(gleisRing(), a.gleis.s);
+      if(p.typ === 'erde' && (isOnLand(camera.position.x, camera.position.z) || isOnBeach(camera.position.x, camera.position.z)) && camera.position.y < ISLAND_Y + 16){
+        camera.position.y = ISLAND_Y + 16; camera.lookAt(a.g.position.x, a.g.position.y, a.g.position.z); }
+    }
+  } catch(e){ console.warn('Gleisfahrt:', e); }
+  return r;
+};
 function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
   if(a.flug) return flugSchritt(a, T, dt);                    // Sprung (Schanze, Gleis): fester Flug bis zur Landung
+  if(a.gleis) return gleisSchritt(a, T, dt, inp);             // auf dem Gleis von Insel zu Insel
   const sand = typeof untergrundAt === 'function' && untergrundAt(g.position.x, g.position.z) === 'sand';
   if(th < -0.01){                                              // Bremse (X / C): erst stehen, laenger gehalten rueckwaerts
     if(a.v > 0.05) a.v = Math.max(0, a.v - T.BREMS * (sand ? SAND.BREMS : 1) * dt);
@@ -538,6 +667,7 @@ function fahren(dt, inp){
   const kv = a.kurs === undefined ? a.yaw : a.kurs; eva.roverVel.set(-Math.sin(kv) * a.v, 0, -Math.cos(kv) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
   A.inp = th !== _schubAlt || th < -0.01 ? 1 : 0; _schubAlt = th;
+  gleisEinstieg(a, T);                                         // laengs aufs Gleis: einrasten (Gleisfahrt)
 }
 // Neigung laengs (Rampen): Boden vorn und hinten
 function neigen(a, T, dt){
