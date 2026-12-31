@@ -582,8 +582,51 @@ function gleisSchritt(a, T, dt, inp){
     if(G.rausT > GL.RAUS_T){ a.gleis = null; a.gleisSperre = true; g.position.y = evaFootY(g.position.x, g.position.z); a.yaw -= Math.sign(lenk) * 0.5; a.kurs = a.yaw; g.rotation.y = a.yaw; }
   } else G.rausT = 0;
 }
+// Erdtunnel von innen (Live-Wunsch 31.12.2026: "im Erdtunnel auch die Kamera hinters Auto"): bahn.js zeichnet im Erdtunnel nichts
+// (keine Wand, keine Schienen). Solange ein Auto dort faehrt, laeuft ein Tunnelstueck mit (Steinroehre, Boden, Schienen, Lampen),
+// je Gleispunkt ein Teil, ERD.VOR Punkte voraus und ERD.HINTER zurueck. Es ist nur sichtbar, waehrend das Auto im Erdtunnel ist.
+const ERD = { R: 4.4, MITTE: 2.2, VOR: 30, HINTER: 6, LAMPE: 3 };
+let _erdTeile = null;
+function erdTex(){
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#5a4634'; x.fillRect(0, 0, 128, 128);
+  for(let i = 0; i < 260; i++){ const v = 60 + Math.random() * 60 | 0; x.fillStyle = 'rgb(' + v + ',' + (v * 0.8 | 0) + ',' + (v * 0.6 | 0) + ')'; x.fillRect(Math.random() * 128, Math.random() * 128, 4 + Math.random() * 14, 3 + Math.random() * 8); }
+  x.fillStyle = 'rgba(0,0,0,0.25)'; for(let i = 0; i < 128; i += 32) x.fillRect(0, i, 128, 2);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 1); return t;
+}
+function erdTeileBauen(){
+  const n = ERD.VOR + ERD.HINTER + 1, wand = new THREE.MeshBasicMaterial({ map: erdTex(), side: THREE.BackSide, color: 0xb8a690 });
+  const roehre = new THREE.CylinderGeometry(ERD.R, ERD.R, 1, 18, 1, true); roehre.rotateX(Math.PI / 2);   // Achse entlang z
+  const boden = new THREE.BoxGeometry(4.2, 0.1, 1), schiene = new THREE.BoxGeometry(0.14, 0.18, 1), lampe = new THREE.BoxGeometry(0.5, 0.15, 1.2);
+  const bodenM = new THREE.MeshBasicMaterial({ color: 0x4a4038 }), schieneM = new THREE.MeshBasicMaterial({ color: 0x9a9a9a }), lampeM = new THREE.MeshBasicMaterial({ color: 0xffe9a0 });
+  const T = [];
+  for(let i = 0; i < n; i++){
+    const g = new THREE.Group(), s = new THREE.Group();                // s wird auf die Stuecklaenge gestreckt
+    const w = new THREE.Mesh(roehre, wand); w.position.y = ERD.MITTE; s.add(w);
+    const b = new THREE.Mesh(boden, bodenM); b.position.y = -0.05; s.add(b);
+    for(const q of [-0.75, 0.75]){ const r = new THREE.Mesh(schiene, schieneM); r.position.set(q, 0.09, 0); s.add(r); }
+    const l = new THREE.Mesh(lampe, lampeM); l.position.y = ERD.MITTE + ERD.R - 0.25; l.scale.z = 1; g.add(s); g.add(l);
+    g.userData.s = s; g.userData.l = l; g.visible = false; g.frustumCulled = false; scene.add(g); T.push(g);
+  }
+  return T;
+}
+const _erdA = new THREE.Vector3(), _erdB = new THREE.Vector3();
+function erdTunnel(a){
+  const R = gleisRing(), G = a && a.gleis, an = !!(G && !G.fall && locale === 'earth' && R && glPunkt(R, G.s).typ === 'erde');
+  if(!an){ if(_erdTeile) for(const t of _erdTeile) t.visible = false; return; }
+  if(!_erdTeile) _erdTeile = erdTeileBauen();
+  const n = R.length, i0 = Math.floor(G.s);
+  for(let k = 0; k < _erdTeile.length; k++){
+    const t = _erdTeile[k], j = ((i0 + (k - ERD.HINTER) * G.dir) % n + n) % n, j2 = (j + 1) % n, p = R[j], q = R[j2];
+    if(p.typ !== 'erde' && q.typ !== 'erde'){ t.visible = false; continue; }
+    _erdA.set(p.x + G.ox, p.y, p.z + G.oz); _erdB.set(q.x + G.ox, q.y, q.z + G.oz);
+    const l = _erdA.distanceTo(_erdB); if(l < 0.01){ t.visible = false; continue; }
+    t.position.copy(_erdA).add(_erdB).multiplyScalar(0.5); t.lookAt(_erdB);
+    t.userData.s.scale.z = l + 0.15; t.userData.l.visible = j % ERD.LAMPE === 0; t.visible = true;
+  }
+}
 FS.gleisAuto = () => { const a = fahrend(); return !!(a && a.gleis); };
-// Zug weg, solange ein Auto auf dem Gleis faehrt; Kamera im Erdtunnel ueber dem Boden
+// Zug weg, solange ein Auto auf dem Gleis faehrt; Kamera in Glas- und Erdtunnel hinter dem Auto
 const camGleis = updateCamera;
 updateCamera = function(){
   const r = camGleis.apply(this, arguments);
@@ -591,17 +634,21 @@ updateCamera = function(){
     // Zug faehrt (man sitzt drin): Autos, die noch auf den Gleisen stehen, fahren heim (Live-Wunsch 31.12.2026: "einfach loeschen")
     if(FS.zugFahrt && FS.zugFahrt()) for(const typ in Z){ const z = Z[typ]; if(!z || z.faehrt) continue;
       if(z.gleis || (FS.aufGleis && FS.aufGleis(z.g.position.x, z.g.position.z, TYP[typ].HALB.l))){ scene.remove(z.g); Z[typ] = null; stellSichtbar(); } }
-    const a = fahrend();
+    const a = fahrend(); erdTunnel(a);
     if(a && a.gleis && locale === 'earth'){
       if(FS.zug && FS.zug.g) FS.zug.g.visible = false;
       const R = gleisRing(), p = glPunkt(R, a.gleis.s), G = a.gleis;
       // Glastunnel im Meer (Live-Befund 31.12.2026: "je nach Tiefe sieht man nur das Meer"): Kamera IN der Roehre (Radius 4,6 m, Mitte 2,2 m
       // ueber dem Gleis), GL.KAM_HINTEN m hinter dem Auto entlang der Strecke, Blick aufs Auto und voraus
-      if(p.typ === 'glas' && !G.fall){
-        const DS = FS.bahn.DS, h = glPunkt(R, G.s - G.dir * GL.KAM_HINTEN / DS), v = glPunkt(R, G.s + G.dir * 8 / DS);
+      // Erdtunnel genauso (31.12.2026), dort mit dem mitlaufenden Tunnelstueck von erdTunnel()
+      if((p.typ === 'glas' || p.typ === 'erde') && !G.fall){
+        const DS = FS.bahn.DS, v = glPunkt(R, G.s + G.dir * 8 / DS);
+        // im Erdtunnel nah genug heran, dass die Kamera selbst unter dem Boden ist (sonst schneidet am Mundloch die Oberflaeche durchs Bild)
+        let h = glPunkt(R, G.s - G.dir * GL.KAM_HINTEN / DS);
+        if(p.typ === 'erde') for(const d of [GL.KAM_HINTEN, 11, 8, 6, 4.5, 3]){ const q = glPunkt(R, G.s - G.dir * d / DS), qx = q.x + G.ox, qz = q.z + G.oz;
+          h = q; if(q.y + GL.KAM_Y < ISLAND_Y - 0.4 || !(isOnLand(qx, qz) || isOnBeach(qx, qz))) break; }
         camera.position.set(h.x + G.ox, h.y + GL.KAM_Y, h.z + G.oz); camera.up.set(0, 1, 0); camera.lookAt(v.x + G.ox, v.y + 1.2, v.z + G.oz);
-      } else if(p.typ === 'erde' && (isOnLand(camera.position.x, camera.position.z) || isOnBeach(camera.position.x, camera.position.z)) && camera.position.y < ISLAND_Y + 16){
-        camera.position.y = ISLAND_Y + 16; camera.lookAt(a.g.position.x, a.g.position.y, a.g.position.z); }
+      }
     }
   } catch(e){ console.warn('Gleisfahrt:', e); }
   return r;
