@@ -264,7 +264,7 @@ aiDepartRunway = function(e, dt){
 // (d, nach aussen) und quer dazu (q, + = rechts, vom Strand aufs Meer gesehen). Das Kuestenprofil der Engine (kuesteTiefe) gibt am
 // Bootsplatz rund 5 m Wasser, am U-Boot-Platz 25 bis 70 m.
 const STEG = {
-  B: 3.3,          // Breite (31.12.2026, Live-Wunsch: so breit wie im Geheimland, steg.js; vorher 3,0)
+  B: 5.0,          // Breite (31.12.2026, Live-Wunsch: 5 m, damit man mit dem Auto drauf fahren kann; vorher 3,0)
   dSand: -10,      // Beginn: flache Planken auf dem Sand
   dRampe0: -4,     // Rampe vom Sand hinauf ...
   dRampe1: 5,      // ... bis auf Steghoehe
@@ -320,6 +320,24 @@ function stegY(d){
   return sand + (STEG.H - sand) * (d - STEG.dRampe0) / (STEG.dRampe1 - STEG.dRampe0);
 }
 FS.stegY = stegY;
+// Schanze am Stegende (31.12.2026, Live-Wunsch: "der Kleine wollte mit dem Auto drauf fahren und hinten ueber eine kleine Schanze ins
+// Wasser springen, danach soll das Fahrzeug wieder am Strand stehen"): Holzkeil mittig auf den letzten Metern, traegt Auto und Figur
+// (evaFootY); Sprung, Platsch und Zuruecksetzen macht auto.js (meerStart/meerSchritt)
+const KEIL = { L: 6, H: 1.2, B: 3.6, ende: 5 };                // Laenge, Hoehe an der Kante, Breite, Abstand der Kante vom Stegende (so weit, dass auch die Wagenmitte des Feuerwehrautos oben ankommt)
+const keilD0 = () => STEG.dEnde - KEIL.ende - KEIL.L;
+function keilH(s){ if(!s || Math.abs(s.q) > KEIL.B / 2) return 0; const t = (s.d - keilD0()) / KEIL.L; return t >= 0 && t <= 1 ? KEIL.H * t : 0; }
+FS.stegKeil = (x, z) => { if(locale !== 'earth') return null; const s = stegBei(x, z); if(!s || !aufSteg(s, 0)) return null; const h = keilH(s); if(h <= 0) return null;
+  return { t: h / KEIL.H, ux: s.R.rx, uz: s.R.rz, R: s.R, d: s.d, q: s.q }; };
+FS.STEG_KEIL = KEIL;
+const KEIL_MAT = [new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xf6f3ea })];
+// Keil lokal: x quer, z vom Strand aufs Meer (0 = Fuss, L = Kante), y hoch; 'oben' = Schraege, sonst Seiten + Rueckwand
+function keilGeo(L, H, B, teil){
+  const b = B / 2, A = [-b, 0, 0], Bp = [b, 0, 0], C = [b, H, L], D = [-b, H, L], P = [];
+  const tri = (...v) => { for(const p of v) P.push(...p); };
+  if(teil === 'oben'){ tri(A, C, Bp); tri(A, D, C); }
+  else { tri([b, 0, 0], [b, H, L], [b, 0, L]); tri([-b, 0, 0], [-b, 0, L], [-b, H, L]); tri([-b, 0, L], [b, 0, L], [b, H, L]); tri([-b, 0, L], [b, H, L], [-b, H, L]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
+}
 const aufSteg = (s, rand) => !!s && s.d >= STEG.dSand && s.d <= STEG.dEnde && Math.abs(s.q) < STEG.B / 2 - (rand || 0);
 // Gilt der Steg fuer den, der gerade hier steht? Wer im Wasser ist (Schlauchboot, schwimmt), faehrt darunter durch; die flache
 // Rampe am Strand kann man immer betreten.
@@ -381,6 +399,11 @@ function baueSteg(R){
   const bi = new THREE.InstancedMesh(STEG_GEO.balken, STEG_MAT.dunkel, bal.length);
   bal.forEach(([d, q, y, sx, sy, sz], i) => setze(bi, i, d, q, y, sx, sy, sz));
   g.add(bi);
+  // Schanze am Ende: Holzkeil (Oberseite wie die Planken, Seiten dunkel), Kante in 6 rot-weissen Feldern
+  { const p = stegLokal(R, keilD0(), 0), k = new THREE.Group(); k.position.set(p.x, STEG.H, p.z); k.rotation.y = yaw;
+    k.add(new THREE.Mesh(keilGeo(KEIL.L, KEIL.H, KEIL.B, 'oben'), STEG_MAT.planke), new THREE.Mesh(keilGeo(KEIL.L, KEIL.H, KEIL.B, 'seiten'), STEG_MAT.dunkel));
+    for(let i = 0; i < 6; i++){ const f = new THREE.Mesh(new THREE.BoxGeometry(KEIL.B / 6, 0.1, 0.35), KEIL_MAT[i % 2]); f.position.set(-KEIL.B / 2 + (i + 0.5) * KEIL.B / 6, KEIL.H + 0.03, KEIL.L - 0.18); k.add(f); }
+    g.add(k); }
   g.traverse(o => { if(o.isMesh){ o.castShadow = true; o.frustumCulled = false; } });
   return g;
 }
@@ -434,7 +457,7 @@ evaSolid = function(x, z){
 };
 evaFootY = function(x, z){
   if(locale === 'earth'){
-    const s = stegBei(x, z); if(s && stegGilt(s)) return stegY(s.d);
+    const s = stegBei(x, z); if(s && stegGilt(s)) return stegY(s.d) + keilH(s);   // + Schanze am Ende
     const w = watGrund(x, z); if(w !== null) return w;
   }
   return evaFootYOrig.apply(this, arguments);

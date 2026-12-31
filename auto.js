@@ -724,6 +724,7 @@ function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
   if(a.flug) return flugSchritt(a, T, dt);                    // Sprung (Schanze, Gleis): fester Flug bis zur Landung
+  if(a.meer) return meerSchritt(a, T, dt);                    // vom Steg ins Meer gesprungen
   if(a.gleis) return gleisSchritt(a, T, dt, inp);             // auf dem Gleis von Insel zu Insel
   const sand = typeof untergrundAt === 'function' && untergrundAt(g.position.x, g.position.z) === 'sand';
   if(th < -0.01){                                              // Bremse (X / C): erst stehen, laenger gehalten rueckwaerts
@@ -771,6 +772,9 @@ function fahren(dt, inp){
       } catch(e){} } }  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
+  // Schanze am Stegende (flugspiel_neu.js stegKeil): die Wagenmitte oben am Keil, vorwaerts aufs Meer -> Sprung ins Wasser
+  if(FS.stegKeil && a.v > 2){ const ex = -Math.sin(a.yaw), ez = -Math.cos(a.yaw), K = FS.stegKeil(g.position.x, g.position.z);
+    if(K && K.t > 0.85 && ex * K.ux + ez * K.uz > 0.7){ meerStart(a, T, K); return meerSchritt(a, T, dt); } }
   const x0 = g.position.x, z0 = g.position.z;
   if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
     let jetzt = 0;                                                // steckt das Auto schon drin? (nur gerechnet, wenn der Weg nicht frei ist)
@@ -849,6 +853,43 @@ function flugSchritt(a, T, dt){
   if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.35);
   if(typeof spurAn === 'function') for(const q of [-1.2, 1.2]) for(const l of [-2, 0, 2]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw);
     try { spurAn(g.position.x + q * c + l * s, g.position.z - q * s + l * c, g.position.y, 2.6, 12, 0, 0); } catch(e){} }
+}
+// Sprung vom Steg ins Meer (31.12.2026, Live-Wunsch "hinten ueber eine kleine Schanze ins Wasser springen, danach soll das Fahrzeug
+// wieder am Strand spawnen"): freier Bogen in Fahrtrichtung (Absprung aus Tempo), Platsch wie von der Bruecke (Ringe, Spritzer, Ton),
+// eintauchen, dann kurze Blende und das Auto steht am Strand vor dem Steg, Nase zum Steg â€“ gleich nochmal
+// Weite fest (Live-Wunsch 31.12.2026: "25 m oder 30 m weit ballistisch springen"): 25 m langsam bis 30 m mit Vollgas, immer derselbe hohe Bogen
+// (VY m/s nach oben); die Vorwaertsgeschwindigkeit ergibt sich aus der Flugzeit bis zur Wasserlinie
+const MEER = { VY: 7, WEIT: [25, 30], V_WEIT: [4, 22], SINK: 1.4, WIEDER: 1.6, START_D: -16 };
+function meerStart(a, T, K){
+  const g = a.g, ex = -Math.sin(a.yaw), ez = -Math.cos(a.yaw), see = seaYAt(g.position.x, g.position.z, 0), h = Math.max(0, g.position.y - see);
+  const tFlug = (MEER.VY + Math.sqrt(MEER.VY * MEER.VY + 2 * GL.G * h)) / GL.G;
+  const k = klemme((a.v - MEER.V_WEIT[0]) / (MEER.V_WEIT[1] - MEER.V_WEIT[0]), 0, 1), vh = (MEER.WEIT[0] + (MEER.WEIT[1] - MEER.WEIT[0]) * k) / tFlug;
+  a.meer = { t: 0, vx: ex * vh, vz: ez * vh, vy: MEER.VY, platsch: 0, unten: 0, R: K.R, x0: g.position.x, z0: g.position.z };
+  a.roll = 0; a.g.rotation.z = 0;
+}
+function meerSchritt(a, T, dt){
+  const M = a.meer, g = a.g; M.t += dt;
+  if(!M.platsch){
+    M.vy -= GL.G * dt; g.position.x += M.vx * dt; g.position.z += M.vz * dt; g.position.y += M.vy * dt;
+    a.neig = klemme(Math.atan2(M.vy, Math.hypot(M.vx, M.vz)) * 0.8, -0.9, 0.6);
+    const see = seaYAt(g.position.x, g.position.z, 0);
+    if(g.position.y <= see){ M.platsch = M.t; M.unten = see; M.vx = M.vz = 0;
+      try { wasserRing(g.position.x, g.position.z, 4, 1.2); setTimeout(() => wasserRing(g.position.x, g.position.z, 3, 0.9), 260); wasserTropfen(g.position.x, g.position.z, 4, 1.2, 50); } catch(e){}
+      platschTon(1.2); }
+  } else {
+    g.position.y = Math.max(M.unten - 3, g.position.y - MEER.SINK * dt);                    // taucht ein
+    if(M.t - M.platsch > MEER.WIEDER){                                                       // wieder am Strand vor dem Steg
+      const R = M.R, w = FS.stegLokal(R, MEER.START_D, 0), x = R.info.wx + w.x, z = R.info.wz + w.z;
+      a.meer = null; a.v = 0; a.neig = 0; a.roll = 0; a.yaw = a.kurs = R.rot;
+      g.position.set(x, evaFootY(x, z), z); g.rotation.order = 'YXZ'; g.rotation.set(0, a.yaw, 0, 'YXZ');
+      eva.yaw = a.yaw; eva.group.position.set(x, g.position.y + T.SITZ, z); eva.group.rotation.y = a.yaw; eva.group.visible = false; eva.roverVel.set(0, 0, 0);
+      if(typeof flashFade === 'function') flashFade(0.3);
+      return;
+    }
+  }
+  g.rotation.order = 'YXZ'; g.rotation.y = a.yaw; g.rotation.x = a.neig; g.rotation.z = 0; g.visible = true;
+  eva.yaw = a.yaw; eva.group.position.set(g.position.x, Math.max(g.position.y, ISLAND_Y) + T.SITZ, g.position.z); eva.group.rotation.y = a.yaw; eva.group.visible = false;
+  eva.roverVel.set(M.vx, 0, M.vz); evaKmh += (Math.hypot(M.vx, M.vz) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
 }
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ if(fahrend()) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
