@@ -193,7 +193,8 @@ function autoSchritt(netz, a, dt){
       a.g.rotation.y = r + Math.sign(d) * st; if(Math.abs(d) <= st + 1e-3){ a.dir = -a.dir; a.wende = null; a.g.rotation.y = richtung(s, a.dir); } }
     blaulicht(a); return;
   }
-  const rechts = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // n zeigt links von u
+  // Rechtsverkehr (Live-Befund 31.12.2026: "die Autos fahren auf der englischen Seite"): n = (-uz, ux) zeigt in three.js (y oben) nach RECHTS von u
+  const rechts = a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));
   const anderen = []; for(const w of leben.geher){ anderen.push(w.g.position); if(w.tier) anderen.push(w.tier.position); }
   const frei = (spur) => !anderen.some(p => imKorridor(a, s, p.x, p.z, spur));
   const ich = eva.group.position, ichVorn = imKorridor(a, s, ich.x, ich.z, a.q);
@@ -215,7 +216,7 @@ function autoSchritt(netz, a, dt){
   }
   s = S[a.i];
   if(a.s < 4 && a.dir < 0){ a.s = 4; a.wende = richtung(s, 1); } if(a.s > s.l - 4 && a.dir > 0){ a.s = s.l - 4; a.wende = richtung(s, -1); }
-  if(a.i !== vorI || a.dir !== vorDir) soll = -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // abgebogen/gewendet
+  if(a.i !== vorI || a.dir !== vorDir) soll = a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // abgebogen/gewendet
   a.q += (soll - a.q) * Math.min(1, dt * 1.5);
   const x = s.ax + s.ux * a.s + s.nx * a.q, z = s.az + s.uz * a.s + s.nz * a.q;
   a.g.position.set(x, s.y, z);

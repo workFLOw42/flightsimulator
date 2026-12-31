@@ -380,7 +380,7 @@ FS.aufStrasse = aufStrasse;
 //   Surfinseln (wie surfen.js SURF): ein Weg zum Brett – hinter dem Gleis von der aeusseren Geraden aus, sonst vom Dorf aus.
 // Auf den Wegen fahren die Autos rutschiger (auto.js, Untergrund 'sand'). Rampenhoehe: evaFootY (laufen und fahren hinauf).
 const SAND_B = 11, KURVE_R = 12;
-const UEBERGANG = { GERADE: 20, L: 10, KURVE: 14, BREIT: 1.2 };   // Erdweg -> Strassenende: gerades Stueck, Verlauf auf der Strasse, Kurvenradius, Breite x Strasse
+const UEBERGANG = { GERADE: 20, L: 10, KURVE: 14, BREIT: 0.9 };   // Erdweg -> Strassenende: gerades Stueck, Verlauf auf der Strasse, Kurvenradius, Breite x Strasse
 // Doppelschanze: Kante 10 m neben der Gleisachse (Bahnsteig/Dach enden bei 7,1 m), Rampe 12 m lang, 3,5 m hoch; Landung bei landT der Gegenrampe
 const SCHANZE = { kante: 10, L: 12, H: 3.5, B: 5, peak: 7, ab: 0.75, vmin: 4, tMin: 1.4, tMax: 2.4, landT: 0.55 };
 const KICKER = { kante: 5, L: 6, H: 1.2, B: 4.5, land: 16, peak: 5, ab: 0.6, vmin: 3, tMin: 1.0, tMax: 1.8 };
@@ -685,6 +685,13 @@ function sandAnlegen(cx, cz, e, list, o){
     // nicht auf einer Rampe enden (Live-Befund 31.12.2026: "eine Kreuzung, wo genau ein Kicker steht – lustiger, wenn man zwischen den Kickern
     // durchfahren koennte"): wo es passt, quer durch die Luecke einer Doppelschanze des Rings, sonst am naechsten Ringpunkt ohne Rampe
     const alle = [].concat(...laeufe); let abzw = 0;
+    // Querweg durch eine Schanzenluecke (31.12.2026, Live-Wunsch "koennte die Querstrasse bis zum Strand gehen und sanft in ihn uebergehen"):
+    // so weit es frei ist geradeaus weiter, bis in den Strand (dort laeuft das Band weich aus, wegeBauen); sonst wie bisher kurz hinter den Ring
+    const strandWaerts = (c, ux, uz, e) => { let best = e;
+      for(let t = 13; t <= 90; t += 4){ const q = [c[0] + ux * t, c[1] + uz * t];
+        let frei_ = true; for(let u = t - 4; u <= t && frei_; u += 2){ const x = c[0] + ux * u, z = c[1] + uz * u; if(!frei(x, z, RING.ZWEIG_B / 2 + 0.5, true) || gleis(x, z, RING.ZWEIG_B / 2 + 1)) frei_ = false; }
+        if(!frei_) break; best = q; if(Math.hypot(q[0], q[1]) > R) break; }
+      return Math.hypot(best[0], best[1]) > R * 0.97 ? best : e; };
     const rampeNah = (x, z, r) => d.schanzen.some(S => abstandStrecke(x, z, { ax: S.fx, az: S.fz, bx: S.fx + S.ux * S.L, bz: S.fz + S.uz * S.L }) < S.B + r);
     const quert = (a, b) => { for(let k = 0; k <= 12; k++){ if(rampeNah(a[0] + (b[0] - a[0]) * k / 12, a[1] + (b[1] - a[1]) * k / 12, 1.5)) return true; } return false; };
     for(const [tx, tz, erdZiel] of ziele){ if(!alle.length) break;
@@ -694,7 +701,7 @@ function sandAnlegen(cx, cz, e, list, o){
         const dist = Math.hypot(c[0] - tx, c[1] - tz); if(dist > sortiert[0][0] + RING.LUECKE_UMWEG) break; if(dist < 20) continue;
         const ux = (c[0] - tx) / dist, uz = (c[1] - tz) / dist; if(Math.abs(ux * c[2] + uz * c[3]) > 0.45) continue;   // nicht quer genug
         const e = [c[0] + ux * 9, c[1] + uz * 9];                                                     // ein Stueck hinter den Ring
-        if(ok(tx, tz, c[0] - ux * 8, c[1] - uz * 8, RING.ZWEIG_B, false, false) && !quert([tx, tz], [c[0] - ux * 8, c[1] - uz * 8]) && ok(c[0], c[1], e[0], e[1], RING.ZWEIG_B, false, false)){ p = e; luecke = true; break; }
+        if(ok(tx, tz, c[0] - ux * 8, c[1] - uz * 8, RING.ZWEIG_B, false, false) && !quert([tx, tz], [c[0] - ux * 8, c[1] - uz * 8]) && ok(c[0], c[1], e[0], e[1], RING.ZWEIG_B, false, false)){ p = strandWaerts(c, ux, uz, e); luecke = true; break; }
       }
       if(!p) for(const [dist, q] of sortiert.slice(0, 14)){ if(dist < 15) break; if(rampeNah(q[0], q[1], 12)) continue;
         if(ok(q[0], q[1], tx, tz, RING.ZWEIG_B, false, false) && !belegt((q[0] + tx) / 2, (q[1] + tz) / 2) && !quert(q, [tx, tz])){ p = q; break; } }
@@ -757,14 +764,14 @@ function erdTexBauen(weich){
   for(const m of [18, 46]){ const gr = x.createLinearGradient(m - 7, 0, m + 7, 0);                   // Fahrspuren
     gr.addColorStop(0, 'rgba(80,56,32,0)'); gr.addColorStop(0.5, 'rgba(58,38,20,0.6)'); gr.addColorStop(1, 'rgba(80,56,32,0)'); x.fillStyle = gr; x.fillRect(m - 7, 0, 14, 256); }
   if(weich){ x.globalCompositeOperation = 'destination-out';
-    for(const [a, b] of [[0, 9], [64, 55]]){ const gr = x.createLinearGradient(a, 0, b, 0); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(Math.min(a, b), 0, 9, 256); }
+    for(const [a, b] of [[0, 14], [64, 50]]){ const gr = x.createLinearGradient(a, 0, b, 0); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.35, 'rgba(0,0,0,0.7)'); gr.addColorStop(0.7, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(Math.min(a, b), 0, 14, 256); }   // 31.12.: weicher ins Gras
     x.globalCompositeOperation = 'source-over'; }
   else for(const [a, b] of [[0, 5], [64, 59]]){ const gr = x.createLinearGradient(a, 0, b, 0);          // Rand: Erde geht ins Gras ueber
     gr.addColorStop(0, 'rgba(92,96,48,0.85)'); gr.addColorStop(1, 'rgba(92,96,48,0)'); x.fillStyle = gr; x.fillRect(Math.min(a, b), 0, 5, 256); }
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; return t;
 }
 const erdTex = erdTexBauen(false);
-const sandWegMat = new THREE.MeshLambertMaterial({ map: erdTexBauen(true), transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+const sandWegMat = new THREE.MeshLambertMaterial({ map: erdTexBauen(true), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const sandHochMat = new THREE.MeshLambertMaterial({ map: erdTex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });const rampeMat = new THREE.MeshLambertMaterial({ color: 0xa8743f, side: THREE.DoubleSide });
 const rampeKanteMat = [new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xf6f3ea })];
 function rampeGeo(L, H, B){                              // Keil: Fuss bei z 0 (Hoehe 0), Kante bei z L (Hoehe H), senkrechte Rueckwand
@@ -774,17 +781,17 @@ function rampeGeo(L, H, B){                              // Keil: Fuss bei z 0 (
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g;
 }
 // Band entlang der Punkte (Breite b), Textur alle 12 m wiederholt
-function wegBand(P, b, B){                                // B: Breite je Punkt (Aufweitung an Einmuendungen), sonst b
-  const pos = [], uv = [], idx = []; let v = 0;
+function wegBand(P, b, B, A){                             // B: Breite je Punkt (Aufweitung an Einmuendungen), sonst b; A: Alpha je Punkt
+  const pos = [], uv = [], idx = [], col = []; let v = 0;
   for(let i = 0; i < P.length; i++){
     const p = P[Math.max(0, i - 1)], n = P[Math.min(P.length - 1, i + 1)]; let tx = n[0] - p[0], tz = n[1] - p[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
     if(i > 0) v += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) / 12;
     const bi = B ? B[i] : b, qx = tz * bi / 2, qz = -tx * bi / 2;
-    pos.push(P[i][0] + qx, 0, P[i][1] + qz, P[i][0] - qx, 0, P[i][1] - qz); uv.push(0, v, 1, v);
+    pos.push(P[i][0] + qx, 0, P[i][1] + qz, P[i][0] - qx, 0, P[i][1] - qz); uv.push(0, v, 1, v); const al = A ? A[i] : 1; col.push(1, 1, 1, al, 1, 1, 1, al);
     if(i > 0){ const k = 2 * i; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); g.setIndex(idx); g.computeVertexNormals();
   const nr = g.attributes.normal; for(let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0);     // flach, egal wie herum gewickelt
   return g;
 }
@@ -800,12 +807,43 @@ function uebergangGeo(U){
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
 }
+// Weiche Erdwege (31.12.2026, Live-Wunsch "alle Sandstrassen einen sanfteren Uebergang zur Wiese", "an der Kreuzung sieht man deutlich beide
+// Strassen", Querweg "sanft in den Strand"): das Band ist WEG_VIS mal so breit wie die Fahrbahn (breiter weicher Rand in der Textur); wo es auf
+// einem anderen Erdweg liegt, tritt der schmalere (bei gleicher Breite der spaetere) bis auf WEG_DRUEBER zurueck; freie Enden laufen auf WEG_AUS m aus
+const WEG_VIS = 1.4, WEG_AUS = 8, WEG_DRUEBER = 0.12;
+function polyNah(P, x, z){ let best = 1e9, ende = false; const n = P.length;
+  for(let i = 1; i < n; i++){ const a = P[i - 1], b = P[i], vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
+    const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2)) : 0, dd = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t);
+    if(dd < best){ best = dd; ende = (i === 1 && t === 0) || (i === n - 1 && t === 1); } }
+  return { d: best, ende }; }
+function wegeBauen(g, d){
+  const wege = d.wege || [], andere = wege.map((W, k) => ({ P: W.P, b: W.b, k })).concat((d.hoch || []).map(W => ({ P: W.P, b: W.b, k: -1, hoch: true })));
+  const fein = (W) => { const P = [], B = [];                                             // Stuetzpunkte alle <= 2 m (Alpha je Punkt)
+    for(let i = 0; i < W.P.length; i++){ const bi = W.B ? W.B[i] : W.b;
+      if(i){ const a = W.P[i - 1], c = W.P[i], n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 2), ba = W.B ? W.B[i - 1] : W.b;
+        for(let j = 1; j < n; j++){ const f = j / n; P.push([a[0] + (c[0] - a[0]) * f, a[1] + (c[1] - a[1]) * f]); B.push(ba + (bi - ba) * f); } }
+      P.push(W.P[i].slice()); B.push(bi); }
+    return { P, B }; };
+  const endeFrei = (p, k) => !andere.some(o => o.k !== k && polyNah(o.P, p[0], p[1]).d < o.b / 2 + 2)
+    && !d.strassen.some(s => abstandStrecke(p[0], p[1], s) < s.b / 2 + 2)
+    && !(d.schanzen || []).some(S => abstandStrecke(p[0], p[1], { ax: S.fx, az: S.fz, bx: S.fx + S.ux * S.L, bz: S.fz + S.uz * S.L }) < S.B + 3);
+  wege.forEach((W, k) => {
+    const { P, B } = fein(W), n = P.length, A = new Array(n).fill(1), s = [0];
+    for(let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const L = s[n - 1], fa = endeFrei(W.P[0], k), fe = endeFrei(W.P[W.P.length - 1], k);
+    const vor = andere.filter(o => o.k !== k && (o.hoch || o.b > W.b || (o.b === W.b && o.k < k)));   // diese bleiben sichtbar, W tritt zurueck
+    for(let i = 0; i < n; i++){
+      if(fa && s[i] < WEG_AUS) A[i] = Math.min(A[i], s[i] / WEG_AUS);
+      if(fe && L - s[i] < WEG_AUS) A[i] = Math.min(A[i], (L - s[i]) / WEG_AUS);
+      for(const o of vor){ const r = polyNah(o.P, P[i][0], P[i][1]); if(!r.ende && r.d < o.b / 2 - 1){ A[i] = Math.min(A[i], WEG_DRUEBER); break; } }
+    }
+    const m = new THREE.Mesh(wegBand(P, W.b * WEG_VIS, B.map(v => v * WEG_VIS), A), sandWegMat);
+    m.position.y = ISLAND_Y + W.y; m.receiveShadow = true; g.add(m);
+  });
+}
 function sandBauen(g, d){
   for(const U of d.uebergang || []){ const m = new THREE.Mesh(uebergangGeo(U), uebergangMat); m.position.y = ISLAND_Y + 0.04; m.receiveShadow = true; g.add(m); }
-  for(const W of d.wege || []){
-    const m = new THREE.Mesh(wegBand(W.P, W.b, W.B), sandWegMat);
-    m.position.y = ISLAND_Y + W.y; m.receiveShadow = true; g.add(m);
-  }
+  wegeBauen(g, d);
   for(const W of d.hoch || []){ const m = new THREE.Mesh(hochBand(W, d), sandHochMat); m.position.y = ISLAND_Y; m.receiveShadow = true; g.add(m); }   // Langstrecke
   for(const S of d.schanzen || []){
     const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), rampeMat);
