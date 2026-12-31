@@ -255,7 +255,24 @@ function stellAuffrischen(){
     if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : PO.vorlage)){ h.remove(m); h.add(autoModell(typ)); } }
 }
 function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.typ, z = Z[typ]; h.visible = !(z && z.heim === h.userData.autoStell); } }
-function stellWelt(h){ const v = new THREE.Vector3(); h.getWorldPosition(v); const p = h.parent; return { x: v.x, z: v.z, yaw: h.rotation.y + (p ? p.rotation.y : 0) }; }
+// Gemerkt, solange Eltern-Gruppe und Lage gleich sind (31.12.2026 Leistungsmessung: trifftAuto rechnete die Weltlage jedes geparkten Autos
+// bei jeder Kollisionsabfrage neu, samt Matrixkette â€“ rund 1,5 ms je Bild im Auto)
+function stellWelt(h){
+  const p = h.parent, u = h.userData, c = u._welt, m = p && p.matrixWorld.elements;
+  if(c && c.p === p && (!m || (c.mx === m[12] && c.mz === m[14])) && c.hx === h.position.x && c.hz === h.position.z && c.hr === h.rotation.y && c.pr === (p ? p.rotation.y : 0)) return c.w;
+  const v = new THREE.Vector3(); h.getWorldPosition(v); const w = { x: v.x, z: v.z, yaw: h.rotation.y + (p ? p.rotation.y : 0) }, m2 = p && p.matrixWorld.elements;
+  u._welt = { p, mx: m2 ? m2[12] : 0, mz: m2 ? m2[14] : 0, hx: h.position.x, hz: h.position.z, hr: h.rotation.y, pr: p ? p.rotation.y : 0, w };
+  return w;
+}
+
+// Sichtweite der geparkten Autos (31.12.2026 Leistungsmessung: 10 Porsche je Stadt, jeder aus vielen Teilen = vielen Zeichenaufrufen):
+// weiter als STELL_SICHT m von der Kamera wird das Modell nicht gezeichnet; die Haltegruppe (Kollision in trifftAuto) bleibt, wie sie ist
+const STELL_SICHT = 250; let _stellT = 0;
+function stellNah(){
+  if(++_stellT % 10) return;                                   // alle 10 Bilder reicht
+  for(const [k, h] of _stell){ const m = h.children[0]; if(!m || !h.parent) continue; const w = stellWelt(h);
+    m.visible = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < STELL_SICHT; }
+}
 
 // ---- Grenzen: geparkte Autos (Rechteck in Bodennaehe), Feuer (Kreis bis FEUER.H) --------------------------------------------------
 function inRechteck(x, z, px, pz, yaw, H, rand){ const dx = x - px, dz = z - pz, c = Math.cos(yaw), s = Math.sin(yaw);
@@ -304,7 +321,13 @@ function imBahnhof(x, z){
     if(Math.abs(dx * ux + dz * uz) < b.lang / 2 + 0.3 && Math.abs(dx * uz - dz * ux) < BF_AUTO_B) return true; }
   return false;
 }
+function zugNah(x, z){                                         // ein Wagen naeher als 25 m? (sonst spart autoImZug die Bodenabfragen)
+  const Zg = FS.zug; if(locale !== 'earth' || !Zg || !Zg.g || !Zg.g.visible || !Zg.wagen.length || (FS.zugFahrt && FS.zugFahrt())) return false;
+  for(const w of Zg.wagen){ const dx = x - w.position.x, dz = z - w.position.z; if(dx * dx + dz * dz < 625) return true; }
+  return false;
+}
 function autoImZug(x, z, yaw, T){
+  if(!zugNah(x, z)) return false;
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c; if(imZug(wx, evaFootY(wx, wz) + 1, wz)) return true; }
   return false;
@@ -729,9 +752,9 @@ function fahren(dt, inp){
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
   const x0 = g.position.x, z0 = g.position.z;
   if(Math.abs(a.v) > 1e-4 || nyaw !== a.yaw){
-    const jetzt = lageTreffer(x0, z0, a.yaw, T, false);           // steckt das Auto schon drin?
+    let jetzt = 0;                                                // steckt das Auto schon drin? (nur gerechnet, wenn der Weg nicht frei ist)
     if(lageFrei(nx, nz, nyaw, T)){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }
-    else if(jetzt > 0 && lageTreffer(nx, nz, nyaw, T, false) <= jetzt){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }   // heraus darf es immer
+    else if((jetzt = lageTreffer(x0, z0, a.yaw, T, false)) > 0 && lageTreffer(nx, nz, nyaw, T, false) <= jetzt){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = kurs; }   // heraus darf es immer
     else if(lageFrei(g.position.x, g.position.z, nyaw, T) && Math.abs(a.v) < 0.3){ a.yaw = nyaw; a.v = 0; }
     else {                                                     // dagegen: stehen bleiben (rueckwaerts oder lenken kommt man frei)
       if(Math.abs(a.v) > 2 && typeof playCrash === 'function') playCrash(AU.CRASH);   // Aufprall: Crash-Geraeusch, leiser als im Flugzeug
@@ -907,6 +930,7 @@ updateCamera = function(){
   try {
     const jetzt = performance.now() / 1000, dt = _uhr ? Math.min(0.1, jetzt - _uhr) : 0; _uhr = jetzt; A.t += dt;
     stellAuffrischen();
+    stellNah();
     const a = fahrend();
     for(const typ in Z){ const z = Z[typ]; if(z && z.faehrt && z !== a){ z.faehrt = false; z.v = 0; } }   // z. B. Reset: das Auto bleibt stehen
     // Blaulicht und Sirene: nur, solange man im Feuerwehrauto sitzt und es auf der Insel brennt (Live-Wunsch 04.11.2026, bestaetigt:

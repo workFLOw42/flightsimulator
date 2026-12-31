@@ -277,7 +277,7 @@ FS.bahn = { LINIEN, BAHNHOF, RING, EXPRESS, EXPRESS_TEILE, TK, DS, WECHSEL, EX_V
 // Raster (Kachel 0, 50 m) mit allen Punkten an der Oberflaeche (Gleisbett + Bahnsteige) und allen Bruecken-/Pfeilerpunkten
 const RASTER = new Map(), RZ = 50, NG = Math.round(TK / RZ);
 const inKachel = (v) => ((v % TK) + TK) % TK, umlauf = (d) => d - Math.round(d / TK) * TK;
-const rk = (gx, gz) => (((gx % NG) + NG) % NG) + ',' + (((gz % NG) + NG) % NG);
+const rk = (gx, gz) => (((gx % NG) + NG) % NG) * 100000 + (((gz % NG) + NG) % NG);   // Zahl statt Text (31.12.2026: keine Wegwerf-Strings je Abfrage)
 function eintragen(p, art, r){ const x = inKachel(p.x), z = inKachel(p.z), k = rk(Math.floor(x / RZ), Math.floor(z / RZ)); (RASTER.get(k) || RASTER.set(k, []).get(k)).push({ x, z, y: p.y, art, r }); }
 for(const L of Object.values(LINIEN)) L.forEach((p, i) => {
   if(p.typ === 'boden') eintragen(p, 'boden', 3);

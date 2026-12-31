@@ -785,7 +785,23 @@ function erdTexBauen(weich){
 const erdTex = erdTexBauen(false);
 const sandWegMat = new THREE.MeshLambertMaterial({ map: erdTexBauen(true), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 const sandHochMat = new THREE.MeshLambertMaterial({ map: erdTex, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });const rampeMat = new THREE.MeshLambertMaterial({ color: 0xa8743f, side: THREE.DoubleSide });
-const rampeKanteMat = [new THREE.MeshLambertMaterial({ color: 0xd23a2a }), new THREE.MeshLambertMaterial({ color: 0xf6f3ea })];
+// Kante in 6 rot-weissen Feldern als EIN Mesh mit Vertex-Farben, geteilt je Rampenbreite (31.12.2026 Leistungsmessung: vorher 6 Einzel-Meshes
+// mit eigener Geometrie je Schanze â€“ mit Ring, Oval und Kickern ueber 400 Zeichenaufrufe nur fuer die Streifen)
+const rampeKanteMat = new THREE.MeshLambertMaterial({ vertexColors: true }), _rampeKante = new Map();
+function rampeKanteGeo(B){
+  let g = _rampeKante.get(B); if(g) return g;
+  const n = 6, pos = [], nor = [], col = [], farbe = [new THREE.Color(0xd23a2a), new THREE.Color(0xf6f3ea)];
+  for(let i = 0; i < n; i++){
+    const b = new THREE.BoxGeometry(2 * B / n, 0.14, 0.5).toNonIndexed(); b.translate(-B + (i + 0.5) * 2 * B / n, 0, 0);
+    const p = b.attributes.position.array, q = b.attributes.normal.array, c = farbe[i % 2];
+    for(let j = 0; j < p.length; j++){ pos.push(p[j]); nor.push(q[j]); }
+    for(let j = 0; j < p.length / 3; j++) col.push(c.r, c.g, c.b);
+    b.dispose();
+  }
+  g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeBoundingSphere(); GETEILT.add(g); _rampeKante.set(B, g);
+  return g;
+}
 function rampeGeo(L, H, B){                              // Keil: Fuss bei z 0 (Hoehe 0), Kante bei z L (Hoehe H), senkrechte Rueckwand
   const P = [-B, 0, 0, B, 0, 0, B, H, L,   -B, 0, 0, B, H, L, -B, H, L,               // Schraege
              -B, H, L, B, H, L, B, 0, L,   -B, H, L, B, 0, L, -B, 0, L,               // Rueckwand
@@ -860,11 +876,7 @@ function sandBauen(g, d){
   for(const S of d.schanzen || []){
     const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), rampeMat);
     m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
-    const n = 6;                                                                             // Kante in rot-weissen Feldern
-    for(let i = 0; i < n; i++){
-      const k = new THREE.Mesh(new THREE.BoxGeometry(2 * S.B / n, 0.14, 0.5), rampeKanteMat[i % 2]);
-      k.position.set(-S.B + (i + 0.5) * 2 * S.B / n, S.H - 0.02, S.L - 0.25); m.add(k);
-    }
+    const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); m.add(k);   // Kante in rot-weissen Feldern
   }
 }
 

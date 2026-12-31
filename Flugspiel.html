@@ -1048,7 +1048,8 @@ function makeHill(x, z, rnd, rnd2) {
 // und genau die wurden sonst immer wieder neu verworfen.
 const _islandCache = new Map();
 function islandInfo(cx, cz) {
-  const key = cx + ',' + cz;
+  // Zahl statt Text als Schluessel (31.12.2026 Leistungsmessung: 11.000 Aufrufe je Bild im Auto, jeder baute einen Wegwerf-String)
+  const key = (cx + 32768) * 65536 + (cz + 32768);
   const hit = _islandCache.get(key);
   if (hit !== undefined) return hit;
   const info = _islandInfoCalc(cx, cz);
@@ -1068,7 +1069,16 @@ function _islandInfoCalc(cx, cz) {
 
 // Deterministische Flugzeugträger-Daten je Zelle: nur auf OFFENEM MEER (keine Insel in der Zelle),
 // ~10% Häufigkeit (wie Städte). Ortsfest. Rückgabe {wx,wz,rot} oder null.
+// Gecacht (31.12.2026 Leistungsmessung: isOnCarrier/hitsBuilding fragen es tausendfach je Bild, jedes Mal 10x islandInfo).
+// Haengt an _islandCache: wird der geleert (andere Welt, neue Inselverteilung), leert er diesen mit.
+const _carrierCache = new Map();
+_islandCache.clear = function(){ _carrierCache.clear(); return Map.prototype.clear.call(this); };
 function carrierInfo(cx, cz){
+  const key = (cx + 32768) * 65536 + (cz + 32768), hit = _carrierCache.get(key);
+  if(hit !== undefined) return hit;
+  const r = _carrierInfoCalc(cx, cz); _carrierCache.set(key, r); return r;
+}
+function _carrierInfoCalc(cx, cz){
   if(cx===0 && cz===0) return null;             // Startzelle frei halten
   if(islandInfo(cx, cz)) return null;           // eigene Zelle muss Wasser sein
   // Haeufigkeit. Die Schwelle gilt nur fuer WASSERzellen, und 53 % aller Zellen sind Inseln —
