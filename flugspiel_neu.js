@@ -264,7 +264,7 @@ aiDepartRunway = function(e, dt){
 // (d, nach aussen) und quer dazu (q, + = rechts, vom Strand aufs Meer gesehen). Das Kuestenprofil der Engine (kuesteTiefe) gibt am
 // Bootsplatz rund 5 m Wasser, am U-Boot-Platz 25 bis 70 m.
 const STEG = {
-  B: 3.0,          // Breite
+  B: 3.3,          // Breite (31.12.2026, Live-Wunsch: so breit wie im Geheimland, steg.js; vorher 3,0)
   dSand: -10,      // Beginn: flache Planken auf dem Sand
   dRampe0: -4,     // Rampe vom Sand hinauf ...
   dRampe1: 5,      // ... bis auf Steghoehe
