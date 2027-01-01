@@ -818,6 +818,9 @@ updateCamera = function(){
   } catch(e){ console.warn('Gleisfahrt:', e); }
   return r;
 };
+// MIT: die Wolke fliegt mit diesem Anteil des Tempos mit (sonst blieb sie bei 100 km/h sofort hinter der Kamera zurueck, die 10 m hinter dem
+// Auto faehrt – deshalb sah man am Strand Staub, langsam und driftend, auf den Rally-Wegen aber nicht)
+const STAUB_RALLY = { T: 0.05, GROSS: 2.2, K: 1.3, DAUER: 1.3, MIT: 0.55, HOCH: 3.2, FARBE: 0xf1e9d6 };   // Rally-Wege: alle 50 ms je Rad, Groesse, Dichte, Lebensdauer (s, fest: vergeht, wenn sie die Kamera erreicht), Mitflug, Steigen, Farbe (hell: die Sandfarbe ging im braunen Weg unter)
 function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
@@ -853,20 +856,23 @@ function fahren(dt, inp){
   if(Math.abs(schief) > 0.05) a.v = Math.max(0, a.v - Math.abs(Math.sin(schief)) * (sand ? SAND.VERLUST : 3) * dt);
   const nx = g.position.x - Math.sin(kurs) * a.v * dt, nz = g.position.z - Math.cos(kurs) * a.v * dt;
   const rutscht = (D || sand) && Math.abs(schief) > 0.12, sandStaub = sand && Math.abs(a.v) > 3;   // auf Sand staubt es immer
+  // Rally-Wege (Live-Befund 01.01.2027: "mit dem Porsche ueber die Rally-Strecken staubt es immer noch nicht, am Strand schon"): dort faehrt
+  // man meist geradeaus, die grossen Wolken kamen aber nur beim Rutschen -> auf den Wegen dichter, groesser und laenger (STAUB_RALLY)
+  const rally = sandStaub && FS.inselwelt && FS.inselwelt.aufSand && FS.inselwelt.aufSand(g.position.x, g.position.z);
   if((rutscht || sandStaub) && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
-    if(a.staubT <= 0){ a.staubT = rutscht ? (sand ? 0.04 : 0.06) : (sand ? 0.06 : 0.1); const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
+    if(a.staubT <= 0){ a.staubT = rally ? STAUB_RALLY.T : rutscht ? (sand ? 0.04 : 0.06) : (sand ? 0.06 : 0.1); const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
       if(!sand) for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, 1.6, a.v, -bx, -bz); } catch(e){} }
       // Rally-Staub (Live-Wunsch 31.12.2026: "es sollte doller stauben und in den Kurven ordentlich Staub nach aussen werfen", vorher schon
       // "beim Driften seitwaerts"): grosse Wolken an den Hinterraedern, die mit der Querbewegung (Rutschen) und in Kurven nach aussen fliegen
       if(sand || rutscht) try { const vx = -Math.sin(kurs) * a.v, vz = -Math.cos(kurs) * a.v, fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), l = vx * fx + vz * fz,
           qx = vx - fx * l, qz = vz - fz * l, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
         const dreh = (nyaw - a.yaw) / Math.max(dt, 1e-3), aus = klemme(dreh * Math.abs(a.v) * 0.55, -10, 10);   // Linkskurve (dreh > 0): nach rechts
-        const ox = qx * 0.7 + rx * aus, oz = qz * 0.7 + rz * aus, gross = sand ? 1.7 + Math.min(1.3, Math.abs(a.v) / 18) : 1.5;
+        const ox = qx * 0.7 + rx * aus, oz = qz * 0.7 + rz * aus, gross = sand ? (rally ? STAUB_RALLY.GROSS : 1.7) + Math.min(1.3, Math.abs(a.v) / 18) : 1.5;
         if(sand || Math.hypot(ox, oz) > 1.5) for(const q of [-1, 1]){ const x = g.position.x + q * c + s * 1.4, z = g.position.z - q * s + c * 1.4, art = untergrundFuer(x, z, g.position.y, 2.5);
           if(!art || art === 'wasser') continue;
-          staubPuff(x, evaFootY(x, z), z, art, 3, 1);
+          staubPuff(x, evaFootY(x, z), z, art, 3, rally ? STAUB_RALLY.K : 1);
           let best = null, bd = 9; for(const p of spuren.staub){ if(p.alter !== 0) continue; const dd = (p.sp.position.x - x) ** 2 + (p.sp.position.z - z) ** 2; if(dd < bd){ bd = dd; best = p; } }
-          if(best){ const k = 0.55 + Math.random() * 0.4; best.dx = ox * k - fx * a.v * 0.1; best.dz = oz * k - fz * a.v * 0.1; best.dauer *= sand ? 1.8 : 1.4; best.s1 *= gross; best.hoch *= 1.6; } }
+          if(best){ const k = 0.55 + Math.random() * 0.4; const mit = rally ? STAUB_RALLY.MIT : -0.1; best.dx = ox * k + fx * a.v * mit; best.dz = oz * k + fz * a.v * mit; best.dauer = rally ? STAUB_RALLY.DAUER : best.dauer * (sand ? 1.8 : 1.4); best.s1 *= gross; best.hoch *= rally ? STAUB_RALLY.HOCH : 1.6; if(rally && typeof spurLicht === 'function') best.sp.material.color.setHex(STAUB_RALLY.FARBE).multiplyScalar(spurLicht()); } }
       } catch(e){} } }  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
   if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){
@@ -1020,7 +1026,8 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // und Rampen faehrt man hinauf, egal wie (Live-Befund 01.01.2027: erst galt jede Stufe ueber 0,45 m auf 0,5 m als Wand, die Steilkurve
 // sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
 // Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
-const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
+const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 },
+  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25 };   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;
@@ -1058,7 +1065,7 @@ function skFrei(x, z, yaw, T, y, zugEgal){
 function skateAbsprung(a, h){ const S = h.S, r0 = a.roll || 0, vy = Math.sqrt(2 * SKF.G * S.peak);
   a.sl = { vy, t: 0, r0, tR: 2 * vy / SKF.G, dir: S.kipp ? (Math.abs(r0) > 0.03 ? Math.sign(r0) : Math.sign(S.kipp)) : 0 }; a.luft = false; a.vy = 0; }   // schraeger Kicker: Schraube
 function skateSprung(a){ if(!a || a.sl || a.flug || a.luft || a.meer || a.gleis || a.trick) return;
-  a.sl = { vy: SKF.A_VY, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; if(a.v > 0.5) a.v = Math.min(TYP.skate.VMAX, a.v + SKF.A_SCHUB); }
+  a.sl = { vy: SKF.A_VY, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; if(a.v > 0.5) a.v = Math.max(a.v, Math.min(TYP.skate.VMAX, a.v + SKF.A_SCHUB)); }   // schneller (Fuji-Abfahrt) bleibt schneller
 function skateLuft(a, T, dt, inp){
   const g = a.g, L = a.sl; L.t += dt;
   if(L.platsch !== undefined) return skatePlatsch(a, T, dt);
@@ -1095,12 +1102,23 @@ function skatePlatsch(a, T, dt){
 }
 // Brett rechnen: Flaechen in Brett-Hoehe an (_skY), in der Luft skateLuft, sonst fahren; ueber eine Kante hinaus (Boden faellt mehr als die
 // Stufe) fliegt es weiter statt hinunterzuspringen
+// Fuji-Abfahrt (Live-Wunsch 01.01.2027: "wenn man den Fuji runterfaehrt, sollte man waehrend der Abfahrt auf 160 km/h beschleunigen und
+// dann auf ebener Flaeche wieder normal auf 80 zurueckgehen ueber die Zeit"): am Fuji-Hang bergab zieht die Schwerkraft das Brett ueber
+// VMAX hinaus (bis SKF.FUJI_V, je steiler desto mehr, voll ab SKF.FUJI_S Gefaelle). Das Bremsen darueber kommt von fahren(): oberhalb
+// des Ziels nimmt es mit VERZ (1,2 m/s^2) ab, unten in der Ebene also in rund 18 s von 160 zurueck auf 80 km/h. Am Hang faellt das Brett
+// meist in kurzen Stuecken (a.luft) – das zaehlt mit.
+function fujiAbfahrt(a, vVor, y0, dt){
+  const g = a.g; if(a.sl || a.flug || a.meer || a.gleis || !dt || vVor <= 1 || !FS.fujiHier || !FS.fujiHier(g.position.x, g.position.z)) return;
+  const fall = y0 - g.position.y; if(fall <= 0) return;
+  const s = fall / Math.max(0.01, vVor * dt);
+  a.v = Math.max(a.v, Math.min(SKF.FUJI_V, vVor + SKF.FUJI_B * klemme(s / SKF.FUJI_S, 0, 1) * dt));
+}
 function skateSchritt(a, dt, inp){
   const g = a.g, y0 = g.position.y; let r;
   _skY = y0; FS.skateRechnet = true; FS.riesenAus = !!(a.sl && a.sl.mega);   // Fuji-Hang, Godzilla-Flaeche (inselwelt.js); im Mega-Sprung ohne Godzilla
   try {
     if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
-    else { a.sl = null; r = fahren(dt, inp);
+    else { a.sl = null; const vVor = a.v; r = fahren(dt, inp); fujiAbfahrt(a, vVor, y0, dt);
       const M = !a.sl && !a.flug && !a.meer && !a.gleis && a.v > 3 && FS.riesenSchanze ? FS.riesenSchanze(g.position.x, g.position.z, g.position.y, -Math.sin(a.yaw), -Math.cos(a.yaw)) : null;
       if(M){ a.sl = { vy: Math.sqrt(2 * SKF.G * Math.max(5, M.yZiel - g.position.y)), t: 0, r0: 0, tR: 0, dir: 0, mega: true }; a.v = Math.max(a.v, M.v); a.luft = false; a.vy = 0; }   // Godzilla-Schanze
       if(!a.sl && !a.luft && !a.flug && !a.meer && g.position.y < ISLAND_Y + 3 && evaSolid(g.position.x, g.position.z)) a.skLetzt = { x: g.position.x, z: g.position.z, yaw: a.yaw };
@@ -1236,8 +1254,27 @@ function autoTon(a){
 // ---- jedes Bild ------------------------------------------------------------------------------------------------------------------
 let _uhr = 0;
 const updateCameraAuto = updateCamera;
+// Hochflug-Kamera (Live-Wunsch 01.01.2027: "wenn man ueber den Vulkan springt, muss die Kamera etwas weiter nach hinten und weiter nach
+// oben, sonst sieht man den Spieler nicht"): fliegt das Skateboard hoch ueber dem Boden (ab KAMH.AB m, voll ab KAMH.VOLL m; Godzillas
+// Mega-Schanze immer voll), schiebt sich die Kamera weich um bis zu KAMH.HINTEN m nach hinten und KAMH.HOCH m nach oben und schaut auf
+// die Figur statt voraus. Die Engine-Kamera rechnet jedes Bild von ihrem eigenen Stand (KAMH.basis) weiter, sonst liefe der Versatz auf.
+const KAMH = { HINTEN: 12, HOCH: 9, AB: 4, VOLL: 10, T: 1.5, w: 0, basis: null };
+function kamHoch(){
+  const a = fahrend(), dt = typeof dtCam === 'number' ? Math.min(0.1, dtCam) : 1 / 60;   // Bildzeit der Engine
+  let ziel = 0;
+  if(a && a.typ === 'skate' && ((a.sl && a.sl.platsch === undefined) || a.luft) && eva && locale === 'earth'){   // freier Sprung oder Fallen (Kraterrand) const p = a.g.position, f = FS.fujiHoehe ? FS.fujiHoehe(p.x, p.z) : null;
+    const bo = Math.max(evaFootY(p.x, p.z), f === null ? -1e9 : f); ziel = a.sl && a.sl.mega ? 1 : klemme((p.y - bo - KAMH.AB) / (KAMH.VOLL - KAMH.AB), 0, 1); }
+  KAMH.w += (ziel - KAMH.w) * Math.min(1, dt * KAMH.T);
+  if(KAMH.w < 0.002 && ziel === 0){ KAMH.w = 0; KAMH.basis = null; return; }
+  KAMH.basis = (KAMH.basis || new THREE.Vector3()).copy(camera.position);
+  const g = eva.group.position, w = KAMH.w, bx = Math.sin(eva.yaw), bz = Math.cos(eva.yaw), la = (typeof EVA_LOOK_AHEAD === 'number' ? EVA_LOOK_AHEAD : 14) * (1 - w);
+  camera.position.set(camera.position.x + bx * KAMH.HINTEN * w, camera.position.y + KAMH.HOCH * w, camera.position.z + bz * KAMH.HINTEN * w);
+  camera.lookAt(g.x - bx * la, g.y + 1.2, g.z - bz * la);
+}
 updateCamera = function(){
+  if(KAMH.basis) camera.position.copy(KAMH.basis);
   const r = updateCameraAuto.apply(this, arguments);
+  try { kamHoch(); } catch(e){ KAMH.w = 0; KAMH.basis = null; }
   try {
     const jetzt = performance.now() / 1000, dt = _uhr ? Math.min(0.1, jetzt - _uhr) : 0; _uhr = jetzt; A.t += dt;
     stellAuffrischen();
@@ -1284,7 +1321,7 @@ footTargets = function(){
 };
 porscheLaden(); skateLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, TRICK_LUFT, SKF, skateTrick, skateSprung, skFrei, skStufe, skObenAuf, skSetY: (y) => { _skY = y; }, stell: _stell };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, TRICK_LUFT, KAMH, fujiAbfahrt, SKF, skateTrick, skateSprung, skFrei, skStufe, skObenAuf, skSetY: (y) => { _skY = y; }, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();
