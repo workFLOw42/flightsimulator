@@ -23,7 +23,9 @@ const FS = window.FS_NEU; if(!FS){ console.warn('auto.js: FS_NEU fehlt'); return
 const TYP = {
   feuer:   { VMAX: 80 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
   porsche: { VMAX: 120 / 3.6, VMAX_GLEIS: 200 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
-             DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } }   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
+             DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } },   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
+  // Skateboard (01.01.2027): hoechstens 20 km/h, Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
+  skate:   { VMAX: 20 / 3.6, ACC: 2.6, VERZ: 0.9, BREMS: 5, RUECK: 6 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -119,8 +121,48 @@ function porscheModell(){
   else { const m = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 4.29), poErsatzMat); m.position.y = 0.65; g.add(m); g.userData.glb = false; }
   return g;
 }
+// Skateboard (Live-Wunsch 01.01.2027: "laufen zieht sich zu lange"): "Skateboard Free" von Daniel Moon (Sketchfab, CC-BY-4.0), dezimiert auf
+// ~5400 Dreiecke (C:\tmp\glbtool dezimieren.mjs, ohne Normalen/UV – hier neu berechnet). Die Kick-Animation des Modells steht auf Bild 0
+// (Brett flach), die Teile werden je Material zu einem Mesh zusammengefasst (20 Boards je Insel: wenige Zeichenaufrufe). SK.L m lang,
+// Rollen auf y = 0, laengs z. Die Gruppe hat innen einen Drehpunkt (userData.dreh) auf halber Hoehe: um ihn dreht sich das Brett beim Trick.
+const SK = { L: 0.9, vorlage: null, laedt: false, oben: 0.12 };
+function skateLaden(){
+  if(SK.vorlage || SK.laedt || !window.SKATE_GLB || !THREE.GLTFLoader) return;
+  SK.laedt = true;
+  const b = atob(window.SKATE_GLB.split(',')[1]), u = new Uint8Array(b.length); for(let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  new THREE.GLTFLoader().parse(u.buffer, '', (gl) => {
+    const o = gl.scene;
+    if(gl.animations && gl.animations[0]){ const mx = new THREE.AnimationMixer(o); mx.clipAction(gl.animations[0]).play(); mx.setTime(0); }
+    o.updateMatrixWorld(true);
+    const teile = new Map(), v = new THREE.Vector3();
+    o.traverse(m => { if(!m.isMesh || !m.geometry || !m.geometry.attributes.position) return;
+      const p = m.geometry.attributes.position, idx = m.geometry.index; let T = teile.get(m.material); if(!T){ T = { pos: [], idx: [] }; teile.set(m.material, T); }
+      const off = T.pos.length / 3; for(let i = 0; i < p.count; i++){ v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); T.pos.push(v.x, v.y, v.z); }
+      if(idx) for(let i = 0; i < idx.count; i++) T.idx.push(off + idx.getX(i)); else for(let i = 0; i < p.count; i++) T.idx.push(off + i); });
+    const w = new THREE.Group();
+    for(const [mat, T] of teile){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(T.pos, 3)); g.setIndex(T.idx); g.computeVertexNormals();
+      const mm = mat.clone(); if('metalness' in mm) mm.metalness = 0.1; if('roughness' in mm) mm.roughness = 0.7; mm.side = THREE.DoubleSide;
+      const me = new THREE.Mesh(g, mm); me.castShadow = true; me.receiveShadow = true; w.add(me); }
+    const bb = new THREE.Box3().setFromObject(w), sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    const laengsX = sz.x > sz.z, k = SK.L / Math.max(sz.x, sz.z);
+    w.position.set(-c.x, -bb.min.y, -c.z);
+    const s = new THREE.Group(); s.add(w); s.scale.setScalar(k); if(laengsX) s.rotation.y = Math.PI / 2;
+    SK.oben = sz.y * k; TYP.skate.SITZ = SK.oben;
+    SK.vorlage = s;
+    stellAuffrischen();
+  }, (e) => { console.warn('Skateboard-GLB', e); SK.laedt = false; });
+}
+const skErsatzMat = new THREE.MeshLambertMaterial({ color: 0x222222 });
+function skateModell(){
+  skateLaden();
+  const g = new THREE.Group(), dreh = new THREE.Group(), h = SK.oben / 2; dreh.position.y = h; g.add(dreh);
+  if(SK.vorlage){ const m = SK.vorlage.clone(true); m.position.y = -h; dreh.add(m); g.userData.glb = true; }
+  else { const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, SK.L), skErsatzMat); m.position.y = 0.1 - h; dreh.add(m); g.userData.glb = false; }
+  g.userData.dreh = dreh;
+  return g;
+}
 function autoModell(typ){
-  const g = typ === 'feuer' ? feuerModell() : porscheModell();
+  const g = typ === 'feuer' ? feuerModell() : typ === 'skate' ? skateModell() : porscheModell();
   g.userData.autoTyp = typ;
   g.traverse(o => { if(o.isMesh) o.castShadow = true; });
   return g;
@@ -168,34 +210,66 @@ function wache(cx, cz){
   return W;
 }
 FS.feuerwehrWache = wache;
-// Porsche in den grossen Staedten (Live-Wunsch 31.12.2026: "die grossen Staedte brauchen mehr Porsche, 10 gleichmaessig parkend"):
-// gleichmaessig ueber die ganze Strassenlaenge (inselwelt.js stadtStrassen), am Strassenrand neben der Fahrbahn, laengs; je Platz geprueft
-// (freiLokal), sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man einen anderen, kehrt der alte heim.
-const STADT_PORSCHE = 10;
-const _stadtPo = new Map();
-function stadtPorsche(cx, cz){
-  const key = cx + ',' + cz; if(_stadtPo.has(key)) return _stadtPo.get(key);
-  const d = FS.inselwelt && FS.inselwelt.dorfVon && FS.inselwelt.dorfVon(cx, cz), info = islandInfo(cx, cz);
-  if(!d || !info) return [];                                   // Strassen noch nicht angelegt: nichts merken, spaeter nochmal
-  const L = []; _stadtPo.set(key, L);
-  if(!d.beton || !d.strassen || !d.strassen.length) return L;
-  const S = d.strassen.map(s => ({ s, l: Math.hypot(s.bx - s.ax, s.bz - s.az) })), ges = S.reduce((a, q) => a + q.l, 0), TP = TYP.porsche.HALB;
-  const stelle = (u) => { let r = u; for(const q of S){ if(r <= q.l) return { q, t: r }; r -= q.l; } return { q: S[S.length - 1], t: S[S.length - 1].l }; };
-  for(let i = 0; i < STADT_PORSCHE; i++){
-    const { q, t } = stelle((i + 0.5) / STADT_PORSCHE * ges), s = q.s, ux = (s.bx - s.ax) / q.l, uz = (s.bz - s.az) / q.l, yaw = Math.atan2(-ux, -uz);
+// Porsche und Skateboards auf jeder Insel (Live-Wunsch 31.12.2026: "die grossen Staedte brauchen mehr Porsche, 10 gleichmaessig parkend";
+// 01.01.2027: "verteile doch noch ein paar auf den anderen und auch die Skateboards, vielleicht 20 Stueck, so dass es mit den 10 Porsche
+// gleichmaessig verteilt ist", "aber natuerlich nicht auf einer Rallystrecke und nicht mitten auf den Asphaltstrassen"):
+// VERT.PO + VERT.SK Plaetze gleichmaessig ueber das ganze Wegenetz (Strassen, im Dorf auch die Erdwege ohne Langstrecke), jeder dritte
+// ein Porsche. Je Platz neben dem Weg, laengs, nicht auf einer Strasse, einem Erdweg, einer Rampe oder Landezone, nicht auf Landebahn,
+// Vorfeld, See, Huegel oder an der Feuerwache; sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man ein
+// anderes desselben Typs, kehrt das alte heim.
+const VERT = { PO: 10, SK: 20 };
+const _vert = new Map();
+function abSt(px, pz, s){ const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz, t = l2 ? klemme(((px - s.ax) * vx + (pz - s.az) * vz) / l2, 0, 1) : 0;
+  return Math.hypot(px - s.ax - vx * t, pz - s.az - vz * t); }
+function verteilung(cx, cz){
+  const key = cx + ',' + cz; if(_vert.has(key)) return _vert.get(key);
+  const IW = FS.inselwelt, d = IW && IW.dorfVon && IW.dorfVon(cx, cz), info = islandInfo(cx, cz);
+  if(!d || !info) return { po: [], sk: [] };                  // Strassen noch nicht angelegt: nichts merken, spaeter nochmal
+  const V = { po: [], sk: [] }; _vert.set(key, V);
+  if(!d.strassen || !d.strassen.length) return V;
+  const netz = d.strassen.filter(s => !s.pp).concat(d.beton ? [] : (d.sand || []).filter(q => q.art === 'weg' && !q.oval));
+  const S = netz.map(s => ({ s, l: Math.hypot(s.bx - s.ax, s.bz - s.az) })).filter(q => q.l > 0.5), ges = S.reduce((a, q) => a + q.l, 0);
+  if(ges < 10) return V;
+  const stelle = (u) => { let r = ((u % ges) + ges) % ges; for(const q of S){ if(r <= q.l) return { q, t: r }; r -= q.l; } const q = S[S.length - 1]; return { q, t: q.l }; };
+  const alle = d.strassen.concat(d.sand || []), rwHalb = Math.min(260, info.radius * 1.4) / 2;
+  const pk = typeof parkLocal === 'function' ? parkLocal(cx, cz) : null, W = wache(cx, cz), wp = W ? Object.values(W.P) : [];
+  const frei = (x, z, yaw, H) => {
+    if(Math.abs(x) < 12 + H.l + 8 && Math.abs(z) < rwHalb + 15) return false;                   // Landebahn samt Rand
+    if(pk && typeof inParkLocal === 'function' && inParkLocal(pk, x, z, 6)) return false;         // Vorfeld
+    if(wp.some(p => Math.hypot(p.x - x, p.z - z) < 9)) return false;                             // Feuerwache
+    for(const Sc of d.schanzen || []){ if(Math.hypot(Sc.fx + Sc.ux * Sc.L / 2 - x, Sc.fz + Sc.uz * Sc.L / 2 - z) < Sc.L / 2 + 7) return false;
+      if(Sc.lx !== undefined && Math.hypot(Sc.lx - x, Sc.lz - z) < 12) return false; }
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    for(const [a, b] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]){
+      const lx = a * (H.b + 0.3), lz = b * (H.l + 0.3), px = x + lx * c + lz * s, pz = z - lx * s + lz * c;
+      for(const q of alle) if(abSt(px, pz, q) < q.b / 2 + (q.oval ? 7 : 0.4)) return false;    // nicht auf Strasse, Erdweg, Rampe, Langstrecke samt Wall
+      const wx = info.wx + px, wz = info.wz + pz;
+      if(typeof ueberSee === 'function' && ueberSee(wx, wz)) return false;
+      if(evaFootY(wx, wz) > ISLAND_Y + 0.25) return false;                                        // Huegel, Fuji, Bahnsteig
+    }
+    return freiLokal(info, x, z, yaw, H);
+  };
+  const N = VERT.PO + VERT.SK;
+  for(let i = 0; i < N; i++){
+    const po = i % 3 === 1, H = po ? TYP.porsche.HALB : TYP.skate.HALB, u0 = (i + 0.5) / N * ges;
     let P = null;
-    for(const dl of [0, 6, -6, 12, -12, 18, -18]){ const tt = t + dl; if(tt < 4 || tt > q.l - 4) continue;
-      for(const seite of [1, -1]){ const o = seite * (s.b / 2 + TP.b + 0.6), x = s.ax + ux * tt - uz * o, z = s.az + uz * tt + ux * o;
-        if(L.some(p => Math.hypot(p.x - x, p.z - z) < 8)) continue;
-        if(freiLokal(info, x, z, yaw, TP)){ P = { x, z, yaw, key: key + '#po' + i }; break; } }
-      if(P) break; }
-    if(P) L.push(P);
+    for(const dl of [0, 7, -7, 14, -14, 22, -22, 32, -32]){
+      const { q, t } = stelle(u0 + dl), s = q.s, ux = (s.bx - s.ax) / q.l, uz = (s.bz - s.az) / q.l, yaw = Math.atan2(-ux, -uz) + (i % 2 ? Math.PI : 0);
+      for(const seite of (i % 2 ? [1, -1] : [-1, 1])){
+        const o = seite * (s.b / 2 + H.b + (po ? 0.8 : 1.6)), x = s.ax + ux * t - uz * o, z = s.az + uz * t + ux * o;
+        if(V.po.some(p => Math.hypot(p.x - x, p.z - z) < 9) || V.sk.some(p => Math.hypot(p.x - x, p.z - z) < (po ? 7 : 5))) continue;
+        if(frei(x, z, yaw, H)){ P = { x, z, yaw, key: key + (po ? '#po' : '#sk') + i }; break; }
+      }
+      if(P) break;
+    }
+    if(P) (po ? V.po : V.sk).push(P);
   }
-  return L;
+  return V;
 }
+const stadtPorsche = (cx, cz) => verteilung(cx, cz).po;      // alter Name (Tests)
 
 // ---- Zustand je Typ: das Auto unterwegs (frei geparkt oder gefahren); die geparkten an den Wachen sind in der Inselgruppe -----------
-const Z = { feuer: null, porsche: null };                    // { g, heim, v, yaw, faehrt, typ }
+const Z = { feuer: null, porsche: null, skate: null };                    // { g, heim, v, yaw, faehrt, typ }
 const A = { t: 0, osc: null, gain: null, sirT: 0, hoch: true, strahl: null, strahlT: 0, inp: 0, feuerT: 0 };
 FS.auto = A; A.Z = Z;
 const fahrend = () => (eva && eva.rover && eva.rover.userData.autoTyp) ? Z[eva.rover.userData.autoTyp] : null;
@@ -264,8 +338,9 @@ buildIsland = function(cx, cz){
     if(W) g.add(parkplatz(W));
     if(W) for(const typ of Object.keys(W.P)){ const P = W.P[typ], h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
       h.add(autoModell(typ)); h.userData.autoStell = W.key; h.userData.typ = typ; g.add(h); _stell.set(W.key + '|' + typ, h); }
-    if(g) for(const P of stadtPorsche(cx, cz)){ const h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;   // Stadt-Porsche
-      h.add(autoModell('porsche')); h.userData.autoStell = P.key; h.userData.typ = 'porsche'; g.add(h); _stell.set(P.key + '|porsche', h); }
+    if(g){ const V = verteilung(cx, cz);                           // Porsche und Skateboards verteilt
+      for(const [typ, L] of [['porsche', V.po], ['skate', V.sk]]) for(const P of L){ const h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
+        h.add(autoModell(typ)); h.userData.autoStell = P.key; h.userData.typ = typ; g.add(h); _stell.set(P.key + '|' + typ, h); } }
     stellSichtbar();
   } catch(err){ console.warn('Feuerwehr:', err); }
   return g;
@@ -273,7 +348,7 @@ buildIsland = function(cx, cz){
 // Modelle spaeter geladen: die Behelfsautos an den Wachen tauschen
 function stellAuffrischen(){
   for(const [k, h] of _stell){ if(!h.parent){ _stell.delete(k); continue; } const m = h.children[0], typ = h.userData.typ;
-    if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : PO.vorlage)){ h.remove(m); h.add(autoModell(typ)); } }
+    if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : typ === 'skate' ? SK.vorlage : PO.vorlage)){ h.remove(m); h.add(autoModell(typ)); } }
 }
 function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.typ, z = Z[typ]; h.visible = !(z && z.heim === h.userData.autoStell); } }
 // Gemerkt, solange Eltern-Gruppe und Lage gleich sind (31.12.2026 Leistungsmessung: trifftAuto rechnete die Weltlage jedes geparkten Autos
@@ -288,11 +363,11 @@ function stellWelt(h){
 
 // Sichtweite der geparkten Autos (31.12.2026 Leistungsmessung: 10 Porsche je Stadt, jeder aus vielen Teilen = vielen Zeichenaufrufen):
 // weiter als STELL_SICHT m von der Kamera wird das Modell nicht gezeichnet; die Haltegruppe (Kollision in trifftAuto) bleibt, wie sie ist
-const STELL_SICHT = 250; let _stellT = 0;
+const STELL_SICHT = 250, STELL_SICHT_SK = 120; let _stellT = 0;          // Skateboards sind klein: 120 m reichen
 function stellNah(){
   if(++_stellT % 10) return;                                   // alle 10 Bilder reicht
   for(const [k, h] of _stell){ const m = h.children[0]; if(!m || !h.parent) continue; const w = stellWelt(h);
-    m.visible = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < STELL_SICHT; }
+    m.visible = Math.hypot(w.x - camera.position.x, w.z - camera.position.z) < (h.userData.typ === 'skate' ? STELL_SICHT_SK : STELL_SICHT); }
 }
 
 // ---- Grenzen: geparkte Autos (Rechteck in Bodennaehe), Feuer (Kreis bis FEUER.H) --------------------------------------------------
@@ -381,7 +456,7 @@ function autoNah(){
 // Wie gerade eingestiegen (31.12.2026, Live-Wunsch nach dem Sprung ins Wasser: "ein gespawntes Auto als parkend, aber drinsitzend werten,
 // als ob man gerade eingestiegen ist"): steht, Schub 0, alles von Spruengen, Kuppen und Stuerzen geloescht – beim Einsteigen und nach dem Platsch
 function frischDrin(a){
-  a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
+  a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.trick = null; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
   state.throttle = 0; if(eva && eva.roverVel) eva.roverVel.set(0, 0, 0);
 }
 function einsteigen(N){
@@ -425,6 +500,7 @@ function aussteigen(){
   state.throttle = 0;
   FS.leineFrei = true;                                         // nach einer langen Fahrt: EVA-Leine kurz um die Figur (hafen.js)
   strahlAus(); sireneAus(); blaulicht(a.g, false, 0);
+  if(a.typ === 'skate') skateAb(a);                           // Figur wieder aufrecht, Laufen wie immer
   return true;
 }
 const evaBoardYAuto = evaBoardY;
@@ -440,7 +516,7 @@ const yZusatzAuto = FS.yZusatz, _ya = new THREE.Vector3();
 FS.yZusatz = function(){
   if(locale === 'earth'){
     if(fahrend()) return false;
-    const N = autoNah(); if(N){ const w = N.art === 'frei' ? Z[N.typ].g.position : N.w; return _ya.set(w.x, ISLAND_Y + (N.typ === 'feuer' ? 5.5 : 3.2), w.z); }
+    const N = autoNah(); if(N){ const w = N.art === 'frei' ? Z[N.typ].g.position : N.w; return _ya.set(w.x, ISLAND_Y + (N.typ === 'feuer' ? 5.5 : N.typ === 'skate' ? 2.6 : 3.2), w.z); }
   }
   return yZusatzAuto ? yZusatzAuto.apply(this, arguments) : null;
 };
@@ -908,13 +984,49 @@ function meerSchritt(a, T, dt){
 const schubHaltenAuto = schubHalten;
 schubHalten = function(){ const a = fahrend(); if(a && locale === 'earth'){ const T = TYP[a.typ]; return klemme(a.v / ((a.gleis && T.VMAX_GLEIS) || T.VMAX), 0, 1); }
   return schubHaltenAuto.apply(this, arguments); };
+// Skateboard fahren (Live-Wunsch 01.01.2027): wie ein Auto (Schub rechter Stick, linker Stick lenkt, X bremst und faehrt rueckwaerts,
+// Y ein/aus, Schanzen/Schraube/Steg wie gehabt), aber die Figur bleibt sichtbar und steht in der Surf-Haltung darauf (surfen.js skatePose:
+// Clip 'skate', Fuesse laengs aufs Brett). B = Trick (Live-Wunsch: "wenn der Trick gemacht wird, muss das Board frei unter dem Spieler
+// einmal drehen koennen"): die Figur springt TRICK.H_FIG m hoch, das Brett TRICK.H_BRETT m und dreht sich dabei einmal um seine
+// Laengsachse (Kickflip), in TRICK.T s. Die Hoehe des Hopsers wird vor jedem Fahrschritt herausgerechnet (a.hop), damit Kuppen und
+// Steigen davon nichts merken.
+const TRICK = { T: 0.75, H_FIG: 1.0, H_BRETT: 0.65 };
+const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();
+function skateVor(a){ if(a.hop){ a.g.position.y -= a.hop; a.hop = 0; } }
+function skateNach(a, dt){
+  const g = a.g, T = TYP.skate, dreh = g.userData.dreh;
+  let hb = 0, hf = 0, rot = 0;
+  if(a.trick){
+    if(a.flug || a.meer || a.gleis) a.trick = null;
+    else { a.trick.t += dt; const u = Math.min(1, a.trick.t / TRICK.T), s = 4 * u * (1 - u);
+      hb = TRICK.H_BRETT * s; hf = TRICK.H_FIG * s; rot = 2 * Math.PI * u * u * (3 - 2 * u);
+      if(u >= 1){ a.trick = null; hb = hf = rot = 0; if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.12); } }
+  }
+  a.hop = hb; g.position.y += hb; if(dreh) dreh.rotation.z = rot;
+  g.updateMatrix(); _skq.setFromEuler(g.rotation);
+  _skv.set(0, T.SITZ + (hf - hb), 0).applyQuaternion(_skq);
+  eva.group.position.set(g.position.x + _skv.x, g.position.y + _skv.y, g.position.z + _skv.z);
+  eva.group.quaternion.copy(_skq);
+  eva.group.visible = !(a.meer && a.meer.platsch);
+  a.kalT = (a.kalT || 0) + dt;
+  if(FS.fig) FS.fig.aktion = 'skate';                         // fgr.js: keine Lauf-/Stehanimation darueber
+  if(FS.surfen && FS.surfen.skatePose) FS.surfen.skatePose(a.kalT);
+}
+function skateAb(a){
+  if(a){ skateVor(a); a.trick = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
+  if(FS.fig && FS.fig.aktion === 'skate') FS.fig.aktion = null;
+  if(FS.surfen && FS.surfen.figurFrei) FS.surfen.figurFrei();
+}
+function skateTrick(a){ if(!a.trick && !a.flug && !a.meer && !a.gleis && !a.luft) a.trick = { t: 0 }; }
 const updateRoverAuto = updateRover;
-updateRover = function(dt, inp){ if(fahrend()) return fahren(dt, inp); return updateRoverAuto.apply(this, arguments); };
+updateRover = function(dt, inp){ const a = fahrend();
+  if(a){ if(a.typ !== 'skate') return fahren(dt, inp); skateVor(a); const r = fahren(dt, inp); skateNach(a, dt || 0); return r; }
+  return updateRoverAuto.apply(this, arguments); };
 
 // ---- B: Wasserstrahl (Feuerwehr); im Porsche tut B nichts -------------------------------------------------------------------------
 const buttonBAuto = buttonB;
 buttonB = function(){
-  const a = fahrend(); if(a){ if(a.typ === 'feuer') A.strahlT = AU.STRAHL_T; return; }
+  const a = fahrend(); if(a){ if(a.typ === 'feuer') A.strahlT = AU.STRAHL_T; else if(a.typ === 'skate') skateTrick(a); return; }
   return buttonBAuto.apply(this, arguments);
 };
 function strahlAus(){ if(A.strahl){ scene.remove(A.strahl); A.strahl = null; } A.strahlT = 0; }
@@ -1025,7 +1137,8 @@ updateCamera = function(){
       if(FS.fahrBalken) FS.fahrBalken({ schub: klemme(state.throttle, 0, 1), bremst: state.throttle < -0.01, v: a.v }, !!A.inp);
     }
     strahl(dt);
-    autoTon(a);
+    autoTon(a && a.typ !== 'skate' ? a : null);
+    if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch);
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
     const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
     // weit weg und nicht drin: das Auto faehrt heim an seine Wache; in Weltall/Mond unsichtbar
@@ -1044,9 +1157,9 @@ footTargets = function(){
     return L.map(f => ({ x: f.x, z: f.z, col: '#ff3b30' })); }
   return footTargetsAuto.apply(this, arguments);
 };
-porscheLaden();
+porscheLaden(); skateLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, stell: _stell };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();

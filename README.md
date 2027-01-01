@@ -1230,6 +1230,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | Fox (Fuchsi), CC-BY-4.0 | **pxltiger** |
 | Shiba Inu Doggy (Barki), CC-BY-4.0 | **aaadragon** |
 | 1982 Porsche 911 Offroad (Porsche an der Feuerwache, auf ~40.600 Dreiecke reduziert und umlackiert), CC-BY-4.0 | **Vyacheslav** |
+| [Skateboard Free](https://sketchfab.com/3d-models/skateboard-free-ef605aba69b6442cac62bd6277676a76) (Skateboards auf allen Inseln, auf ~5.400 Dreiecke reduziert), CC-BY-4.0 | **Daniel Moon** |
 | Police Car (Polizeiauto im Stadtleben), CC-BY-4.0 | **S.Stecca** |
 | Motorgeräusche der Autos: „Porsche“ (Standgas) und „Engine“ (Pixabay-ID 47745, Fahren), beide freesound_community – Pixabay-Lizenz | Pixabay |
 | Raketenton: „Rocket Launch“ (Pixabay-Nutzer 49053354, Pixabay-ID 306441, aus dem Geheimland-Spiel) – Pixabay-Lizenz | Pixabay |

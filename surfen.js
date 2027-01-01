@@ -60,7 +60,7 @@ function ringZonen(){
   const B = sf.brett; if(B.ort === 'liegt' || B.ort === 'treibt') Z.push({ art: 'surf', x: B.x, z: B.z, y: B.y || ISLAND_Y, r: GREIF });
   return Z;
 }
-const sf = FS.surfen = { ringZonen, brettLokal, modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
+const sf = FS.surfen = { skatePose: (kt) => { figurClip('skate', 1); fuesseAusrichten(kt); }, figurFrei: () => figurFrei(), ringZonen, brettLokal, modus: 'aus', strand: null, heimKey: null, brett: { ort: 'heim', x: 0, y: 0, z: 0, yaw: 0 }, welle, SURF, WEL };
 const ab = { x: 0, z: 0, y: 0, vy: 0, a: 0, vb: 0, drift: 0, luft: false, luftT: 0, spin: 0, spin0: 0, flip: 0, qv: 0, lx: 0, lz: 0,
   wH: 0, vp: 0, yaw: 0, t: 0, kalT: 0, camW: 0, v: 0, vz: 0 };
 
@@ -449,10 +449,10 @@ function fussPunkte(g){
   g.traverse(o => { if(o.name === 'mixamorigLeftFoot') l = o; else if(o.name === 'mixamorigRightFoot') r = o; });
   if(!l || !r) return false; l.getWorldPosition(_fl).applyMatrix4(_mi); r.getWorldPosition(_fr).applyMatrix4(_mi); return true;
 }
-function fuesseAusrichten(){
+function fuesseAusrichten(kt){                                 // kt: eigene Zeit seit dem Aufsteigen (Skateboard, auto.js), sonst ab.kalT
   const F = fig(), o = F && F.obj; if(!o || !eva) return;
   if(kal){ o.rotation.y = kal.rot; o.position.x = kal.px; o.position.z = kal.pz; return; }
-  if(ab.kalT < 0.6 || !F.mixer) return;
+  if((kt !== undefined ? kt : ab.kalT) < 0.6 || !F.mixer) return;
   o.rotation.y = 0; o.position.x = 0; o.position.z = 0;
   const g = eva.group;
   for(let i = 0; i < 4; i++){ if(!fussPunkte(g)) { kal = { rot: 0, px: 0, pz: 0 }; return; }
