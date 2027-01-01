@@ -423,8 +423,21 @@ function trifftBahn(x, y, z){
   });
 }
 const evaFootYBahn = evaFootY;
+// Bahnsteige genau wie gebaut (Befund 01.01.2027 beim Skateboard: die Laufflaeche lag 3,4–8,6 m neben der Gleismitte – Rasterpunkte bei
+// 6 m –, gebaut sind die Bahnsteige 2,15–6,65 m: man schwebte aussen daneben und sank innen ein). BSTEIG = Masse aus bahnhofBauen.
+const BSTEIG = { M: 4.4, B: 4.5, H: 1.1, DACH_M: 4.6, DACH_B: 5, DACH_L: 0.6, DACH_OBEN: 5.0, DACH_D: 0.4, SAEULE_M: 5.8, SAEULE_L: 0.28, SAEULE_AB: 12, SAEULE_OBEN: 4.8 };
+// Lage im Bahnhof: u laengs (Gleisrichtung), w quer (lokales x von bahnhofBauen), Boden des Bahnhofs y0 = Y_BODEN - 0.35; sonst null
+function bfLokal(x, z){
+  for(const b of BAHNHOF){ let dx = x - b.x, dz = z - b.z; dx -= Math.round(dx / TK) * TK; dz -= Math.round(dz / TK) * TK;
+    if(Math.abs(dx) > b.lang || Math.abs(dz) > b.lang) continue;
+    const l = Math.hypot(b.ux, b.uz) || 1, u = (dx * b.ux + dz * b.uz) / l, w = (dx * b.uz - dz * b.ux) / l;
+    if(Math.abs(u) < b.lang / 2 + 1 && Math.abs(w) < 9) return { b, u, w, y0: Y_BODEN - 0.35 }; }
+  return null;
+}
+FS.bahn.STEIG = BSTEIG; FS.bahn.bfLokal = bfLokal;
 evaFootY = function(x, z){ const y = evaFootYBahn.apply(this, arguments);
-  if(locale === 'earth' && nahe(x, z, (q, X, Z) => q.art === 'steig' && Math.hypot(X - q.x, Z - q.z) < 2.6)) return Math.max(y, Y_BODEN - 0.35 + 1.1);
+  if(locale !== 'earth') return y; const L = bfLokal(x, z);
+  if(L && Math.abs(L.u) < L.b.lang / 2 && Math.abs(Math.abs(L.w) - BSTEIG.M) < BSTEIG.B / 2) return Math.max(y, L.y0 + BSTEIG.H);
   return y; };
 const hitsBahnVorher = hitsBuilding;
 hitsBuilding = function(x, y, z){ if(hitsBahnVorher.apply(this, arguments)) return true; return locale === 'earth' && trifftBahn(x, y, z); };

@@ -24,8 +24,8 @@ const TYP = {
   feuer:   { VMAX: 80 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
   porsche: { VMAX: 120 / 3.6, VMAX_GLEIS: 200 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } },   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
-  // Skateboard (01.01.2027): erst 20 km/h, dann Live-Wunsch "lass das Board 100 km/h fahren"; Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
-  skate:   { VMAX: 100 / 3.6, ACC: 6, VERZ: 1.2, BREMS: 9, RUECK: 8 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
+  // Skateboard (01.01.2027): erst 20 km/h, dann 100, nach dem Ausprobieren "80 km sind fein"; Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
+  skate:   { VMAX: 80 / 3.6, ACC: 6, VERZ: 1.2, BREMS: 9, RUECK: 8 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -37,6 +37,7 @@ const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
 // Kuppensprung (31.12.2026): Schwerkraft, Mindesttempo, Steigen ab (m/s) und mindestens so lange (s), Absprung hoechstens, Boden darunter ab (m), Landeschlag ab (m/s)
 const KUPPE = { G: 12, VMIN: 7, VY_AB: 1.5, STEIG_T: 0.12, VY_MAX: 9, AB: 0.12, SCHLAG: 5 };
 const SAND = { AB: 5, EXTRA: 0.75, HAFT: 2.1, MAX: 0.85, BREMS: 0.55, VERLUST: 1.4, QUER: { AB: 2.5, EXTRA: 2.6, HAFT: 0.55, MAX: 1.6 } };
+let _skY = null;                                           // Skateboard rechnet gerade: Hoehe des Bretts (SKF, skateSchritt)
 let _genauAn = false, _imTreffer = false;    // genaue Grenzen an (Auto, zu Fuss) · gerade in der Engine-Pruefung (dort gilt die islandBuildings-Kopie)
 
 // ---- Modelle --------------------------------------------------------------------------------------------------------------------
@@ -125,9 +126,10 @@ function porscheModell(){
 // ~5400 Dreiecke (C:\tmp\glbtool dezimieren.mjs, ohne Normalen/UV – hier neu berechnet). Die Kick-Animation des Modells steht auf Bild 0
 // (Brett flach), die Teile werden je Material zu einem Mesh zusammengefasst (20 Boards je Insel: wenige Zeichenaufrufe). SK.L m lang,
 // Rollen auf y = 0, laengs z. Die Gruppe hat innen einen Drehpunkt (userData.dreh) auf halber Hoehe: um ihn dreht sich das Brett beim Trick.
-// Geparkt (im Ring) SK.GROSS mal so gross (Live-Wunsch 01.01.2027: "sonst sieht man es nicht, erst wenn man Y drueckt normal")
+// Geparkt (im Ring) SK.GROSS mal so gross (Live-Wunsch 01.01.2027: "sonst sieht man es nicht, erst wenn man Y drueckt normal"; erst 3x,
+// nach dem Ausprobieren "5mal groesser ist besser")
 // Fuesse: der Clip 'skate' steht die Zehen ~9 cm ueber dem Ursprung und die Fuesse ~7 cm zur Zehenseite (gemessen, faelle_fuesse.cjs) – SK.FUSS gleicht das aus
-const SK = { L: 0.9, vorlage: null, laedt: false, oben: 0.12, GROSS: 3, FUSS: { x: -0.07, y: -0.09, z: 0.02 } };
+const SK = { L: 0.9, vorlage: null, laedt: false, oben: 0.12, GROSS: 5, FUSS: { x: -0.07, y: -0.09, z: 0.02 } };
 function skateLaden(){
   if(SK.vorlage || SK.laedt || !window.SKATE_GLB || !THREE.GLTFLoader) return;
   SK.laedt = true;
@@ -358,7 +360,7 @@ function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.ty
 function stellWelt(h){
   const p = h.parent, u = h.userData, c = u._welt, m = p && p.matrixWorld.elements;
   if(c && c.p === p && (!m || (c.mx === m[12] && c.mz === m[14])) && c.hx === h.position.x && c.hz === h.position.z && c.hr === h.rotation.y && c.pr === (p ? p.rotation.y : 0)) return c.w;
-  const v = new THREE.Vector3(); h.getWorldPosition(v); const w = { x: v.x, z: v.z, yaw: h.rotation.y + (p ? p.rotation.y : 0) }, m2 = p && p.matrixWorld.elements;
+  const v = new THREE.Vector3(); h.getWorldPosition(v); const w = { x: v.x, y: v.y, z: v.z, yaw: h.rotation.y + (p ? p.rotation.y : 0) }, m2 = p && p.matrixWorld.elements;
   u._welt = { p, mx: m2 ? m2[12] : 0, mz: m2 ? m2[14] : 0, hx: h.position.x, hz: h.position.z, hr: h.rotation.y, pr: p ? p.rotation.y : 0, w };
   return w;
 }
@@ -379,9 +381,10 @@ function feuerListe(){ const L = []; if(fire && fire.group && fire.group.userDat
   for(const f of aiFires) if(f.grp && f.grp.userData.feuerR) L.push({ x: f.x, z: f.z, r: f.grp.userData.feuerR }); return L; }
 function trifftAuto(x, y, z){
   if(locale !== 'earth' || y > ISLAND_Y + 4) return false;
-  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, 0)) return true; }
+  const sk = _skY !== null;                                 // Skateboard: nur bis zum Dach (SKF.AUTO_H), Boards sind kein Hindernis
+  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, 0) && (!sk || y < a.g.position.y + (SKF.AUTO_H[typ] || 0))) return true; }
   for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible) continue; const w = stellWelt(h);
-    if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8 && inRechteck(x, z, w.x, w.z, w.yaw, TYP[h.userData.typ].HALB, 0)) return true; }
+    if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8 && inRechteck(x, z, w.x, w.z, w.yaw, TYP[h.userData.typ].HALB, 0) && (!sk || y < w.y + (SKF.AUTO_H[h.userData.typ] || 0))) return true; }
   return false;
 }
 function trifftFeuer(x, y, z){
@@ -458,7 +461,7 @@ function autoNah(){
 // Wie gerade eingestiegen (31.12.2026, Live-Wunsch nach dem Sprung ins Wasser: "ein gespawntes Auto als parkend, aber drinsitzend werten,
 // als ob man gerade eingestiegen ist"): steht, Schub 0, alles von Spruengen, Kuppen und Stuerzen geloescht – beim Einsteigen und nach dem Platsch
 function frischDrin(a){
-  a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.trick = null; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
+  a.v = 0; a.kurs = undefined; a.flug = null; a.meer = null; a.luft = false; a.trick = null; a.sl = null; a.vy = 0; a.steigT = 0; a.steckT = 0; a.neig = 0; a.roll = 0;
   state.throttle = 0; if(eva && eva.roverVel) eva.roverVel.set(0, 0, 0);
 }
 function einsteigen(N){
@@ -600,7 +603,7 @@ function lageTreffer(x, z, yaw, T, frueh){
   for(const [lx, lz] of umriss(T)){
     const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
     const gy = evaFootY(wx, wz);
-    if(!evaSolid(wx, wz) || imBahnhof(wx, wz) || (!zugEgal && imZug(wx, gy + 1, wz)) ||
+    if(!evaSolid(wx, wz) || (T.skate ? skStufe(wx, wz, gy) : imBahnhof(wx, wz)) || (!zugEgal && imZug(wx, gy + 1, wz)) ||
        festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)){ n++; if(frueh) return n; }
   }
   // Feuer: nicht hinein, aber immer heraus – gesperrt nur, wenn das Auto tiefer hineinkaeme, als es jetzt steckt
@@ -856,7 +859,9 @@ function fahren(dt, inp){
           if(best){ const k = 0.55 + Math.random() * 0.4; best.dx = ox * k - fx * a.v * 0.1; best.dz = oz * k - fz * a.v * 0.1; best.dauer *= sand ? 1.8 : 1.4; best.s1 *= gross; best.hoch *= 1.6; } }
       } catch(e){} } }  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
   const SB = FS.inselwelt && FS.inselwelt.schanzeBei, h = SB && a.v > 2 ? SB(g.position.x, g.position.z) : null;
-  if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){ sprungStart(a, T, h); return flugSchritt(a, T, dt); }
+  if(h && h.t >= h.S.ab && a.v >= h.S.vmin && -Math.sin(kurs) * h.S.ux - Math.cos(kurs) * h.S.uz > 0.7){
+    if(T.skate){ g.position.x = nx; g.position.z = nz; a.yaw = nyaw; a.kurs = nyaw; skateAbsprung(a, h); return; }   // Skateboard: freier Flug (skateLuft)
+    sprungStart(a, T, h); return flugSchritt(a, T, dt); }
   // Schanze am Stegende (flugspiel_neu.js stegKeil): die Wagenmitte oben am Keil, vorwaerts aufs Meer -> Sprung ins Wasser
   if(FS.stegKeil && a.v > 2){ const ex = -Math.sin(a.yaw), ez = -Math.cos(a.yaw), K = FS.stegKeil(g.position.x, g.position.z);
     if(K && K.t > 0.85 && ex * K.ux + ez * K.uz > 0.7){ meerStart(a, T, K); return meerSchritt(a, T, dt); } }
@@ -993,18 +998,95 @@ schubHalten = function(){ const a = fahrend(); if(a && locale === 'earth'){ cons
 // Laengsachse (Kickflip), in TRICK.T s. Die Hoehe des Hopsers wird vor jedem Fahrschritt herausgerechnet (a.hop), damit Kuppen und
 // Steigen davon nichts merken.
 const TRICK = { T: 0.75, H_FIG: 1.0, H_BRETT: 0.65 };
-// A = normaler Sprung (Live-Wunsch 01.01.2027: "einfach einen normalen Sprung mit Board an den Fuessen"): Figur und Brett zusammen, ohne Drehung
-const SPRUNG_SK = { T: 0.8, H_FIG: 1.3, H_BRETT: 1.3 };
+// In der Luft (Live-Wunsch 01.01.2027: "auch ueber die normalen Kicker den Kickflip machen"): die Figur bleibt auf ihrer Bahn, das Brett
+// sinkt TRICK_LUFT.H m unter die Fuesse, dreht sich einmal und kommt zurueck
+const TRICK_LUFT = { T: 0.6, H: 0.35 };
+// Frei fliegen (Live-Wunsch 01.01.2027: "ohne die Sperre bei den Spruengen ... auf dem Bahnsteig fahren und auf dem Bahnhofsdach, ueber den
+// Porsche oder das Feuerwehrauto springen"): A springt echt (SKF.A_VY m/s hoch: ~3,8 m, ueber das Feuerwehrauto, SKF.A_SCHUB m/s
+// schneller), Kicker werfen das Brett so hoch wie sonst das Auto (S.peak), dann ballistisch mit dem eigenen Tempo, in der Luft lenkt man
+// etwas (SKF.LUFT_LENK). Gelandet wird auf allem, was unter dem Brett liegt und hoechstens SKF.STUFE m hoeher ist als das Brett:
+// Boden, Bahnsteig, Bahnhofsdach, Autodach (SKF.AUTO_H). Auf dem Boden gilt dieselbe Stufe: hoeher hinauf (Bahnsteigkante, Dach, Auto)
+// geht es nur springend; von einer Kante faehrt man hinunter und faellt. Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
+const SKF = { G: 12, STUFE: 0.45, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
+// Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
+function skObenAuf(x, z, bis){
+  let best = -Infinity; if(locale !== 'earth') return best;
+  const B = FS.bahn, L = B && B.bfLokal ? B.bfLokal(x, z) : null;
+  if(L){ const S = B.STEIG, t = L.y0 + S.DACH_OBEN; if(Math.abs(L.u) < L.b.lang * S.DACH_L / 2 && Math.abs(Math.abs(L.w) - S.DACH_M) < S.DACH_B / 2 && t <= bis) best = t; }
+  const auto = (typ, px, py, pz, yaw) => { const t = py + (SKF.AUTO_H[typ] || 0); if(SKF.AUTO_H[typ] && t <= bis && t > best && inRechteck(x, z, px, pz, yaw, TYP[typ].HALB, 0)) best = t; };
+  for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt) auto(typ, a.g.position.x, a.g.position.y, a.g.position.z, a.yaw); }
+  for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible || h.userData.typ === 'skate') continue; const w = stellWelt(h);
+    if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8) auto(h.userData.typ, w.x, w.y, w.z, w.yaw); }
+  return best;
+}
+const evaFootYSk = evaFootY;
+evaFootY = function(x, z){ const y = evaFootYSk.apply(this, arguments); if(_skY === null) return y; const o = skObenAuf(x, z, _skY + SKF.STUFE); return o > y ? o : y; };
+// Dachunterkante ueber (x, z), wenn man unter einem Bahnhofsdach ist (sonst null)
+function skDecke(x, z){ const B = FS.bahn, L = locale === 'earth' && B && B.bfLokal ? B.bfLokal(x, z) : null; if(!L) return null; const S = B.STEIG;
+  return Math.abs(L.u) < L.b.lang * S.DACH_L / 2 && Math.abs(Math.abs(L.w) - S.DACH_M) < S.DACH_B / 2 ? L.y0 + S.DACH_OBEN - S.DACH_D : null; }
+function skSaeule(x, z, y){ const B = FS.bahn, L = locale === 'earth' && B && B.bfLokal ? B.bfLokal(x, z) : null; if(!L) return false; const S = B.STEIG;
+  if(Math.abs(Math.abs(L.w) - S.SAEULE_M) > SKF.SAEULE_R || y > L.y0 + S.SAEULE_OBEN || Math.abs(L.u) > L.b.lang * S.SAEULE_L + SKF.SAEULE_R) return false;
+  const u0 = -L.b.lang * S.SAEULE_L, k = Math.round((L.u - u0) / S.SAEULE_AB); return Math.abs(L.u - (u0 + k * S.SAEULE_AB)) < SKF.SAEULE_R; }
+// zu hoch (Stufe), Saeule oder Dachkante vor dem Kopf (fuer lageTreffer und den Flug); gy = Flaeche an der Stelle
+function skStufe(x, z, gy){ if(_skY === null) return false; const y = _skY;
+  if(gy > y + SKF.STUFE || skSaeule(x, z, y)) return true;
+  const d = skDecke(x, z); return d !== null && y < d && y + SKF.KOPF > d; }
+// frei fuer das fliegende Brett in Hoehe y? (wie lageTreffer, aber Hindernisse in der Hoehe des Bretts; Menschen, Tiere, Feuer ueberfliegt es;
+// steckt es schon im Zug, darf es hinaus)
+function skFrei(x, z, yaw, T, y, zugEgal){
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+    if(!evaSolid(wx, wz) || skStufe(wx, wz, evaFootY(wx, wz)) || (!zugEgal && imZug(wx, y + 0.5, wz)) || festGenau(wx, y + 0.3, wz) || festGenau(wx, y + 1.2, wz)) return false; }
+  return true;
+}
+function skateAbsprung(a, h){ const S = h.S, r0 = a.roll || 0, vy = Math.sqrt(2 * SKF.G * S.peak);
+  a.sl = { vy, t: 0, r0, tR: 2 * vy / SKF.G, dir: S.kipp ? (Math.abs(r0) > 0.03 ? Math.sign(r0) : Math.sign(S.kipp)) : 0 }; a.luft = false; a.vy = 0; }   // schraeger Kicker: Schraube
+function skateSprung(a){ if(!a || a.sl || a.flug || a.luft || a.meer || a.gleis || a.trick) return;
+  a.sl = { vy: SKF.A_VY, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; if(a.v > 0.5) a.v = Math.min(TYP.skate.VMAX, a.v + SKF.A_SCHUB); }
+function skateLuft(a, T, dt, inp){
+  const g = a.g, L = a.sl; L.t += dt;
+  const lenk = (inp && inp.yaw) || 0; a.yaw -= lenk * T.LENK * SKF.LUFT_LENK * dt; a.kurs = a.yaw;
+  const y0 = g.position.y, nx = g.position.x - Math.sin(a.yaw) * a.v * dt, nz = g.position.z - Math.cos(a.yaw) * a.v * dt;
+  L.vy -= SKF.G * dt; let y = y0 + L.vy * dt;
+  const d = skDecke(g.position.x, g.position.z); if(d !== null && y0 < d && y + SKF.KOPF > d && L.vy > 0){ y = Math.max(y0, d - SKF.KOPF); L.vy = 0; }   // Kopf ans Dach
+  _skY = Math.max(y, y0);
+  if(Math.abs(a.v) > 1e-3){ if(skFrei(nx, nz, a.yaw, T, _skY, imZug(g.position.x, y0 + 0.5, g.position.z))){ g.position.x = nx; g.position.z = nz; }
+    else { if(Math.abs(a.v) > 3 && typeof playCrash === 'function') playCrash(AU.CRASH * 0.5); a.v = 0; } }   // dagegen: faellt senkrecht weiter
+  _skY = y0; const boden = evaFootY(g.position.x, g.position.z);                                           // Flaeche unter dem Brett (hoechstens Stufe hoeher)
+  if(y <= boden && L.vy <= 0){ y = boden;
+    if(L.vy < -SKF.SCHLAG && typeof playCrash === 'function') playCrash(AU.CRASH * 0.25);
+    if(typeof spurAn === 'function' && L.vy < -SKF.SCHLAG) for(const q of [-0.4, 0.4]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw); try { spurAn(g.position.x + q * c, g.position.z - q * s, boden, 1.2, 8, 0, 0); } catch(e){} }
+    a.sl = null; a.vy = 0; a.steigT = 0; a.luft = false; a.neig = 0; a.roll = 0; }
+  g.position.y = y;
+  const um = L.tR ? Math.min(1, L.t / L.tR) : 0;
+  if(a.sl){ a.neig = klemme(Math.atan2(L.vy, Math.max(4, Math.abs(a.v))) * 0.5, -0.5, 0.5); a.roll = L.dir ? L.r0 + (L.dir * 2 * Math.PI - L.r0) * um * um * (3 - 2 * um) : L.r0 * Math.max(0, 1 - L.t * 4); }
+  g.rotation.order = 'YXZ'; g.rotation.set(a.neig || 0, a.yaw, a.roll || 0, 'YXZ'); g.visible = true;
+  eva.yaw = a.yaw; eva.roverVel.set(-Math.sin(a.yaw) * a.v, L.vy, -Math.cos(a.yaw) * a.v);
+  evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
+}
+// Brett rechnen: Flaechen in Brett-Hoehe an (_skY), in der Luft skateLuft, sonst fahren; ueber eine Kante hinaus (Boden faellt mehr als die
+// Stufe) fliegt es weiter statt hinunterzuspringen
+function skateSchritt(a, dt, inp){
+  const g = a.g, y0 = g.position.y; let r;
+  _skY = y0;
+  try {
+    if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
+    else { a.sl = null; r = fahren(dt, inp);
+      if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
+  } finally { _skY = null; }
+  return r;
+}
 const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();
 function skateVor(a){ if(a.hop){ a.g.position.y -= a.hop; a.hop = 0; } }
 function skateNach(a, dt){
   const g = a.g, T = TYP.skate, dreh = g.userData.dreh;
   let hb = 0, hf = 0, rot = 0;
   if(a.trick){
-    if(a.flug || a.meer || a.gleis) a.trick = null;
-    else { const K = a.trick.art === 'sprung' ? SPRUNG_SK : TRICK; a.trick.t += dt; const u = Math.min(1, a.trick.t / K.T), s = 4 * u * (1 - u);
-      hb = K.H_BRETT * s; hf = K.H_FIG * s; rot = a.trick.art === 'sprung' ? 0 : 2 * Math.PI * u * u * (3 - 2 * u);
-      if(u >= 1){ a.trick = null; hb = hf = rot = 0; if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.12); } }
+    if(a.gleis || (a.meer && a.meer.platsch)) a.trick = null;
+    else { const luft = a.trick.art === 'luft', K = luft ? TRICK_LUFT : TRICK; a.trick.t += dt; const u = Math.min(1, a.trick.t / K.T), s = 4 * u * (1 - u);
+      if(luft){ hb = -K.H * s; hf = 0; } else { hb = K.H_BRETT * s; hf = K.H_FIG * s; }
+      rot = 2 * Math.PI * u * u * (3 - 2 * u);
+      if(u >= 1){ a.trick = null; hb = hf = rot = 0; if(!luft && typeof playCrash === 'function') playCrash(AU.CRASH * 0.12); } }
   }
   a.hop = hb; g.position.y += hb; if(dreh) dreh.rotation.z = rot;
   g.updateMatrix(); _skq.setFromEuler(g.rotation);
@@ -1017,18 +1099,19 @@ function skateNach(a, dt){
   if(FS.surfen && FS.surfen.skatePose) FS.surfen.skatePose(a.kalT);
 }
 function skateAb(a){
-  if(a){ skateVor(a); a.trick = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
+  if(a){ skateVor(a); a.trick = null; a.sl = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
   if(FS.fig && FS.fig.aktion === 'skate') FS.fig.aktion = null;
   if(FS.surfen && FS.surfen.figurFrei) FS.surfen.figurFrei();
 }
-function skateTrick(a, art){ if(!a.trick && !a.flug && !a.meer && !a.gleis && !a.luft) a.trick = { t: 0, art: art || 'kick' }; }
+// B = Kickflip: am Boden mit Hopser, in der Luft (Sprung, Kicker, Schanze, Steg) nur das Brett; auf dem Gleis nicht
+function skateTrick(a){ if(!a || a.trick || a.gleis || (a.meer && a.meer.platsch)) return; a.trick = { t: 0, art: a.sl || a.flug || a.luft || a.meer ? 'luft' : 'kick' }; }
 // Knopf A (die Engine nutzt ihn im Fahrzeug nicht; fgr.js springt nur zu Fuss)
 let _aAlt = true;
 function aNeu(){ const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   const an = !!(gp && gp.buttons[0] && gp.buttons[0].pressed), neu = an && !_aAlt; _aAlt = an; return neu; }
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ const a = fahrend();
-  if(a){ if(a.typ !== 'skate') return fahren(dt, inp); skateVor(a); const r = fahren(dt, inp); skateNach(a, dt || 0); return r; }
+  if(a){ if(a.typ !== 'skate') return fahren(dt, inp); skateVor(a); const r = dt ? skateSchritt(a, dt, inp) : undefined; skateNach(a, dt || 0); return r; }
   return updateRoverAuto.apply(this, arguments); };
 
 // ---- B: Wasserstrahl (Feuerwehr); im Porsche tut B nichts -------------------------------------------------------------------------
@@ -1147,7 +1230,7 @@ updateCamera = function(){
     strahl(dt);
     autoTon(a && a.typ !== 'skate' ? a : null);
     if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch);
-    if(aNeu() && a && a.typ === 'skate') skateTrick(a, 'sprung');
+    if(aNeu() && a && a.typ === 'skate') skateSprung(a);
     if(Z.skate) Z.skate.g.scale.setScalar(Z.skate.faehrt ? 1 : SK.GROSS);          // abgestellt: gross wie die geparkten
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
     const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
@@ -1169,7 +1252,7 @@ footTargets = function(){
 };
 porscheLaden(); skateLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, SPRUNG_SK, skateTrick, stell: _stell };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, TRICK_LUFT, SKF, skateTrick, skateSprung, skFrei, skStufe, skObenAuf, skSetY: (y) => { _skY = y; }, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();
