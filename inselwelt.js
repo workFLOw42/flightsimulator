@@ -2723,7 +2723,8 @@ harborSubLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzil
 FS.riesen = riesen;
 // Funpark zeichnen (Godzilla-Insel): Asphalt wie die Strassen, weisse Randlinien, Rampen wie die Rally-Schanzen, Kaesten aus Beton
 const gzAsphaltMat = new THREE.MeshLambertMaterial({ color: 0x75797e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const gzBetonMat = new THREE.MeshLambertMaterial({ color: 0xa09d96 }), gzTischMat = new THREE.MeshLambertMaterial({ color: 0x8c6238 });
+// Rampen aus Beton beidseitig wie rampeMat (Live 01.01.2027 abends, Screenshot: an Funbox und Pyramide fehlte je Schraege ein Dreieck)
+const gzBetonMat = new THREE.MeshLambertMaterial({ color: 0xa09d96 }), gzRampeBetonMat = new THREE.MeshLambertMaterial({ color: 0xa09d96, side: THREE.DoubleSide }), gzTischMat = new THREE.MeshLambertMaterial({ color: 0x8c6238 });
 function gzParkBauen(g, cx, cz){
   const P = gzPark(cx, cz); if(!P) return; const B = GZ_PARK.ringB, rr = P.rr;
   const flach = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.y = ISLAND_Y + y; m.receiveShadow = true; m.userData.deko = true; g.add(m); return m; };
@@ -2733,7 +2734,7 @@ function gzParkBauen(g, cx, cz){
   flach(new THREE.RingGeometry(GZ_PARK.platz - 0.6 - GZ_PARK.linie / 2, GZ_PARK.platz - 0.6 + GZ_PARK.linie / 2, 48, 1), gzMarkMat, 0.05);
   const sl = rr - B / 2 - GZ_PARK.platz + 1; for(const s of [-1, 1]){                                   // Speichen laengs x
     const m = flach(new THREE.PlaneGeometry(sl, GZ_PARK.speiche, Math.ceil(sl / 8), 1), gzAsphaltMat, 0.03); m.position.x = s * (GZ_PARK.platz + sl / 2 - 0.5); }
-  for(const S of P.S){ const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), S.ab <= 1 ? rampeMat : gzBetonMat);
+  for(const S of P.S){ const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), S.ab <= 1 ? rampeMat : gzRampeBetonMat);
     m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
     if(S.ab <= 1){ const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); m.add(k); } }
   for(const K of P.K){ const m = new THREE.Mesh(new THREE.BoxGeometry(2 * K.q, K.h, 2 * K.l), K.tisch ? gzTischMat : gzBetonMat);

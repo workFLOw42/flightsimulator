@@ -869,7 +869,9 @@ updateCamera = function(){
 };
 // MIT: die Wolke fliegt mit diesem Anteil des Tempos mit (sonst blieb sie bei 100 km/h sofort hinter der Kamera zurueck, die 10 m hinter dem
 // Auto faehrt – deshalb sah man am Strand Staub, langsam und driftend, auf den Rally-Wegen aber nicht)
-const STAUB_RALLY = { T: 0.05, GROSS: 2.2, K: 1.3, DAUER: 1.3, MIT: 0.55, HOCH: 3.2, FARBE: 0xf1e9d6 };   // Rally-Wege: alle 50 ms je Rad, Groesse, Dichte, Lebensdauer (s, fest: vergeht, wenn sie die Kamera erreicht), Mitflug, Steigen, Farbe (hell: die Sandfarbe ging im braunen Weg unter)
+// Live 01.01.2027 abends: "viel zu viel, gerade beim Skaten sieht man die Figur irgendwann nicht mehr ... weniger und weniger dicht":
+// seltener, kleiner, duenner, kuerzer; auf dem Skateboard (SK) nochmals seltener, kleiner und duenner (auch auf Sand)
+const STAUB_RALLY = { T: 0.08, GROSS: 1.5, K: 0.75, DAUER: 1.0, MIT: 0.45, HOCH: 2.6, FARBE: 0xf1e9d6, SK: { T: 1.8, GROSS: 0.55, K: 0.5 } };   // Rally-Wege: alle 50 ms je Rad, Groesse, Dichte, Lebensdauer (s, fest: vergeht, wenn sie die Kamera erreicht), Mitflug, Steigen, Farbe (hell: die Sandfarbe ging im braunen Weg unter)
 function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
@@ -909,17 +911,17 @@ function fahren(dt, inp){
   // man meist geradeaus, die grossen Wolken kamen aber nur beim Rutschen -> auf den Wegen dichter, groesser und laenger (STAUB_RALLY)
   const rally = sandStaub && FS.inselwelt && FS.inselwelt.aufSand && FS.inselwelt.aufSand(g.position.x, g.position.z);
   if((rutscht || sandStaub) && typeof spurAn === 'function'){ a.staubT = (a.staubT || 0) - dt;
-    if(a.staubT <= 0){ a.staubT = rally ? STAUB_RALLY.T : rutscht ? (sand ? 0.04 : 0.06) : (sand ? 0.06 : 0.1); const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
+    if(a.staubT <= 0){ a.staubT = (rally ? STAUB_RALLY.T : rutscht ? (sand ? 0.04 : 0.06) : (sand ? 0.06 : 0.1)) * (a.typ === 'skate' ? STAUB_RALLY.SK.T : 1); const c = Math.cos(nyaw), s = Math.sin(nyaw), bx = -Math.sin(kurs), bz = -Math.cos(kurs);
       if(!sand) for(const q of [-0.8, 0.8]){ const x = g.position.x + q * c + s * 1.6, z = g.position.z - q * s + c * 1.6; try { spurAn(x, z, g.position.y, 1.6, a.v, -bx, -bz); } catch(e){} }
       // Rally-Staub (Live-Wunsch 31.12.2026: "es sollte doller stauben und in den Kurven ordentlich Staub nach aussen werfen", vorher schon
       // "beim Driften seitwaerts"): grosse Wolken an den Hinterraedern, die mit der Querbewegung (Rutschen) und in Kurven nach aussen fliegen
       if(sand || rutscht) try { const vx = -Math.sin(kurs) * a.v, vz = -Math.cos(kurs) * a.v, fx = -Math.sin(nyaw), fz = -Math.cos(nyaw), l = vx * fx + vz * fz,
           qx = vx - fx * l, qz = vz - fz * l, rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
         const dreh = (nyaw - a.yaw) / Math.max(dt, 1e-3), aus = klemme(dreh * Math.abs(a.v) * 0.55, -10, 10);   // Linkskurve (dreh > 0): nach rechts
-        const ox = qx * 0.7 + rx * aus, oz = qz * 0.7 + rz * aus, gross = sand ? (rally ? STAUB_RALLY.GROSS : 1.7) + Math.min(1.3, Math.abs(a.v) / 18) : 1.5;
+        const ox = qx * 0.7 + rx * aus, oz = qz * 0.7 + rz * aus, gross = (sand ? (rally ? STAUB_RALLY.GROSS : 1.7) + Math.min(1.3, Math.abs(a.v) / 18) : 1.5) * (a.typ === 'skate' ? STAUB_RALLY.SK.GROSS : 1);
         if(sand || Math.hypot(ox, oz) > 1.5) for(const q of [-1, 1]){ const x = g.position.x + q * c + s * 1.4, z = g.position.z - q * s + c * 1.4, art = untergrundFuer(x, z, g.position.y, 2.5);
           if(!art || art === 'wasser') continue;
-          staubPuff(x, evaFootY(x, z), z, art, 3, rally ? STAUB_RALLY.K : 1);
+          staubPuff(x, evaFootY(x, z), z, art, 3, (rally ? STAUB_RALLY.K : 1) * (a.typ === 'skate' ? STAUB_RALLY.SK.K : 1));
           let best = null, bd = 9; for(const p of spuren.staub){ if(p.alter !== 0) continue; const dd = (p.sp.position.x - x) ** 2 + (p.sp.position.z - z) ** 2; if(dd < bd){ bd = dd; best = p; } }
           if(best){ const k = 0.55 + Math.random() * 0.4; const mit = rally ? STAUB_RALLY.MIT : -0.1; best.dx = ox * k + fx * a.v * mit; best.dz = oz * k + fz * a.v * mit; best.dauer = rally ? STAUB_RALLY.DAUER : best.dauer * (sand ? 1.8 : 1.4); best.s1 *= gross; best.hoch *= rally ? STAUB_RALLY.HOCH : 1.6; if(rally && typeof spurLicht === 'function') best.sp.material.color.setHex(STAUB_RALLY.FARBE).multiplyScalar(spurLicht()); } }
       } catch(e){} } }  // Schanze: auf dem oberen Teil der Rampe, vorwaerts in Rampenrichtung und schnell genug -> Sprung
