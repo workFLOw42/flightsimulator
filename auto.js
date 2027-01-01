@@ -598,7 +598,9 @@ updateEva = function(){
 // (riesenSchanze 'klettern') fuehrt es sie in GZFUSS.KLETTER_T s die Rueckenwand hinauf auf die Schultern. Wer steht, wird mitgetragen
 // (riesenAuf/riesenTrag wie das Brett). Faellt sie hoeher als SKF.ABSPRUNG_H ueber dem Boden, springt sie ab: Fallschirm (fgr.js
 // sprungVomBrett, unter 75 m geht er sofort auf).
-const GZFUSS = { STUFE: 1.2, KANTE: 1.5, KLETTER_T: 3.5 };
+// Klettern: Dauer aus der Strecke (Live 01.01.2027 spaet: "man wird teilweise ultra schnell" – bei 75 m waren es 50 m in 3,5 s), KLETTER_V m/s
+const GZFUSS = { STUFE: 1.2, KANTE: 1.5, KLETTER_V: 5.5, KLETTER_MIN: 3 };
+function gzKletterT(M, v, tMin){ return Math.max(tMin, Math.abs(M.lz1 - M.lz0) / v); }
 let _gzF = null;                                                  // { x, y, z, vx, vz } vom letzten Bild
 function gzFussAn(){ return zuFuss() && FS.riesen && FS.riesen.some(R => R.fahr); }
 function bodenOhneRiese(x, z){ const v = FS.fussRechnet; FS.fussRechnet = false; try { return evaFootY(x, z); } finally { FS.fussRechnet = v; } }
@@ -621,13 +623,13 @@ updateEva = function(dt, inp){
   if(amBoden && e.onGround){
     if(p.y - y0 > GZFUSS.STUFE){                                 // Wand: an der Huefte hinauf, sonst zurueck
       const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw), M = FS.riesenSchanze ? FS.riesenSchanze(x0, z0, y0, fx, fz) : null;
-      if(M && M.art === 'klettern'){ e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: GZFUSS.KLETTER_T }; }
+      if(M && M.art === 'klettern'){ e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: gzKletterT(M, GZFUSS.KLETTER_V, GZFUSS.KLETTER_MIN) }; }
       p.set(x0, y0, z0);
     } else if(y0 - p.y > GZFUSS.KANTE){ p.y = y0; e.onGround = false; e.vy = 0; }   // Kante: hinunterfallen
   }
   // an der Huefte auch ohne Wand davor (auf dem Schwanz Richtung Kopf unterwegs)
   if(e.onGround && !e.gzKlett && Math.abs(inp && inp.pitch || 0) > 0.3 && FS.riesenSchanze){ const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw), M = FS.riesenSchanze(p.x, p.z, p.y, fx, fz);
-    if(M && M.art === 'klettern') e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: GZFUSS.KLETTER_T }; }
+    if(M && M.art === 'klettern') e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: gzKletterT(M, GZFUSS.KLETTER_V, GZFUSS.KLETTER_MIN) }; }
   e.gzTrag = e.onGround ? FS.riesenAuf(p.x, p.y, p.z) : null;
   const vx = dt > 1e-6 && _gzF ? (p.x - _gzF.x) / dt : 0, vz = dt > 1e-6 && _gzF ? (p.z - _gzF.z) / dt : 0;
   _gzF = { x: p.x, y: p.y, z: p.z, vx: klemme(vx, -12, 12), vz: klemme(vz, -12, 12) };
@@ -1078,7 +1080,7 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
 // Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
 const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 },
-  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25, KLETTER_T: 2.6, KLETTER_V: 10, ABSPRUNG_H: 10 };   // Godzillas Rueckenwand: so lange hinauf, danach mindestens so schnell   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
+  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25, KLETTER_T: 2.6, KLETTER_FAHRT: 8, KLETTER_V: 10, ABSPRUNG_H: 10 };   // Godzillas Rueckenwand: so lange hinauf, danach mindestens so schnell   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;
@@ -1178,7 +1180,7 @@ function skateSchritt(a, dt, inp){
     if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
     else { a.sl = null; const vVor = a.v; r = fahren(dt, inp); fujiAbfahrt(a, vVor, y0, dt);
       const M = !a.sl && !a.flug && !a.meer && !a.gleis && a.v > 3 && FS.riesenSchanze ? FS.riesenSchanze(g.position.x, g.position.z, g.position.y, -Math.sin(a.yaw), -Math.cos(a.yaw)) : null;
-      if(M && M.art === 'klettern'){ a.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: SKF.KLETTER_T }; a.v = Math.max(a.v, SKF.KLETTER_V); }   // Rueckenwand hinauf
+      if(M && M.art === 'klettern'){ a.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: gzKletterT(M, SKF.KLETTER_FAHRT, SKF.KLETTER_T) }; a.v = Math.max(a.v, SKF.KLETTER_V); }   // Rueckenwand hinauf
       else if(M){ a.sl = { vy: Math.sqrt(2 * SKF.G * Math.max(5, M.yZiel - g.position.y)), t: 0, r0: 0, tR: 0, dir: 0, mega: true }; a.v = Math.max(a.v, M.v); a.luft = false; a.vy = 0; }   // Godzilla-Schanze
       if(!a.sl && !a.luft && !a.flug && !a.meer && g.position.y < ISLAND_Y + 3 && evaSolid(g.position.x, g.position.z)) a.skLetzt = { x: g.position.x, z: g.position.z, yaw: a.yaw };
       if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE + SKF.FALL * Math.abs(a.v) * dt){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
@@ -1404,10 +1406,21 @@ function kamHoch(){
   camera.position.set(camera.position.x + bx * KAMH.HINTEN * w, camera.position.y + KAMH.HOCH * w, camera.position.z + bz * KAMH.HINTEN * w);
   camera.lookAt(g.x - bx * la, g.y + 1.2, g.z - bz * la);
 }
+// Kamera nicht in Godzilla (Live 01.01.2027 spaet: "man ist teilweise im Godzilla und sieht seine Knochen"): am steilen Ruecken hing sie
+// hinter und unter der Figur im Koerper. Steht seine Flaeche an der Kamera oder auf halbem Weg zur Figur hoeher, geht sie GZKAM.UEBER m darueber.
+const GZKAM = { UEBER: 2.5 };
+function gzKamera(){
+  if(!FS.riesenHoehe || !FS.riesen || !FS.riesen.some(R => R.fahr) || !eva || !eva.group || (FS.sprung && FS.sprung.aktiv)) return;
+  const c = camera.position, p = eva.group.position, mx = (c.x + p.x) / 2, mz = (c.z + p.z) / 2, my = (c.y + p.y) / 2;
+  const h1 = FS.riesenHoehe(c.x, c.z), h2 = FS.riesenHoehe(mx, mz); let hoch = 0;
+  if(h1 !== null) hoch = Math.max(hoch, h1 + GZKAM.UEBER - c.y); if(h2 !== null) hoch = Math.max(hoch, 2 * (h2 + GZKAM.UEBER - my));
+  if(hoch > 0){ c.y += hoch; camera.lookAt(p.x, p.y + 1.2, p.z); }
+}
 updateCamera = function(){
   if(KAMH.basis) camera.position.copy(KAMH.basis);
   const r = updateCameraAuto.apply(this, arguments);
   try { kamHoch(); } catch(e){ KAMH.w = 0; KAMH.basis = null; }
+  try { gzKamera(); } catch(e){}
   try {
     const jetzt = performance.now() / 1000, dt = _uhr ? Math.min(0.1, jetzt - _uhr) : 0; _uhr = jetzt; A.t += dt;
     stellAuffrischen();
