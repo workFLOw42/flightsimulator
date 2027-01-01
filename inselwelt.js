@@ -109,6 +109,49 @@ function fujiPlatz(cx, cz){
   }
   return null;
 }
+// Fuji befahrbar (Live-Wunsch 01.01.2027: "mach den Fuji zum Befahren", mit dem Skateboard hoch und ueber den Krater): Hoehenraster
+// FUJI_N x FUJI_N aus dem Modell (Dreiecke von oben abgetastet, hoechster Punkt je Zelle, Einheitsberg), in evaFootY ist der Boden dort
+// die Fuji-Oberflaeche. Die Kegel-Grenze der Engine (hitsBuilding, type 'hill') gilt weiter fuer Flieger, Figur und Autos; nur solange
+// das Skateboard rechnet (FS.fujiFrei, auto.js skateSchritt) ist der Eintrag kein Huegel (type-Getter, hh -1: keine Haus-Grenze) – dann
+// tragen Boden und Kanten-Regel (unten am Fuss hat der Berg auf manchen Seiten eine steile Stufe, dort kommt man nicht hinauf).
+const FUJI_N = 160; let _fujiR = null; const _fujiZ = new Map();
+function fujiRaster(){
+  if(_fujiR || !window.FUJI_DATEN) return _fujiR;
+  const d = window.FUJI_DATEN, p = d.pos, ix = d.idx, N = FUJI_N, G = new Float32Array(N * N).fill(-1), zelle = (v) => (v + 1) / 2 * N;
+  for(let t = 0; t < ix.length; t += 3){ const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, ax = p[a], az = p[a + 2], bx = p[b], bz = p[b + 2], cx = p[c], cz = p[c + 2];
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if(Math.abs(det) < 1e-12) continue;
+    const i0 = Math.max(0, Math.floor(zelle(Math.min(ax, bx, cx)))), i1 = Math.min(N - 1, Math.ceil(zelle(Math.max(ax, bx, cx)))),
+      j0 = Math.max(0, Math.floor(zelle(Math.min(az, bz, cz)))), j1 = Math.min(N - 1, Math.ceil(zelle(Math.max(az, bz, cz))));
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const x = (i + 0.5) / N * 2 - 1, z = (j + 0.5) / N * 2 - 1;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
+      if(l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue; const y = l1 * p[a + 1] + l2 * p[b + 1] + l3 * p[c + 1]; if(y > G[i * N + j]) G[i * N + j] = y; } }
+  return (_fujiR = G);
+}
+// Fuji einer Zelle in Weltlage (Mitte, Radius, Hoehe, Drehung wie makeHill: rotation.y = r2 * 2 pi), gemerkt je Zelle
+function fujiZelle(cx, cz){
+  const k = cx * 8192 + cz; let F = _fujiZ.get(k);
+  if(F === undefined){ F = null; const info = islandInfo(cx, cz), b = info && (islandBuildings(cx, cz) || []).find(q => q.fuji);
+    if(b){ const w = b.r2 * Math.PI * 2; F = { x: info.wx + b.x, z: info.wz + b.z, r: 30 + b.r1 * 50, h: 20 + b.r2 * 40, c: Math.cos(w), s: Math.sin(w) }; }
+    _fujiZ.set(k, F); }
+  return F;
+}
+// Fuji, auf dessen Grundflaeche (x, z) liegt (der Berg steht weit aussen: auch die Nachbarzellen, wie seeBei), sonst null
+function fujiHier(x, z){
+  const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){ const F = fujiZelle(pcx + dx, pcz + dz);
+    if(F && (x - F.x) * (x - F.x) + (z - F.z) * (z - F.z) <= F.r * F.r) return F; }
+  return null;
+}
+// Hoehe der Fuji-Oberflaeche (Welt-y) oder null
+function fujiHoehe(x, z){
+  if(locale !== 'earth') return null; const F = fujiHier(x, z); if(!F) return null;
+  const wx = x - F.x, wz = z - F.z; if(wx * wx + wz * wz > F.r * F.r) return null; const G = fujiRaster(); if(!G) return null;
+  const lx = (wx * F.c - wz * F.s) / F.r, lz = (wx * F.s + wz * F.c) / F.r, N = FUJI_N;          // zurueckgedreht, Einheitsberg
+  const fi = Math.max(0, Math.min(N - 1.001, (lx + 1) / 2 * N - 0.5)), fj = Math.max(0, Math.min(N - 1.001, (lz + 1) / 2 * N - 0.5)), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j;
+  const g = (a, b) => Math.max(0, G[a * N + b]);
+  return ISLAND_Y + F.h * ((g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v);
+}
+FS.fujiHoehe = fujiHoehe; FS.fujiHier = fujiHier;
 // Bauwerksliste: alle alten Huegel weg, auf den Fuji-Inseln ein Fuji (und die Haeuser, die darin stuenden, auch weg)
 const islandBuildingsVorher = islandBuildings;
 islandBuildings = function(cx, cz){
@@ -124,6 +167,8 @@ islandBuildings = function(cx, cz){
     const f = fujiPlatz(cx, cz);
     if(f){
       for(let i = list.length - 1; i >= 0; i--) if(Math.hypot(list[i].x - f.x, list[i].z - f.z) < f.rFuji + 12) list.splice(i, 1);
+      Object.defineProperty(f, 'type', { get: () => FS.fujiFrei ? 'fujiFrei' : 'hill', enumerable: true, configurable: true });   // Skateboard: kein Kegel
+      Object.defineProperty(f, 'hh', { get: () => FS.fujiFrei ? -1 : undefined, enumerable: true, configurable: true });
       list.push(f);
     }
   }
@@ -1812,6 +1857,8 @@ if(typeof untergrundAt === 'function'){
 const evaFootYOhneRampe = evaFootY;
 evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h = schanzeBei(x, z); if(h) return y + h.S.H * h.t + (h.S.kipp ? h.q * Math.tan(h.S.kipp) * h.t : 0);
   const o = dorfHier(x, z); return o && ((o.d.steil && o.d.steil.length) || (o.d.buckel && o.d.buckel.length)) ? y + zusatzLokal(o.d, o.lx, o.lz) : y; };   // Steilkurven, Buckel
+const evaFootYOhneFuji = evaFootY;
+evaFootY = function(x, z){ const y = evaFootYOhneFuji.apply(this, arguments), f = fujiHoehe(x, z); return f !== null && f > y ? f : y; };   // Fuji-Hang (2.)
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
 let seeStartet = false, seeSchwimmt = null;
@@ -2371,9 +2418,12 @@ function vulkanSchritt(dt){
   if(!best) return;
   const V = vulkane.get(best.key) || (vulkane.set(best.key, { t: zufall(VULKAN_RUHE), phase: 'ruhe', a: null, braende: [], F: best.F }), vulkane.get(best.key));
   const anderer = [...vulkane.entries()].some(([k, W]) => k !== best.key && W.phase === 'aus');
+  // Skateboard oben am Berg (Live-Wunsch 01.01.2027: "ueber den Krater springen mitten durch einen Ausbruch"): er bricht gleich aus
+  const sk = FS.autoIntern && FS.autoIntern.fahrend ? FS.autoIntern.fahrend() : null, F = V.F;
+  const skOben = !!(sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - F.x, sk.g.position.z - F.z) < F.r * 0.55 && sk.g.position.y > ISLAND_Y + F.h * 0.5);
   if(V.phase === 'ruhe'){
-    V.t -= dt;
-    if(V.t <= 0 && !V.braende.length && !anderer && !V.a){ V.phase = 'aus'; V.t = zufall(VULKAN_DAUER); V.a = ausbruchStart(V.F); }
+    V.t -= dt; if(skOben) V.t = 0;
+    if(V.t <= 0 && (!V.braende.length || skOben) && !anderer && !V.a){ V.phase = 'aus'; V.t = zufall(VULKAN_DAUER); V.a = ausbruchStart(V.F); }
     else if(V.t <= 0) V.t = 3;
   }
 }

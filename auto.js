@@ -550,7 +550,7 @@ islandBuildings = function(cx, cz){
   const L = islandBuildingsAuto.apply(this, arguments);
   if(!_imTreffer || !L) return L;
   let G = _genau.get(L);
-  if(!G){ G = L.map(b => { if(b.type === 'hill') return b; const q = Object.assign({}, b);
+  if(!G){ G = L.map(b => { if(b.type === 'hill' || b.fuji) return b; const q = Object.assign({}, b);
       q.hw = genauMasse(b) ? -3.001 : (b.dorf && b.dorf.art === 'wegweiser' ? WW_PFOSTEN_R : b.hw || 8) + GENAU_RAND - 3; if(q.hw === 0) q.hw = -1e-6; return q; });
     _genau.set(L, G); }
   return G;
@@ -603,7 +603,7 @@ function lageTreffer(x, z, yaw, T, frueh){
   for(const [lx, lz] of umriss(T)){
     const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
     const gy = evaFootY(wx, wz);
-    if(!evaSolid(wx, wz) || (T.skate ? skStufe(wx, wz, gy) : imBahnhof(wx, wz)) || (!zugEgal && imZug(wx, gy + 1, wz)) ||
+    if(!evaSolid(wx, wz) || (T.skate ? skStufe(wx, wz, gy, x, z) : imBahnhof(wx, wz)) || (!zugEgal && imZug(wx, gy + 1, wz)) ||
        festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)){ n++; if(frueh) return n; }
   }
   // Feuer: nicht hinein, aber immer heraus – gesperrt nur, wenn das Auto tiefer hineinkaeme, als es jetzt steckt
@@ -1005,9 +1005,12 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // Porsche oder das Feuerwehrauto springen"): A springt echt (SKF.A_VY m/s hoch: ~3,8 m, ueber das Feuerwehrauto, SKF.A_SCHUB m/s
 // schneller), Kicker werfen das Brett so hoch wie sonst das Auto (S.peak), dann ballistisch mit dem eigenen Tempo, in der Luft lenkt man
 // etwas (SKF.LUFT_LENK). Gelandet wird auf allem, was unter dem Brett liegt und hoechstens SKF.STUFE m hoeher ist als das Brett:
-// Boden, Bahnsteig, Bahnhofsdach, Autodach (SKF.AUTO_H). Auf dem Boden gilt dieselbe Stufe: hoeher hinauf (Bahnsteigkante, Dach, Auto)
-// geht es nur springend; von einer Kante faehrt man hinunter und faellt. Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
-const SKF = { G: 12, STUFE: 0.45, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
+// Boden, Bahnsteig, Bahnhofsdach, Autodach (SKF.AUTO_H). Am Boden sperrt nur eine Kante (Bahnsteigkante, Autoseite): zwischen Brettmitte
+// und Umrisspunkt steigt der Boden auf SKF.KANTE_D m mehr als SKF.STEIL mal so viel (ueber ~68 Grad) – Schraegen wie Steilkurve, Wall
+// und Rampen faehrt man hinauf, egal wie (Live-Befund 01.01.2027: erst galt jede Stufe ueber 0,45 m auf 0,5 m als Wand, die Steilkurve
+// sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
+// Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
+const SKF = { G: 12, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;
@@ -1027,16 +1030,19 @@ function skDecke(x, z){ const B = FS.bahn, L = locale === 'earth' && B && B.bfLo
 function skSaeule(x, z, y){ const B = FS.bahn, L = locale === 'earth' && B && B.bfLokal ? B.bfLokal(x, z) : null; if(!L) return false; const S = B.STEIG;
   if(Math.abs(Math.abs(L.w) - S.SAEULE_M) > SKF.SAEULE_R || y > L.y0 + S.SAEULE_OBEN || Math.abs(L.u) > L.b.lang * S.SAEULE_L + SKF.SAEULE_R) return false;
   const u0 = -L.b.lang * S.SAEULE_L, k = Math.round((L.u - u0) / S.SAEULE_AB); return Math.abs(L.u - (u0 + k * S.SAEULE_AB)) < SKF.SAEULE_R; }
-// zu hoch (Stufe), Saeule oder Dachkante vor dem Kopf (fuer lageTreffer und den Flug); gy = Flaeche an der Stelle
-function skStufe(x, z, gy){ if(_skY === null) return false; const y = _skY;
-  if(gy > y + SKF.STUFE || skSaeule(x, z, y)) return true;
+// Kante, Saeule oder Dachkante vor dem Kopf (fuer lageTreffer und den Flug); gy = Flaeche am Umrisspunkt (x, z), cx/cz = Brettmitte
+function skStufe(x, z, gy, cx, cz){ if(_skY === null) return false; const y = _skY;
+  if(gy > y + SKF.KANTE_AB && cx !== undefined){                // hoeher als das Brett: gibt es dazwischen eine Kante?
+    const l = Math.hypot(x - cx, z - cz), n = Math.max(1, Math.ceil(l / SKF.KANTE_D)), seg = l / n; let vor = evaFootY(cx, cz);
+    for(let i = 1; i <= n; i++){ const h = i === n ? gy : evaFootY(cx + (x - cx) * i / n, cz + (z - cz) * i / n); if(h - vor > SKF.STEIL * seg + 0.05) return true; vor = h; } }
+  if(skSaeule(x, z, y)) return true;
   const d = skDecke(x, z); return d !== null && y < d && y + SKF.KOPF > d; }
 // frei fuer das fliegende Brett in Hoehe y? (wie lageTreffer, aber Hindernisse in der Hoehe des Bretts; Menschen, Tiere, Feuer ueberfliegt es;
 // steckt es schon im Zug, darf es hinaus)
 function skFrei(x, z, yaw, T, y, zugEgal){
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
-    if(!evaSolid(wx, wz) || skStufe(wx, wz, evaFootY(wx, wz)) || (!zugEgal && imZug(wx, y + 0.5, wz)) || festGenau(wx, y + 0.3, wz) || festGenau(wx, y + 1.2, wz)) return false; }
+    if(!evaSolid(wx, wz) || skStufe(wx, wz, evaFootY(wx, wz), x, z) || (!zugEgal && imZug(wx, y + 0.5, wz)) || festGenau(wx, y + 0.3, wz) || festGenau(wx, y + 1.2, wz)) return false; }
   return true;
 }
 function skateAbsprung(a, h){ const S = h.S, r0 = a.roll || 0, vy = Math.sqrt(2 * SKF.G * S.peak);
@@ -1068,12 +1074,12 @@ function skateLuft(a, T, dt, inp){
 // Stufe) fliegt es weiter statt hinunterzuspringen
 function skateSchritt(a, dt, inp){
   const g = a.g, y0 = g.position.y; let r;
-  _skY = y0;
+  _skY = y0; FS.fujiFrei = true;                              // Fuji: Hang statt Kegel (inselwelt.js fujiHoehe)
   try {
     if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
     else { a.sl = null; r = fahren(dt, inp);
-      if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
-  } finally { _skY = null; }
+      if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE + SKF.FALL * Math.abs(a.v) * dt){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
+  } finally { _skY = null; FS.fujiFrei = false; }
   return r;
 }
 const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();

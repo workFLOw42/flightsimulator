@@ -38,6 +38,9 @@ const SAND = 1.12;                             // BEACH_FACTOR der Engine
 const HEIM_R = 1.06;                           // Brettplatz: mitten auf dem Sandring (Anteil des Radius)
 const WEG_R = 700;                             // so weit vom Strand weg kommt das Brett wieder an seinen Platz
 const GREIF = 3.2;                             // Y-Reichweite am Brett (m)
+// Wartet das Brett (steckt am Strand, liegt, treibt), ist es BRETT_GROSS mal so gross – man sieht es von weitem (Live-Wunsch 01.01.2027,
+// wie beim Skateboard: "mach das Surfbrett 3mal so gross"); genommen, getragen, gepaddelt, gesurft normal
+const BRETT_GROSS = 3;
 const TRICK_NAMEN = false;                     // kurz den Namen eines gelungenen Tricks zeigen (seit 04.11.2026 aus: keine Statistik, keine Texte)
 
 // ---- Wellen (aus finale.js; d = Abstand zur Sandkante, negativ = draussen, waechst zum Strand; q = Bogen laengs des Strands) ----
@@ -101,7 +104,8 @@ buildIsland = function(cx, cz){
       const P = heimLokal(e, S), h = new THREE.Group(), innen = new THREE.Group();
       innen.add(brettModell()); h.add(innen); h.userData.innen = innen; h.userData.key = cx + ',' + cz;
       // steckt fast senkrecht im Sand (25 cm tief), die Oberseite zum Meer
-      h.position.set(P.x, ISLAND_Y + 0.95 * Math.sin(1.4) - 0.25, P.z); h.rotation.set(1.4, Math.atan2(Math.cos(P.th), Math.sin(P.th)), 0, 'YXZ');
+      h.position.set(P.x, ISLAND_Y + (0.95 * Math.sin(1.4) - 0.25) * BRETT_GROSS, P.z); h.rotation.set(1.4, Math.atan2(Math.cos(P.th), Math.sin(P.th)), 0, 'YXZ');
+      h.scale.setScalar(BRETT_GROSS);
       g.add(h); g.userData.surfHeim = h;
       const D = surfDeko(cx, cz);                                       // Torii und Meoto-Iwa (Wahrzeichen am Surfstrand)
       if(D && D.torii){ const T = toriiBauen(); T.position.set(D.torii.x, ISLAND_Y + TORII.Y, D.torii.z); T.rotation.y = -D.torii.a; T.userData.surfDeko = 'torii'; g.add(T); }
@@ -912,6 +916,7 @@ function bild(dt){
     _qa.setFromAxisAngle(_Y, y).multiply(_qb.setFromAxisAngle(_Z, Math.PI / 2)); brettG.quaternion.copy(_qa);
   }
   if(B.ort === 'treibt') treiben(dt);
+  brettG.scale.setScalar(B.ort === 'liegt' || B.ort === 'treibt' ? BRETT_GROSS : 1);
   // Insel verlassen: das Brett steckt wieder an seinem Platz
   if(sf.strand && (B.ort === 'liegt' || B.ort === 'treibt')){
     const p = spielerPos(), d = Math.hypot(p.x - sf.strand.wx, p.z - sf.strand.wz) - sf.strand.rs;
