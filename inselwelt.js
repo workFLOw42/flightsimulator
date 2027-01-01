@@ -417,7 +417,7 @@ const OVAL = { rc: [24, 20, 16], abstand: [32, 46, 62], hlMax: 160, hlMin: 40, r
 // Strandring (31.12.2026): Schritt (Grad), Abstaende vom Mittelpunkt (Anteil R, erster freier zaehlt), Glaettung (Nachbarn je Seite),
 // Abstand zu Rampen/Oval, Gleisquerung hoechstens GLEIS_MAX m Luecke und nicht naeher als BAHNHOF_FREI am Bahnhof, Sprung alle SPRUNG_AB m
 const RING = { SCHRITT: 1.5, R: [0.9, 0.87, 0.84, 0.81, 0.78, 0.75, 0.72, 0.69, 0.66, 0.63, 0.6, 0.57], GLATT: 3, ABST: 6, GLEIS_MAX: 170, BAHNHOF_FREI: 75, SPRUNG_AB: 260, ZWEIG_B: 9,
-  ANLAUF: 24, KURVE: 34, KUERZ: 5, LUECKE_UMWEG: 70, GERADE_MIN: 0.8 };   // GERADE_MIN: schraeg uebers Gleis bis ~37 Grad   // Gleisquerung: gerader Anlauf, Bogenradius; Abzweig durch eine Schanzenluecke: hoechstens so viel weiter
+  ANLAUF: 24, KURVE: 34, KUERZ: 5, LUECKE_UMWEG: 70, GERADE_MIN: 0.8, UM: [0.945, 0.935, 0.925, 0.915] };   // GERADE_MIN: schraeg uebers Gleis bis ~37 Grad   // Gleisquerung: gerader Anlauf, Bogenradius; Abzweig durch eine Schanzenluecke: hoechstens so viel weiter
 const OVAL_SPRUNG = { kante: 6, L: 9, H: 2.2, B: 5, peak: 4.5, ab: 0.7, vmin: 4, tMin: 1.0, tMax: 2.0, landT: 0.55 };
 // Strandrunde (31.12.2026, Live-Wunsch "die Kicker an Land etwas mehr Abstand, dann hat man mehr Zeit fuer eine Drehung", "die normalen
 // Kicker koennen auch etwas weiter auseinander"): Luecke zwischen den Kanten 18 m (normal) bzw. 24 m (Schraube), hoeherer Bogen, laenger in der Luft
@@ -478,13 +478,16 @@ function hochBand(W, d){
 function sandAnlegen(cx, cz, e, list, o){
   const d = _dorfCache.get(cx + ',' + cz); if(!d) return;
   d.sand = []; d.schanzen = []; d.wege = []; d.hoch = []; d.steil = []; d.buckel = []; d.uebergang = [];
-  const info = islandInfo(cx, cz), { R, side, pk, rl, fuji } = o, s = side;
+  const info = islandInfo(cx, cz), { R, side, pk, rl, fuji } = o, s = side, rwHalb = Math.min(260, R * 1.4) / 2;   // wie Flugspiel.html buildIsland rwLen
   const gleis = (x, z, r) => !!(FS.aufGleis && FS.aufGleis(info.wx + x, info.wz + z, r));
   const frei = (x, z, rand, amRand) => {
     if(!amRand && Math.hypot(x, z) + rand > R * 0.95) return false;
     if(pk && inParkLocal(pk, x, z, rand)) return false;
     if(rl && Math.hypot(x - rl.x, z - rl.z) < PAD_R + rand + 2) return false;
     if(fuji && Math.hypot(x - fuji.x, z - fuji.z) < fuji.rFuji + rand + 4) return false;
+    // Landebahn und Rollweg zum Vorfeld (Live-Befund 01.01.2027: "ein paar Rally-Strecken kreuzen die Startbahnen"): Bahn 24 m breit, rwHalb lang
+    if(!e.godzilla && Math.abs(x) < 12 + rand + 3 && Math.abs(z) < rwHalb + rand + 6) return false;
+    if(!e.godzilla && Math.abs(x) < 22 + rand && Math.abs(z) < 8 + rand + 2) return false;
     return !list.some(b => b.type !== 'hill' && Math.abs(b.x - x) < (b.hw || 8) + rand && Math.abs(b.z - z) < (b.hw || 8) + rand);
   };
   // Strecke pruefen (alle 3 m): frei, nicht aufs Gleis (ausser gleisOk), am Rand nur, wenn amRand (Weg bis in den Sand)
@@ -540,7 +543,7 @@ function sandAnlegen(cx, cz, e, list, o){
       if(breit && dd < U.GERADE){ const f = 1 - dd / U.GERADE; B[i] = Math.max(B[i], b + (A.b * U.BREIT - b) * f * f * (3 - 2 * f)); } }
     d.wege.push({ P: Q, b, B, y: y || 0.036 });
     for(let i = 1; i < P.length; i++) d.sand.push({ ax: P[i - 1][0], az: P[i - 1][1], bx: P[i][0], bz: P[i][1], b, y: y || 0.036, art: 'weg' });
-    if(!d.uebergang.some(V => V.x === A.x && V.z === A.z)) d.uebergang.push({ x: A.x, z: A.z, ux: A.ux, uz: A.uz, b: A.b, L: U.L }); };
+    /* 01.01.2027 (Live-Wunsch "die Rally-Strassen sollen nicht auf die Asphaltstrassen drauf gehen, sondern hart mit ihnen treffen"): kein Erd-Verlauf mehr auf dem Asphalt (d.uebergang bleibt leer) */ };
   const X = (u) => bx + s * (84 - u);                                     // u: Abstand von der Bahnachse Richtung Bahnhof -> lokales x
   let aussenPunkt = null;
   for(const [dz, dk] of RUND.lagen){                                     // erste Lage, in die der ganze Rundkurs passt
@@ -616,11 +619,15 @@ function sandAnlegen(cx, cz, e, list, o){
     const nRing = Math.round(360 / RING.SCHRITT), belegt = (x, z) => d.sand.some(q => (q.art === 'rampe' || q.oval) && abstandStrecke(x, z, q) < q.b / 2 + RING.ABST);
     const punktOk = (x, z) => frei(x, z, SAND_B / 2 + 0.5) && !gleis(x, z, SAND_B / 2 + 1) && !belegt(x, z);
     let rr = [];
+    // Umweg (Live-Wunsch 01.01.2027: "wenn fuer den Strandring Vulkane im Weg sind, koennte die Sandstrasse drum rum fahren"): wo in keinem Abstand
+    // aus RING.R etwas frei ist (der Fuji steht mitten drin), ein Stueck weiter aussen zwischen Berg und Strand (RING.UM); diese Punkte bleiben ungeglaettet
+    const um = new Set();
     for(let i = 0; i < nRing; i++){ const th = i * RING.SCHRITT * Math.PI / 180; let r = null;
       for(const f of RING.R){ const x = Math.cos(th) * R * f, z = Math.sin(th) * R * f; if(punktOk(x, z)){ r = R * f; break; } }
+      if(r === null && fuji) for(const f of RING.UM){ const x = Math.cos(th) * R * f, z = Math.sin(th) * R * f; if(punktOk(x, z)){ r = R * f; um.add(i); break; } }
       rr.push(r); }
     // glaetten (gleitendes Mittel ueber die gueltigen Nachbarn), danach neu pruefen
-    const gl = rr.map((r, i) => { if(r === null) return null; let su = 0, n = 0; for(let k = -RING.GLATT; k <= RING.GLATT; k++){ const q = rr[(i + k + nRing) % nRing]; if(q !== null){ su += q; n++; } } return su / n; });
+    const gl = rr.map((r, i) => { if(r === null) return null; if(um.has(i)) return r; let su = 0, n = 0; for(let k = -RING.GLATT; k <= RING.GLATT; k++){ const q = rr[(i + k + nRing) % nRing]; if(q !== null){ su += q; n++; } } return su / n; });
     const pt = gl.map((r, i) => { if(r === null) return null; const th = i * RING.SCHRITT * Math.PI / 180, x = Math.cos(th) * r, z = Math.sin(th) * r; return punktOk(x, z) ? [x, z] : null; });
     // Stuecke: aufeinanderfolgende Punkte, deren Verbindung frei ist
     const verb = (a, b) => a && b && ok(a[0], a[1], b[0], b[1], SAND_B, false, false) && !belegt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
@@ -642,7 +649,7 @@ function sandAnlegen(cx, cz, e, list, o){
       // fast gegenueber, laeuft der Weg auf der Verbindung zwischen ihnen gerade (auch schraeg) uebers Gleis; die Kicker stehen in Wegrichtung,
       // ihre Kante mit demselben Abstand zur Gleisachse wie quer. Sonst wie bisher quer mit Anlauf.
       { const kA = A.length > RING.KUERZ + 4 ? RING.KUERZ : 0, kB = Bn.length > RING.KUERZ + 4 ? RING.KUERZ : 0;
-        const a1 = A[A.length - 1 - kA], a0 = A[A.length - 3 - kA], b0 = Bn[kB], b1 = Bn[kB + 2];
+        const a1 = A[A.length - 1 - kA], a0 = A[A.length - 3 - kA], b0 = Bn[kB], b1 = Bn[kB + 2]; if(!a0 || !a1 || !b0 || !b1) continue;   // zu kurze Stuecke (z. B. am Fuji-Umweg)
         const dx = b0[0] - a1[0], dz = b0[1] - a1[1], dl = Math.hypot(dx, dz), ex = dx / dl, ey = dz / dl, tr = (bx - a1[0]) / dx, cz = a1[1] + dz * tr;
         if(Math.abs(ex) > RING.GERADE_MIN && tr > 0.15 && tr < 0.85 && Math.abs(cz - bz) >= RING.BAHNHOF_FREI && gleis(bx, cz, 0)){
           const h = KICKER.kante / Math.abs(ex) + KICKER.L, f1 = [bx - ex * h, cz - ey * h], f2 = [bx + ex * h, cz + ey * h];
@@ -661,7 +668,7 @@ function sandAnlegen(cx, cz, e, list, o){
       // weich (Live-Befund 31.12.2026: "vor den Gleisen macht die Strecke immer so einen komischen Knick"): Ringrichtung mitnehmen, langer gerader Anlauf, grosse Boegen
       // der Ring endet RING.KUERZ Punkte frueher (Platz fuer den Bogen), die Verbindung beginnt dort in Ringrichtung
       const kA = A.length > RING.KUERZ + 4 ? RING.KUERZ : 0, kB = Bn.length > RING.KUERZ + 4 ? RING.KUERZ : 0;
-      const a1 = A[A.length - 1 - kA], a0 = A[A.length - 3 - kA], b0 = Bn[kB], b1 = Bn[kB + 2];
+      const a1 = A[A.length - 1 - kA], a0 = A[A.length - 3 - kA], b0 = Bn[kB], b1 = Bn[kB + 2]; if(!a0 || !a1 || !b0 || !b1) continue;   // zu kurze Stuecke (z. B. am Fuji-Umweg)
       const Pa = rundePunkte([a0, a1, [fa - ka * RING.ANLAUF, zc], [fa, zc]], RING.KURVE), Pb = rundePunkte([[fb, zc], [fb + ka * RING.ANLAUF, zc], b0, b1], RING.KURVE);
       if(!kette(Pa, SAND_B) || !kette(Pb, SAND_B)) continue;
       if(kA) A.splice(A.length - kA, kA); if(kB) Bn.splice(0, kB);
@@ -856,6 +863,9 @@ function uebergangGeo(U){
 // Strassen", Querweg "sanft in den Strand"): das Band ist WEG_VIS mal so breit wie die Fahrbahn (breiter weicher Rand in der Textur); wo es auf
 // einem anderen Erdweg liegt, tritt der schmalere (bei gleicher Breite der spaetere) bis auf WEG_DRUEBER zurueck; freie Enden laufen auf WEG_AUS m aus
 const WEG_VIS = 1.4, WEG_AUS = 8, WEG_DRUEBER = 0.12;
+// 01.01.2027 (Live-Wunsch "hart treffen"): die Erdwege liegen WEG_UNTER m tiefer als angegeben, unter jeder Asphaltstrasse (0,03..0,034 m, dazu der
+// Vorrang aus ebeneMat ab Stufe 1) – wo sie auf eine Strasse stossen oder sie kreuzen, deckt der Asphalt sie mit harter Kante ab
+const WEG_UNTER = 0.01;
 function polyNah(P, x, z){ let best = 1e9, ende = false; const n = P.length;
   for(let i = 1; i < n; i++){ const a = P[i - 1], b = P[i], vx = b[0] - a[0], vz = b[1] - a[1], l2 = vx * vx + vz * vz;
     const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2)) : 0, dd = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t);
@@ -883,7 +893,7 @@ function wegeBauen(g, d){
       for(const o of vor){ const r = polyNah(o.P, P[i][0], P[i][1]); if(!r.ende && r.d < o.b / 2 - 1){ A[i] = Math.min(A[i], WEG_DRUEBER); break; } }
     }
     const m = new THREE.Mesh(wegBand(P, W.b * WEG_VIS, B.map(v => v * WEG_VIS), A), sandWegMat);
-    m.position.y = ISLAND_Y + W.y; m.receiveShadow = true; g.add(m);
+    m.position.y = ISLAND_Y + W.y - WEG_UNTER; m.receiveShadow = true; g.add(m);
   });
 }
 function sandBauen(g, d){
@@ -1090,7 +1100,7 @@ function markierungBauen(g, d){
   }
   if(!P.length) return;
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, ebeneMat(markMat, 4)); m.receiveShadow = true; g.add(m);
+  const m = new THREE.Mesh(geo, ebeneMat(markMat, 5)); m.receiveShadow = true; g.add(m);
 }
 // Ebenen (31.12.2026, Live-Befund "an den Abzweigungen kleine Artefakte an den Raendern, die Strassen ueberlappen"): die Strassen liegen nur
 // Millimeter uebereinander, aus der Ferne flimmerte das. Je Hoehe ein fester Vorrang (polygonOffset): laengs < Weg < quer < Platz < Markierung.
@@ -1105,14 +1115,14 @@ function strassenBauen(g, cx, cz){
     const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 1) continue;
     const geo = new THREE.PlaneGeometry(s.b, len, 1, Math.ceil(len / 10));           // Stuetzpunkte alle 10 m (gekruemmter Horizont)
     geo.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(geo, ebeneMat(mat, ebeneVon(s.y)));
+    const m = new THREE.Mesh(geo, ebeneMat(mat, ebeneVon(s.y) + 1));                 // + 1: immer vor den Erdwegen (sandWegMat -1/-1)
     m.position.set((s.ax + s.bx) / 2, ISLAND_Y + s.y, (s.az + s.bz) / 2);
     m.rotation.y = Math.atan2(s.bx - s.ax, s.bz - s.az);
     m.receiveShadow = true; g.add(m);
   }
   markierungBauen(g, d);
   if(d.platz){
-    const p = new THREE.Mesh(new THREE.RingGeometry(0, d.platz.r, 24, 2).rotateX(-Math.PI / 2), ebeneMat(platzMat, 3));
+    const p = new THREE.Mesh(new THREE.RingGeometry(0, d.platz.r, 24, 2).rotateX(-Math.PI / 2), ebeneMat(platzMat, 4));
     p.position.set(d.platz.x, ISLAND_Y + 0.04, d.platz.z); p.receiveShadow = true; g.add(p);
   }
   sandBauen(g, d);

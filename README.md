@@ -1232,6 +1232,7 @@ Ein herzliches Dankeschön an die folgenden Damen und Herren, deren 3D-Modelle �
 | 1982 Porsche 911 Offroad (Porsche an der Feuerwache, auf ~40.600 Dreiecke reduziert und umlackiert), CC-BY-4.0 | **Vyacheslav** |
 | Police Car (Polizeiauto im Stadtleben), CC-BY-4.0 | **S.Stecca** |
 | Motorgeräusche der Autos: „Porsche“ (Standgas) und „Engine“ (Pixabay-ID 47745, Fahren), beide freesound_community – Pixabay-Lizenz | Pixabay |
+| Raketenton: „Rocket Launch“ (Pixabay-Nutzer 49053354, Pixabay-ID 306441, aus dem Geheimland-Spiel) – Pixabay-Lizenz | Pixabay |
 
 Vielen Dank für eure Kreativität und dafür, dass ihr eure Werke mit der Community teilt! ❤️
 

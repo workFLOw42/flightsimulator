@@ -180,6 +180,33 @@ FS.yZusatz = function(){
 };
 const _y = new THREE.Vector3();
 
+// ---- Raketenton (Live-Befund 01.01.2027: "die Rakete macht beim Start und der Landung kein Geraeusch"; Nutzer: "im JFG-Spiel gibt es einen") ----
+// Wie im Geheimland (Browser_Spiel_JFG heimflug.js): rakete_snd.js (Pixabay 306441), der gleichmaessige Teil der Aufnahme in Schleife,
+// die Lautstaerke folgt dem Flug: Zuendung im Countdown, voll beim Steigen, beim Sinken zum Aufsetzen hin leiser, steht = aus.
+const RTON = { VOL: 0.25, VON: 0.3, BIS: 3.3 };
+const rton = { buf: null, laedt: false, src: null, gain: null };
+function rtonLaden(){ if(rton.buf || rton.laedt || !window.RAKETE_SND || typeof decodeSound !== 'function' || !audioCtx) return; rton.laedt = true;
+  decodeSound(window.RAKETE_SND).then(b => { rton.buf = b; }).catch(e => { console.warn('Raketen-Ton', e); rton.laedt = false; }); }
+function rtonAus(){ const s = rton.src, g = rton.gain; if(!s) return; rton.src = null; rton.gain = null;
+  const t = audioCtx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.4);
+  try { s.stop(t + 0.45); } catch(e){} }
+function raketenTon(v){
+  rtonLaden();
+  if(!(v > 0.01) || !audioCtx || !soundOn){ rtonAus(); return; }
+  if(!rton.src){ if(!rton.buf) return;
+    const s = audioCtx.createBufferSource(), g = audioCtx.createGain(); s.buffer = rton.buf; s.loop = true;
+    s.loopStart = RTON.VON; s.loopEnd = Math.min(RTON.BIS, rton.buf.duration);
+    g.gain.setValueAtTime(0, audioCtx.currentTime); s.connect(g); g.connect(audioCtx.destination); s.start(0, RTON.VON); rton.src = s; rton.gain = g; }
+  rton.gain.gain.setTargetAtTime(Math.min(1, v) * RTON.VOL, audioCtx.currentTime, 0.12);
+}
+function tonStaerke(){
+  if(!R.g) return 0;
+  if(R.phase === 'count') return R.t < 1.2 ? 0.5 : 0;
+  if(R.phase === 'steigen') return 1;
+  if(R.phase === 'sinken') return Math.max(0.3, Math.min(1, R.y / 150));
+  return 0;
+}
+
 // ---- Viereck, Y auf Mond/Mars, Kamera, Aufraeumen (jedes Bild) -------------------------------------------------------------------
 const ringMat = new THREE.MeshBasicMaterial({ color: (FS.ringe && FS.ringe.RING_FARBE.flugzeug) || 0x1f5fa8, transparent: true, opacity: 0.8,
   side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -197,22 +224,43 @@ function yZeichen(){
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true, fog: false }));
   sp.renderOrder = 999; sp.scale.set(2.2, 2.2, 1); sp.visible = false; scene.add(sp); return sp;
 }
+// Y so gross wie das Engine-Y (flugspiel_neu.js updateY), aus der Ferne gut zu sehen
+function yGross(sp){ sp.scale.setScalar(Math.max(1.6, camera.position.distanceTo(sp.position) * 0.045)); }
+// Rover auf Mond und Mars (Live-Wunsch 01.01.2027: "der Mars-Rover hat keinen Ring und kein Y", "dieselbe Farbe wie das Surfbrett", "schau auch auf
+// dem Mond"): Kreisring um die Einstiegszone (Engine roverNear, ROVER_BOARD_R) und ein Y ueber dem Fahrzeug, zu Fuss
+const roverRingMat = new THREE.MeshBasicMaterial({ color: (FS.ringe && FS.ringe.RING_FARBE.surf) || 0xe8642c, transparent: true, opacity: 0.8,
+  side: THREE.DoubleSide, depthWrite: false, depthTest: false });
+const roverRing = new THREE.Mesh(new THREE.RingGeometry(ROVER_BOARD_R - 0.6, ROVER_BOARD_R, 64).rotateX(-Math.PI / 2), roverRingMat);
+roverRing.renderOrder = 996; roverRing.frustumCulled = false; roverRing.userData.deko = true; roverRing.visible = false; scene.add(roverRing);
+let roverY = null;
+// Bodenhoehe fuer einen flachen Ring auf unebenem Grund: der hoechste Punkt am Rand (auf Mond/Mars zeichnet er ohnehin obendrauf)
+function ringBodenY(x, z, r){ let y = surfaceY(x, z); for(let k = 0; k < 8; k++){ const w = k * Math.PI / 4; y = Math.max(y, surfaceY(x + Math.cos(w) * r, z + Math.sin(w) * r)); } return y; }
 function proBild(){
-  ring.visible = false; if(yZiel) yZiel.visible = false;
+  try { raketenTon(tonStaerke()); } catch(e){}
+  ring.visible = false; if(yZiel) yZiel.visible = false; roverRing.visible = false; if(roverY) roverY.visible = false;
+  ringMat.depthTest = locale === 'earth';                          // Mond/Mars: Ring ueber dem huegeligen Boden sichtbar
   if(R.phase !== 'aus' && !eva){ ende(); return; }                 // z. B. Neustart mitten im Flug
   if(R.phase !== 'aus'){
     if(locale === 'earth' && R.heim){ const isl = islandCells.get(R.heim.key); if(isl && isl.userData.rocket) isl.userData.rocket.visible = false; }
     if(locale !== 'earth') planeGroup.visible = false;
     if(R.g) R.g.visible = (R.ort === 'erde') === (locale === 'earth');
   }
-  const puls = 0.55 + 0.35 * Math.sin(performance.now() / 1000 * 3); ringMat.opacity = puls;
+  const puls = 0.55 + 0.35 * Math.sin(performance.now() / 1000 * 3); ringMat.opacity = puls; roverRingMat.opacity = puls;
+  if(zuFuss() && (locale === 'moon' || locale === 'mars')){
+    const s = roverSpot[locale], o = roverObjFor(locale), p = eva.group.position;
+    if(s && o && o.visible && Math.hypot(p.x - s.x, p.z - s.z) < AR.RING_SICHT){
+      roverRing.position.set(s.x, ringBodenY(s.x, s.z, ROVER_BOARD_R) + 0.1, s.z); roverRing.visible = true;
+      if(roverNear()){ if(!roverY) roverY = yZeichen(); roverY.visible = true;
+        roverY.position.set(s.x, vehicleGroundY(s.x, s.z) + (locale === 'mars' ? 7 : 4) + Math.sin(performance.now() / 330) * 0.2, s.z); yGross(roverY); }
+    }
+  }
   // Viereck: Erde an der naechsten Rampe mit Rakete, Mond/Mars an der gelandeten Rakete
   if(zuFuss()){
     let x = null, z = null, y = 0;
     if(locale === 'earth' && R.phase === 'aus'){ const N = rampeNah(AR.RING_SICHT); if(N){ x = N.x; z = N.z; y = ISLAND_Y; } }
     else if(R.phase === 'steht' && locale === R.ort && R.ort !== 'erde' && Math.hypot(eva.group.position.x - R.x, eva.group.position.z - R.z) < AR.RING_SICHT){
-      x = R.x; z = R.z; y = surfaceY(R.x, R.z);
-      if(inZone(R.x, R.z)){ if(!yZiel) yZiel = yZeichen(); yZiel.visible = true; yZiel.position.set(R.x + R.D.x * 4, y + 7 + Math.sin(performance.now() / 330) * 0.2, R.z + R.D.z * 4); }
+      x = R.x; z = R.z; y = ringBodenY(R.x, R.z, AR.ZONE);
+      if(inZone(R.x, R.z)){ if(!yZiel) yZiel = yZeichen(); yZiel.visible = true; yZiel.position.set(R.x + R.D.x * 4, y + 7 + Math.sin(performance.now() / 330) * 0.2, R.z + R.D.z * 4); yGross(yZiel); }
     }
     if(x !== null){ ring.position.set(x, y + 0.08, z); ring.visible = true; }
   }
@@ -229,5 +277,13 @@ updateCamera = function(){
   try { proBild(); } catch(e){ console.warn('Ariane:', e); }
   return r;
 };
-FS.ariane = { R, AR, rampeNah, einsteigenErde, aussteigen, wechsel, ende };
+// In der Rakete Radar und Lageanzeige aus (Live-Wunsch 01.01.2027: "in der Rakete kann das Radar und die Nivellierungsanzeige ausgeblendet werden")
+let hudWeg = false;
+function hudRakete(){ const weg = drin(); if(weg === hudWeg) return weg; hudWeg = weg;
+  const r = document.getElementById('radar'), g = document.getElementById('gyro'); if(r) r.style.display = weg ? 'none' : ''; if(g) g.style.display = weg ? 'none' : ''; return weg; }
+const updateRadarAriane = updateRadar;
+updateRadar = function(){ if(hudRakete()) return; return updateRadarAriane.apply(this, arguments); };
+const updateGyroAriane = updateGyro;
+updateGyro = function(){ if(hudRakete()) return; return updateGyroAriane.apply(this, arguments); };
+FS.ariane = { R, AR, raketenTon, rampeNah, einsteigenErde, aussteigen, wechsel, ende };
 })();
