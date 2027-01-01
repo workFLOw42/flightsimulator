@@ -301,7 +301,12 @@ const GZ_BAHN = { xf: 0.75, L: 200, B: 18, frei: 24, anflug: 90, stand: 22, ein:
 // Tisch): vier Kicker, zwei grosse Rampen. Auf dem Platz Funbox, Pyramide, ein Kicker-Tisch und ein niedriger
 // Kasten (mit A hinauf). Kaesten gelten in evaFootY (gzParkHoehe), Rampen wie die Rally-Schanzen (schanzeBei -> gzSchanzeBei); die Seiten
 // sind Kanten. Alles lokal zur Inselmitte, gemerkt je Zelle; Baeume bleiben weg (inGzPark).
-const GZ_PARK = { ring: 0.68, ringB: 10, platz: 55, speiche: 8, linie: 0.35 };
+// Live-Wunsch 01.01.2027 abends (Godzilla groesser, "wenn man den Skatepark mehr an den Rand baut, haette Godzilla Platz in der Mitte",
+// "zur Mitte hin zeigend neben die Landebahn"): statt des runden Platzes in der Mitte eine Flaeche innen neben der Graspiste (GZ_PARK.flaeche:
+// Mitte ab m innen von der Piste, b breit quer, l lang laengs der Piste, zm Versatz laengs), eine Speiche hinueber zum Ring. Die Teile zeigen
+// zur Inselmitte (Achse quer zur Piste).
+const GZ_PARK = { ring: 0.68, ringB: 10, speiche: 8, linie: 0.35, flaeche: { ab: 60, b: 46, l: 130, zm: -10 } };
+function gzFlaeche(R){ const F = GZ_PARK.flaeche, xm = R * GZ_BAHN.xf - F.ab; return { xm, zm: F.zm, x0: xm - F.b / 2, x1: xm + F.b / 2, z0: F.zm - F.l / 2, z1: F.zm + F.l / 2 }; }
 const GZ_KICK = { L: 6, H: 1.2, B: 4, ab: 0.6, vmin: 3, peak: 5, tMin: 1.0, tMax: 1.8, luecke: 10 };
 const GZ_RAMPE = { L: 9, H: 2.2, B: 4.5, ab: 0.7, vmin: 4, peak: 5.5, tMin: 1.2, tMax: 2.2, luecke: 16 };
 const _gzPark = new Map();
@@ -322,10 +327,11 @@ function gzPark(cx, cz){
       K.push({ x, z, ux, uz, q: T.B, l: T.luecke / 2, h: T.H, tisch: true }); };
     for(const [w, T] of [[45, GZ_KICK], [135, GZ_KICK], [225, GZ_KICK], [315, GZ_KICK], [90, GZ_RAMPE], [270, GZ_RAMPE]]){ const a = w * Math.PI / 180;
       tisch(T, Math.cos(a) * rr, Math.sin(a) * rr, -Math.sin(a), Math.cos(a)); }
-    tisch(GZ_KICK, 0, 0, 0, 1);                                                             // Platz: Kicker-Tisch laengs z
-    kasten(-28, 0, 0, 1, 6, 10, 1.0, 4, false);                                              // Funbox
-    kasten(28, 0, 0, 1, 6, 6, 1.5, 5, true);                                                 // Pyramide
-    kasten(0, -38, 1, 0, 3, 10, 0.45, 0, false);                                             // niedriger Kasten
+    const Fl = gzFlaeche(R), xm = Fl.xm, zm = Fl.zm;                                          // Flaeche neben der Piste, alles zur Mitte hin
+    tisch(GZ_KICK, xm, zm - 45, -1, 0);                                                      // Kicker-Tisch
+    kasten(xm, zm - 15, 1, 0, 6, 10, 1.0, 4, false);                                         // Funbox
+    kasten(xm, zm + 15, 1, 0, 6, 6, 1.5, 5, true);                                           // Pyramide
+    kasten(xm, zm + 45, 1, 0, 3, 10, 0.45, 0, false);                                        // niedriger Kasten
     P = { R, rr, S, K, info };
   }
   _gzPark.set(k, P); return P;
@@ -346,7 +352,8 @@ function gzSchanzeBei(x, z){ const H = gzParkHier(x, z); if(!H) return null;
   return null; }
 // Baeume weg: Ring, Platz, Speichen (lokal, rand m dazu)
 function inGzPark(x, z, R, rand){ const r = Math.hypot(x, z), rr = R * GZ_PARK.ring;
-  return Math.abs(r - rr) < GZ_PARK.ringB / 2 + rand || r < GZ_PARK.platz + rand || (Math.abs(z) < GZ_PARK.speiche / 2 + rand && r < rr); }
+  const F = gzFlaeche(R); return Math.abs(r - rr) < GZ_PARK.ringB / 2 + rand || (x > F.x0 - rand && x < F.x1 + rand && z > F.z0 - rand && z < F.z1 + rand)
+    || (Math.abs(z) < GZ_PARK.speiche / 2 + rand && x > F.x1 - 1 && r < rr); }
 FS.gzPark = gzPark; FS.gzParkHoehe = gzParkHoehe;
 function inGzBahn(x, z, R, rand){ return Math.abs(x - R * GZ_BAHN.xf) < GZ_BAHN.frei + rand && Math.abs(z) < GZ_BAHN.L / 2 + GZ_BAHN.anflug + rand; }
 function inselBaeume(cx, cz){
@@ -2495,7 +2502,9 @@ FS.vulkane = vulkane;
 // Modells, 1,6 s je Doppelschritt), bleibt ab und zu stehen und schaut sich um. Kommt ein Flugzeug, Boot oder die Figur naeher als
 // GODZI_WACH, bleibt er stehen, dreht sich dorthin und bruellt (godzilla_snd.js: drei Brueller abwechselnd). Jeder Schritt stampft
 // (zwei Stampfer abwechselnd, leiser mit der Entfernung) und laesst in der Naehe die Kamera beben. Er ist eine harte Grenze.
-const GODZI = { hoehe: 60, v: 3.2, tempo: 0.6, wach: 300, bruellPause: 7, beben: 350, r: 9 };
+// Live-Wunsch 01.01.2027 abends: 75 statt 60 m ("75 m? das ginge doch fast ohne Anpassungen"); seine Masse in Metern (Zylinder r, GZF-Zonen)
+// gehen mit GODZI.s = hoehe / 60 mit. Er stapft in der frei gewordenen Inselmitte (Kreis GODZI.kreis x R, Funpark-Flaeche neben der Piste).
+const GODZI = { hoehe: 75, v: 3.2, tempo: 0.6, wach: 300, bruellPause: 7, beben: 350, r: 9, kreis: 0.3 }; GODZI.s = GODZI.hoehe / 60; GODZI.r *= GODZI.s;
 TIERE.riese = { glb: 'GODZILLA_GLB', hoehe: GODZI.hoehe, lauf: /./, steh: null, v: GODZI.v };
 const riesen = [];                                        // { g, insel, key, info, phi, rad, t, steht, bruell, act, letzt, dreh }
 let godziBufs = null, godziLaedt = false, beben = 0, stampfNr = 0, bruellNr = 0;
@@ -2518,7 +2527,7 @@ function riesenErzeugen(){
     const v = tierVorlage('riese'); if(!v) continue;
     const info = islandInfo(cx, cz), g = cloneSkinned(v.tpl), mx = new THREE.AnimationMixer(g), clip = v.clips[0];
     insel.add(g); insel.userData.riese = true;
-    const R = { g, mx, act: clip ? mx.clipAction(clip) : null, insel, key, info, phi: Math.random() * Math.PI * 2, rad: info.radius * 0.45,
+    const R = { g, mx, act: clip ? mx.clipAction(clip) : null, insel, key, info, phi: Math.random() * Math.PI * 2, rad: info.radius * GODZI.kreis,
       t: 20 + Math.random() * 10, steht: 0, bruell: 0, letzt: 0, dreh: 0, blick: 0 };
     if(R.act){ R.act.play(); R.act.timeScale = GODZI.tempo; }
     g.position.set(Math.cos(R.phi) * R.rad, ISLAND_Y, Math.sin(R.phi) * R.rad);                 // gleich auf seinen Kreis (sonst steht er mitten
@@ -2598,8 +2607,9 @@ function riesenSchritt(dt){
 // der Schwanzspitze (3,5 m ueber dem Boden) steigt ein unsichtbarer Anlauf ueber GZF.ANLAUF m. Ab der Huefte ist sein Ruecken eine Wand
 // (21 -> 49 m auf 6 m): dort (SCHANZE) fuehrt es das Brett in SKF.KLETTER_T s hinauf bis KLETTER_Z auf die Schultern; ueber Schultern und
 // Kopf (49-57 m) faehrt man selbst, vorn am Kopf (KOPF) kommt der Mega-Sprung bis SPRUNG_Y.
-const GZF = { NAH: 250, RAND: 0.55, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, BREIT: 2, ANLAUF: 14, SCHANZE: { z0: -8, z1: 4, x: 5, y: 9 }, KLETTER_Z: 40, RINNE: 4,
-  KOPF: { z0: 26, x: 14, y: 45 }, SPRUNG_Y: 85, SPRUNG_V: 14 };
+const _gs = GODZI.s;                                             // Zonen in Metern bei 60 m Groesse, mitskaliert
+const GZF = { NAH: 250, RAND: 0.35, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, BREIT: 2, ANLAUF: 14, SCHANZE: { z0: -8 * _gs, z1: 4 * _gs, x: 5 * _gs, y: 9 * _gs }, KLETTER_Z: 40 * _gs, RINNE: 4 * _gs,
+  KOPF: { z0: 26 * _gs, x: 14 * _gs, y: 45 * _gs }, SPRUNG_Y: 85 * _gs, SPRUNG_V: 14 };
 const _gzP = new THREE.Vector3(), _gzI = new THREE.Matrix4();
 function fahrFlaeche(R, ohneMesh){
   R.g.updateMatrixWorld(true); _gzI.copy(R.g.matrixWorld).invert();
@@ -2758,10 +2768,12 @@ function gzParkBauen(g, cx, cz){
   const flach = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.y = ISLAND_Y + y; m.receiveShadow = true; m.userData.deko = true; g.add(m); return m; };
   flach(new THREE.RingGeometry(rr - B / 2, rr + B / 2, 160, 1), gzAsphaltMat, 0.03);                    // Ring (Stuetzpunkte ~8 m: gekruemmter Horizont)
   for(const s of [-1, 1]){ const r0 = rr + s * (B / 2 - 0.6); flach(new THREE.RingGeometry(r0 - GZ_PARK.linie / 2, r0 + GZ_PARK.linie / 2, 160, 1), gzMarkMat, 0.05); }
-  flach(new THREE.RingGeometry(0.01, GZ_PARK.platz, 48, 6), gzAsphaltMat, 0.03);                      // Platz
-  flach(new THREE.RingGeometry(GZ_PARK.platz - 0.6 - GZ_PARK.linie / 2, GZ_PARK.platz - 0.6 + GZ_PARK.linie / 2, 48, 1), gzMarkMat, 0.05);
-  const sl = rr - B / 2 - GZ_PARK.platz + 1; for(const s of [-1, 1]){                                   // Speichen laengs x
-    const m = flach(new THREE.PlaneGeometry(sl, GZ_PARK.speiche, Math.ceil(sl / 8), 1), gzAsphaltMat, 0.03); m.position.x = s * (GZ_PARK.platz + sl / 2 - 0.5); }
+  const Fl = gzFlaeche(P.R), fb = Fl.x1 - Fl.x0, fl = Fl.z1 - Fl.z0, L = GZ_PARK.linie;                  // Flaeche neben der Piste, weisser Rand
+  { const m = flach(new THREE.PlaneGeometry(fb, fl, Math.ceil(fb / 8), Math.ceil(fl / 8)), gzAsphaltMat, 0.03); m.position.x = Fl.xm; m.position.z = Fl.zm; }
+  for(const [w, d, x, z] of [[fb - 1.2, L, Fl.xm, Fl.z0 + 0.6], [fb - 1.2, L, Fl.xm, Fl.z1 - 0.6], [L, fl - 1.2, Fl.x0 + 0.6, Fl.zm], [L, fl - 1.2, Fl.x1 - 0.6, Fl.zm]]){
+    const m = flach(new THREE.PlaneGeometry(w, d, Math.ceil(w / 8), Math.ceil(d / 8)), gzMarkMat, 0.05); m.position.x = x; m.position.z = z; }
+  { const sx = Math.sqrt(Math.max(0, rr * rr - 16)) - B / 2 + 1, sl = sx - Fl.x1 + 1;                   // Speiche hinueber zum Ring
+    if(sl > 0){ const m = flach(new THREE.PlaneGeometry(sl, GZ_PARK.speiche, Math.ceil(sl / 8), 1), gzAsphaltMat, 0.03); m.position.x = Fl.x1 - 0.5 + sl / 2; } }
   for(const S of P.S){ const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), S.ab <= 1 ? rampeMat : gzRampeBetonMat);
     m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
     if(S.ab <= 1){ const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); m.add(k); } }
