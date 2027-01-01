@@ -221,13 +221,21 @@ FS.feuerwehrWache = wache;
 // ein Porsche. Je Platz neben dem Weg, laengs, nicht auf einer Strasse, einem Erdweg, einer Rampe oder Landezone, nicht auf Landebahn,
 // Vorfeld, See, Huegel oder an der Feuerwache; sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man ein
 // anderes desselben Typs, kehrt das alte heim.
-const VERT = { PO: 10, SK: 20 };
+const VERT = { PO: 10, SK: 20, GODZI_SK: 12 };                // GODZI_SK: Godzilla-Insel (kein Dorf)
 const _vert = new Map();
 function abSt(px, pz, s){ const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz, t = l2 ? klemme(((px - s.ax) * vx + (pz - s.az) * vz) / l2, 0, 1) : 0;
   return Math.hypot(px - s.ax - vx * t, pz - s.az - vz * t); }
 function verteilung(cx, cz){
   const key = cx + ',' + cz; if(_vert.has(key)) return _vert.get(key);
   const IW = FS.inselwelt, d = IW && IW.dorfVon && IW.dorfVon(cx, cz), info = islandInfo(cx, cz);
+  const ei = FS.archipel && FS.archipel.inselAn ? FS.archipel.inselAn(cx, cz) : null;
+  if(ei && ei.godzilla && info){                              // Godzilla-Insel (Live-Wunsch 01.01.2027: "auch ein paar Skateboards"): kein Dorf, auf der Wiese im Ring
+    const V = { po: [], sk: [] }, H = TYP.skate.HALB; _vert.set(key, V);
+    for(let k = 0; k < VERT.GODZI_SK; k++) for(const rr of [0.62, 0.55, 0.7, 0.5, 0.75]){ const w = (k + 0.5) / VERT.GODZI_SK * Math.PI * 2, x = Math.cos(w) * info.radius * rr, z = Math.sin(w) * info.radius * rr, yaw = w;
+      const wx = info.wx + x, wz = info.wz + z; if((typeof ueberSee === 'function' && ueberSee(wx, wz)) || evaFootY(wx, wz) > ISLAND_Y + 0.25 || !freiLokal(info, x, z, yaw, H)) continue;
+      V.sk.push({ x, z, yaw, key: key + '#gz' + k }); break; }
+    return V;
+  }
   if(!d || !info) return { po: [], sk: [] };                  // Strassen noch nicht angelegt: nichts merken, spaeter nochmal
   const V = { po: [], sk: [] }; _vert.set(key, V);
   if(!d.strassen || !d.strassen.length) return V;
@@ -1010,7 +1018,7 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // und Rampen faehrt man hinauf, egal wie (Live-Befund 01.01.2027: erst galt jede Stufe ueber 0,45 m auf 0,5 m als Wand, die Steilkurve
 // sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
 // Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
-const SKF = { G: 12, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
+const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 } };
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;
@@ -1042,7 +1050,7 @@ function skStufe(x, z, gy, cx, cz){ if(_skY === null) return false; const y = _s
 function skFrei(x, z, yaw, T, y, zugEgal){
   const c = Math.cos(yaw), s = Math.sin(yaw);
   for(const [lx, lz] of umriss(T)){ const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
-    if(!evaSolid(wx, wz) || skStufe(wx, wz, evaFootY(wx, wz), x, z) || (!zugEgal && imZug(wx, y + 0.5, wz)) || festGenau(wx, y + 0.3, wz) || festGenau(wx, y + 1.2, wz)) return false; }
+    if(skStufe(wx, wz, evaFootY(wx, wz), x, z) || (!zugEgal && imZug(wx, y + 0.5, wz)) || festGenau(wx, y + 0.3, wz) || festGenau(wx, y + 1.2, wz)) return false; }
   return true;
 }
 function skateAbsprung(a, h){ const S = h.S, r0 = a.roll || 0, vy = Math.sqrt(2 * SKF.G * S.peak);
@@ -1051,6 +1059,7 @@ function skateSprung(a){ if(!a || a.sl || a.flug || a.luft || a.meer || a.gleis 
   a.sl = { vy: SKF.A_VY, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; if(a.v > 0.5) a.v = Math.min(TYP.skate.VMAX, a.v + SKF.A_SCHUB); }
 function skateLuft(a, T, dt, inp){
   const g = a.g, L = a.sl; L.t += dt;
+  if(L.platsch !== undefined) return skatePlatsch(a, T, dt);
   const lenk = (inp && inp.yaw) || 0; a.yaw -= lenk * T.LENK * SKF.LUFT_LENK * dt; a.kurs = a.yaw;
   const y0 = g.position.y, nx = g.position.x - Math.sin(a.yaw) * a.v * dt, nz = g.position.z - Math.cos(a.yaw) * a.v * dt;
   L.vy -= SKF.G * dt; let y = y0 + L.vy * dt;
@@ -1059,6 +1068,10 @@ function skateLuft(a, T, dt, inp){
   if(Math.abs(a.v) > 1e-3){ if(skFrei(nx, nz, a.yaw, T, _skY, imZug(g.position.x, y0 + 0.5, g.position.z))){ g.position.x = nx; g.position.z = nz; }
     else { if(Math.abs(a.v) > 3 && typeof playCrash === 'function') playCrash(AU.CRASH * 0.5); a.v = 0; } }   // dagegen: faellt senkrecht weiter
   _skY = y0; const boden = evaFootY(g.position.x, g.position.z);                                           // Flaeche unter dem Brett (hoechstens Stufe hoeher)
+  if(!evaSolid(g.position.x, g.position.z) && typeof seaYAt === 'function'){ const see = seaYAt(g.position.x, g.position.z, 0);   // ins Wasser
+    if(y <= Math.max(see, boden) + 0.05 && L.vy <= 0){ g.position.y = see; L.platsch = 0; L.unten = see; a.v = 0;   // Boden ueber dem Meer liegt ueber dem Wasserspiegel
+      try { wasserRing(g.position.x, g.position.z, 3, 1); setTimeout(() => wasserRing(g.position.x, g.position.z, 2.4, 0.8), 260); wasserTropfen(g.position.x, g.position.z, 3, 1, 40); } catch(e){}
+      platschTon(1); return; } }
   if(y <= boden && L.vy <= 0){ y = boden;
     if(L.vy < -SKF.SCHLAG && typeof playCrash === 'function') playCrash(AU.CRASH * 0.25);
     if(typeof spurAn === 'function' && L.vy < -SKF.SCHLAG) for(const q of [-0.4, 0.4]){ const c = Math.cos(a.yaw), s = Math.sin(a.yaw); try { spurAn(g.position.x + q * c, g.position.z - q * s, boden, 1.2, 8, 0, 0); } catch(e){} }
@@ -1070,16 +1083,27 @@ function skateLuft(a, T, dt, inp){
   eva.yaw = a.yaw; eva.roverVel.set(-Math.sin(a.yaw) * a.v, L.vy, -Math.cos(a.yaw) * a.v);
   evaKmh += (Math.abs(a.v) * 3.6 - evaKmh) * Math.min(1, 8 * dt);
 }
+// Im Wasser gelandet: eintauchen, nach SKF.WIEDER s kurze Blende und das Brett steht an der letzten Stelle an Land (a.skLetzt)
+function skatePlatsch(a, T, dt){
+  const g = a.g, L = a.sl; L.platsch += dt; g.position.y = Math.max(L.unten - 1.5, g.position.y - 1.2 * dt);
+  if(L.platsch < SKF.WIEDER) return;
+  const P = a.skLetzt || { x: g.position.x, z: g.position.z, yaw: a.yaw }; frischDrin(a); a.yaw = a.kurs = P.yaw;
+  g.position.set(P.x, evaFootY(P.x, P.z), P.z); g.rotation.order = 'YXZ'; g.rotation.set(0, a.yaw, 0, 'YXZ'); eva.yaw = a.yaw;
+  if(typeof flashFade === 'function') flashFade(0.3);
+}
 // Brett rechnen: Flaechen in Brett-Hoehe an (_skY), in der Luft skateLuft, sonst fahren; ueber eine Kante hinaus (Boden faellt mehr als die
 // Stufe) fliegt es weiter statt hinunterzuspringen
 function skateSchritt(a, dt, inp){
   const g = a.g, y0 = g.position.y; let r;
-  _skY = y0; FS.fujiFrei = true;                              // Fuji: Hang statt Kegel (inselwelt.js fujiHoehe)
+  _skY = y0; FS.skateRechnet = true; FS.riesenAus = !!(a.sl && a.sl.mega);   // Fuji-Hang, Godzilla-Flaeche (inselwelt.js); im Mega-Sprung ohne Godzilla
   try {
     if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
     else { a.sl = null; r = fahren(dt, inp);
+      const M = !a.sl && !a.flug && !a.meer && !a.gleis && a.v > 3 && FS.riesenSchanze ? FS.riesenSchanze(g.position.x, g.position.z, g.position.y, -Math.sin(a.yaw), -Math.cos(a.yaw)) : null;
+      if(M){ a.sl = { vy: Math.sqrt(2 * SKF.G * Math.max(5, M.yZiel - g.position.y)), t: 0, r0: 0, tR: 0, dir: 0, mega: true }; a.v = Math.max(a.v, M.v); a.luft = false; a.vy = 0; }   // Godzilla-Schanze
+      if(!a.sl && !a.luft && !a.flug && !a.meer && g.position.y < ISLAND_Y + 3 && evaSolid(g.position.x, g.position.z)) a.skLetzt = { x: g.position.x, z: g.position.z, yaw: a.yaw };
       if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE + SKF.FALL * Math.abs(a.v) * dt){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
-  } finally { _skY = null; FS.fujiFrei = false; }
+  } finally { _skY = null; FS.skateRechnet = false; FS.riesenAus = false; }
   return r;
 }
 const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();
@@ -1088,7 +1112,7 @@ function skateNach(a, dt){
   const g = a.g, T = TYP.skate, dreh = g.userData.dreh;
   let hb = 0, hf = 0, rot = 0;
   if(a.trick){
-    if(a.gleis || (a.meer && a.meer.platsch)) a.trick = null;
+    if(a.gleis || (a.meer && a.meer.platsch) || (a.sl && a.sl.platsch !== undefined)) a.trick = null;
     else { const luft = a.trick.art === 'luft', K = luft ? TRICK_LUFT : TRICK; a.trick.t += dt; const u = Math.min(1, a.trick.t / K.T), s = 4 * u * (1 - u);
       if(luft){ hb = -K.H * s; hf = 0; } else { hb = K.H_BRETT * s; hf = K.H_FIG * s; }
       rot = 2 * Math.PI * u * u * (3 - 2 * u);
@@ -1099,7 +1123,7 @@ function skateNach(a, dt){
   _skv.set(SK.FUSS.x, T.SITZ + SK.FUSS.y + (hf - hb), SK.FUSS.z).applyQuaternion(_skq);
   eva.group.position.set(g.position.x + _skv.x, g.position.y + _skv.y, g.position.z + _skv.z);
   eva.group.quaternion.copy(_skq);
-  eva.group.visible = !(a.meer && a.meer.platsch);
+  eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3);
   a.kalT = (a.kalT || 0) + dt;
   if(FS.fig) FS.fig.aktion = 'skate';                         // fgr.js: keine Lauf-/Stehanimation darueber
   if(FS.surfen && FS.surfen.skatePose) FS.surfen.skatePose(a.kalT);
@@ -1235,7 +1259,7 @@ updateCamera = function(){
     }
     strahl(dt);
     autoTon(a && a.typ !== 'skate' ? a : null);
-    if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch);
+    if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3);   // untergetaucht: weg
     if(aNeu() && a && a.typ === 'skate') skateSprung(a);
     if(Z.skate) Z.skate.g.scale.setScalar(Z.skate.faehrt ? 1 : SK.GROSS);          // abgestellt: gross wie die geparkten
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)

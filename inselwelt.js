@@ -112,7 +112,7 @@ function fujiPlatz(cx, cz){
 // Fuji befahrbar (Live-Wunsch 01.01.2027: "mach den Fuji zum Befahren", mit dem Skateboard hoch und ueber den Krater): Hoehenraster
 // FUJI_N x FUJI_N aus dem Modell (Dreiecke von oben abgetastet, hoechster Punkt je Zelle, Einheitsberg), in evaFootY ist der Boden dort
 // die Fuji-Oberflaeche. Die Kegel-Grenze der Engine (hitsBuilding, type 'hill') gilt weiter fuer Flieger, Figur und Autos; nur solange
-// das Skateboard rechnet (FS.fujiFrei, auto.js skateSchritt) ist der Eintrag kein Huegel (type-Getter, hh -1: keine Haus-Grenze) – dann
+// das Skateboard rechnet (FS.skateRechnet, auto.js skateSchritt) ist der Eintrag kein Huegel (type-Getter, hh -1: keine Haus-Grenze) – dann
 // tragen Boden und Kanten-Regel (unten am Fuss hat der Berg auf manchen Seiten eine steile Stufe, dort kommt man nicht hinauf).
 const FUJI_N = 160; let _fujiR = null; const _fujiZ = new Map();
 function fujiRaster(){
@@ -167,8 +167,8 @@ islandBuildings = function(cx, cz){
     const f = fujiPlatz(cx, cz);
     if(f){
       for(let i = list.length - 1; i >= 0; i--) if(Math.hypot(list[i].x - f.x, list[i].z - f.z) < f.rFuji + 12) list.splice(i, 1);
-      Object.defineProperty(f, 'type', { get: () => FS.fujiFrei ? 'fujiFrei' : 'hill', enumerable: true, configurable: true });   // Skateboard: kein Kegel
-      Object.defineProperty(f, 'hh', { get: () => FS.fujiFrei ? -1 : undefined, enumerable: true, configurable: true });
+      Object.defineProperty(f, 'type', { get: () => FS.skateRechnet ? 'fujiFrei' : 'hill', enumerable: true, configurable: true });   // Skateboard: kein Kegel
+      Object.defineProperty(f, 'hh', { get: () => FS.skateRechnet ? -1 : undefined, enumerable: true, configurable: true });
       list.push(f);
     }
   }
@@ -1859,6 +1859,8 @@ evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h
   const o = dorfHier(x, z); return o && ((o.d.steil && o.d.steil.length) || (o.d.buckel && o.d.buckel.length)) ? y + zusatzLokal(o.d, o.lx, o.lz) : y; };   // Steilkurven, Buckel
 const evaFootYOhneFuji = evaFootY;
 evaFootY = function(x, z){ const y = evaFootYOhneFuji.apply(this, arguments), f = fujiHoehe(x, z); return f !== null && f > y ? f : y; };   // Fuji-Hang (2.)
+const evaFootYOhneRiese = evaFootY;
+evaFootY = function(x, z){ const y = evaFootYOhneRiese.apply(this, arguments); if(!FS.skateRechnet || FS.riesenAus) return y; const f = riesenHoehe(x, z); return f !== null && f > y ? f : y; };   // Godzilla (8.)
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
 let seeStartet = false, seeSchwimmt = null;
@@ -2471,15 +2473,20 @@ function riesenSchritt(dt){
   if(locale !== 'earth') return;
   riesenErzeugen();
   const ziel = eva ? eva.group.position : state.pos, cp = camera.position;
+  const sk = FS.autoIntern && FS.autoIntern.fahrend ? FS.autoIntern.fahrend() : null;
   for(let i = riesen.length - 1; i >= 0; i--){
     const R = riesen[i];
     if(islandCells.get(R.key) !== R.insel){ riesen.splice(i, 1); continue; }
+    // Skateboard in der Naehe: er bleibt stehen und dreht sich nicht weg (sonst kaeme man nie an den Schwanz), bruellt aber
+    const skNah = !!(sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - R.info.wx - R.g.position.x, sk.g.position.z - R.info.wz - R.g.position.z) < GZF.NAH);
+    if(skNah) R.steht = Math.max(R.steht, 3);
     const lx = Math.cos(R.phi) * R.rad, lz = Math.sin(R.phi) * R.rad;
     const wx = R.info.wx + R.g.position.x, wz = R.info.wz + R.g.position.z;
     const dZiel = Math.hypot(ziel.x - wx, ziel.z - wz, (ziel.y - ISLAND_Y) * 0.5), dKam = Math.hypot(cp.x - wx, cp.z - wz);
     R.bruell -= dt; R.t -= dt;
     let soll;                                               // gewuenschte Blickrichtung
-    if(dZiel < GODZI.wach){
+    if(skNah){ soll = R.g.rotation.y; if(dZiel < GODZI.wach && R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause * 2; } }
+    else if(dZiel < GODZI.wach){
       soll = Math.atan2(ziel.x - wx, ziel.z - wz);           // zum Fahrzeug drehen, stehen bleiben, bruellen
       R.steht = Math.max(R.steht, 1.5);
       if(R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause; }
@@ -2504,12 +2511,71 @@ function riesenSchritt(dt){
       if(lauf && ph !== R.letzt){ R.letzt = ph; godziTon('stampf', dKam); if(dKam < GODZI.beben) beben = Math.max(beben, 0.7 * (1 - dKam / GODZI.beben)); }
     }
     R.g.visible = dKam < 4000;
+    // Fahrflaeche, sobald er still steht (Animation angehalten); weg, wenn kein Skateboard mehr in der Naehe ist
+    if(skNah && !R.fahr && (!R.act || R.act.timeScale < 0.01)){ try { R.fahr = fahrFlaeche(R); } catch(e){ console.warn('Godzilla-Fahrflaeche:', e); R.fahr = null; } }
+    if(!skNah && R.fahr){ if(R.fahr.rampe) R.g.remove(R.fahr.rampe); R.fahr = null; }
   }
 }
+// ---- Godzilla befahrbar (Live-Wunsch 01.01.2027: "von hinten ueber den Schwanz bis nach oben fahren und dann mega weit abspringen") -----
+// Kommt ein Skateboard naeher als GZF.NAH, bleibt er stehen (ohne sich wegzudrehen). Steht er still, wird aus seiner Haltung eine
+// Fahrflaeche gerechnet: alle Dreiecke des Modells (mit Skelett) von oben auf ein GZF.Z-m-Raster in seiner Lage, hoechster Punkt je Zelle.
+// Die gilt in evaFootY nur, solange das Skateboard rechnet (FS.skateRechnet) – Figur, Autos und Flieger haben weiter den Zylinder
+// (trifftRiese). Der Schwanz steigt flach von ~3 auf ~14 m, der Ruecken ist eine Wand (Kanten-Regel in auto.js). Hinter der Schwanzspitze
+// steht dann eine Auffahrt (GZF.RAMPE_L m, bis auf die Spitze), an der Huefte (GZF.SCHANZE, lokal, vorn = +z) wirft es das Brett in einem
+// Mega-Bogen bis GZF.SPRUNG_Y m ueber den Kopf hinweg (auto.js skateSchritt; dabei ist Godzilla fuers Brett aus: FS.riesenAus).
+const GZF = { NAH: 250, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, SCHANZE: { z0: -8, z1: 1, x: 5, y: 9 }, SPRUNG_Y: 72, SPRUNG_V: 14 };
+const _gzP = new THREE.Vector3(), _gzI = new THREE.Matrix4();
+function fahrFlaeche(R){
+  R.g.updateMatrixWorld(true); _gzI.copy(R.g.matrixWorld).invert();
+  const V = [], T = []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  R.g.traverse(m => { if(!m.isMesh || !m.visible || m === (R.fahr && R.fahr.rampe)) return; const pos = m.geometry.attributes.position, n = pos.count, b = V.length / 3;
+    for(let i = 0; i < n; i++){ if(m.isSkinnedMesh) m.boneTransform(i, _gzP); else _gzP.fromBufferAttribute(pos, i); _gzP.applyMatrix4(m.matrixWorld).applyMatrix4(_gzI);
+      V.push(_gzP.x, _gzP.y, _gzP.z); if(_gzP.x < x0) x0 = _gzP.x; if(_gzP.x > x1) x1 = _gzP.x; if(_gzP.z < z0) z0 = _gzP.z; if(_gzP.z > z1) z1 = _gzP.z; }
+    const ix = m.geometry.index; if(ix) for(let i = 0; i < ix.count; i++) T.push(b + ix.getX(i)); else for(let i = 0; i < n; i++) T.push(b + i); });
+  const Z = GZF.Z, nx = Math.ceil((x1 - x0) / Z) + 1, nz = Math.ceil((z1 - z0) / Z) + 1, G = new Float32Array(nx * nz);   // 0 = frei
+  for(let t = 0; t < T.length; t += 3){ const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3, ax = V[a], az = V[a + 2], bx = V[b], bz = V[b + 2], cx = V[c], cz = V[c + 2];
+    const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), i0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - x0) / Z)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) - x0) / Z)),
+      j0 = Math.max(0, Math.floor((Math.min(az, bz, cz) - z0) / Z)), j1 = Math.min(nz - 1, Math.ceil((Math.max(az, bz, cz) - z0) / Z));
+    if(Math.abs(det) < 1e-9){ const y = Math.max(V[a + 1], V[b + 1], V[c + 1]); for(const [px, pz] of [[ax, az], [bx, bz], [cx, cz]]){ const k = Math.round((px - x0) / Z) * nz + Math.round((pz - z0) / Z); if(y > G[k]) G[k] = y; } continue; }
+    for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const x = x0 + i * Z, z = z0 + j * Z;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
+      if(l1 < -0.02 || l2 < -0.02 || l3 < -0.02) continue; const y = l1 * V[a + 1] + l2 * V[b + 1] + l3 * V[c + 1]; if(y > G[i * nz + j]) G[i * nz + j] = y; } }
+  const F = { G, x0, z0, nx, nz, inv: _gzI.clone(), y0: new THREE.Vector3().setFromMatrixPosition(R.g.matrixWorld).y, rampe: null, R };
+  // Auffahrt hinter der Schwanzspitze: hinterste Zeile mit Schwanz, dort die hoechste Stelle quer; die Rampe endet knapp darueber
+  let jS = -1; for(let j = 0; j < nz && jS < 0; j++) for(let i = 0; i < nx; i++) if(G[i * nz + j] > 1.5){ jS = j; break; }
+  if(jS >= 0){ const jT = Math.min(nz - 1, jS + 2); let iM = 0; for(let i = 0; i < nx; i++) if(G[i * nz + jT] > G[iM * nz + jT]) iM = i;
+    const H = G[iM * nz + jT] + 0.15, zEnde = z0 + jT * Z, xr = x0 + iM * Z;
+    F.rampeL = { x: xr, z0: zEnde - GZF.RAMPE_L, z1: zEnde, H };
+    const m = new THREE.Mesh(rampeGeo(GZF.RAMPE_L, H, GZF.RAMPE_B), rampeMat); m.position.set(xr, 0, zEnde - GZF.RAMPE_L); m.castShadow = true; m.receiveShadow = true;
+    R.g.add(m); F.rampe = m; }
+  return F;
+}
+// lokale Lage (x, z) zu Godzilla F
+function gzLokal(F, x, z){ const e = F.inv.elements; return [e[0] * x + e[8] * z + e[12], e[2] * x + e[10] * z + e[14]]; }
+// Hoehe der Fahrflaeche (Welt-y) oder null
+function riesenHoehe(x, z){
+  let best = null;
+  for(const R of riesen){ const F = R.fahr; if(!F) continue; const [lx, lz] = gzLokal(F, x, z); let h = 0;
+    const fi = (lx - F.x0) / GZF.Z, fj = (lz - F.z0) / GZF.Z;
+    if(fi >= 0 && fj >= 0 && fi < F.nx - 1 && fj < F.nz - 1){ const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, G = F.G, n = F.nz;
+      h = (G[i * n + j] * (1 - u) + G[(i + 1) * n + j] * u) * (1 - v) + (G[i * n + j + 1] * (1 - u) + G[(i + 1) * n + j + 1] * u) * v; }
+    const L = F.rampeL; if(L && Math.abs(lx - L.x) < GZF.RAMPE_B && lz > L.z0 && lz <= L.z1) h = Math.max(h, L.H * (lz - L.z0) / GZF.RAMPE_L);
+    if(h > 0.05){ const y = F.y0 + h; if(best === null || y > best) best = y; } }
+  return best;
+}
+// Mega-Schanze an der Huefte: das Brett steht dort oben auf Godzilla und faehrt nach vorn (fx, fz = Fahrtrichtung)?
+function riesenSchanze(x, z, y, fx, fz){
+  const S = GZF.SCHANZE;
+  for(const R of riesen){ const F = R.fahr; if(!F || y - F.y0 < S.y) continue; const [lx, lz] = gzLokal(F, x, z); if(lz < S.z0 || lz > S.z1 || Math.abs(lx) > S.x) continue;
+    const e = R.g.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; if((fx * e[8] + fz * e[10]) / l > 0.5) return { yZiel: ISLAND_Y + GZF.SPRUNG_Y, v: GZF.SPRUNG_V }; }
+  return null;
+}
+FS.riesenHoehe = riesenHoehe; FS.riesenSchanze = riesenSchanze; FS.GZF = GZF;
 // harte Grenze: ein Zylinder um den Koerper
 function trifftRiese(x, y, z){
   for(const R of riesen){
     R.g.getWorldPosition(_rp);
+    if(FS.skateRechnet && (R.fahr || FS.riesenAus)) continue;                  // Skateboard: Fahrflaeche statt Zylinder (8.)
     if(Math.hypot(x - _rp.x, z - _rp.z) < GODZI.r && y < ISLAND_Y + GODZI.hoehe) return true;
   }
   return false;
