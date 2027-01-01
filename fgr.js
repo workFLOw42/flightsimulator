@@ -478,6 +478,22 @@ function bodenUnter(x, z){
   return seaYAt(x, z);
 }
 const watGrundFS = (x, z) => FS.watGrund ? FS.watGrund(x, z) : null;
+// Vom Skateboard in der Luft (auto.js skateWeg, Live-Wunsch 01.01.2027 abends: "im Sprung am Gipfel Y druecken, dann waere man im Fall
+// fuer den Fallschirm"): die Figur verlaesst den Lauf-Modus und faellt frei wie nach dem Absprung aus dem Flugzeug (ohne Flieger);
+// gelandet() macht unten wieder eine laufende Figur daraus
+function sprungVomBrett(x, y, z, vx, vy, vz, yaw){
+  if(!eva || SP.aktiv || locale !== 'earth' || !fig.obj) return false;
+  if(eva.group && eva.group.parent) eva.group.parent.remove(eva.group);
+  if(fig.obj.parent) fig.obj.parent.remove(fig.obj);
+  eva = null; planeGroup.visible = false;
+  SP.aktiv = true; SP.phase = 'fall'; SP.t = 0; SP.flieger = null; SP.yaw = yaw;
+  const g = new THREE.Group(), d = new THREE.Group(); d.add(fig.obj); g.add(d); scene.add(g); SP.g = g; SP.d = d; SP.rolle = 0; SP.salto = 0;
+  g.position.set(x, y, z); SP.v.set(vx, vy, vz); SP.cam.copy(camera.position);
+  state.pos.set(x, y, z); state.vel.copy(SP.v); state.onGround = false; state.throttle = 0; fig.aktion = null; fig.kniet = false;
+  neuStarten('fall', 0.2, 1);
+  return true;
+}
+FS.sprungVomBrett = sprungVomBrett;
 function absprung(){
   if(eva || state.onGround || SP.aktiv || locale !== 'earth' || !fig.obj) return false;
   SP.aktiv = true; SP.phase = 'fall'; SP.t = 0;

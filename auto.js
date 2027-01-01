@@ -221,7 +221,9 @@ FS.feuerwehrWache = wache;
 // ein Porsche. Je Platz neben dem Weg, laengs, nicht auf einer Strasse, einem Erdweg, einer Rampe oder Landezone, nicht auf Landebahn,
 // Vorfeld, See, Huegel oder an der Feuerwache; sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man ein
 // anderes desselben Typs, kehrt das alte heim.
-const VERT = { PO: 10, SK: 20, GODZI_SK: 12, GODZI_PLATZ: 4 }; // Godzilla-Insel (kein Dorf): im Ring um die Mitte, dazu auf dem Funpark-Platz
+// PO 0 (Live-Wunsch 01.01.2027 abends, Ruckeln in der Naehe: "wir nehmen die geparkten Porsche wieder weg"; jeder Porsche sind viele Teile)
+// SK 0 (Live-Wunsch 01.01.2027 abends: "und auch die Skateboards" weg; dafuer D-Pad links = Skateboard unter den Fuessen, skateRufen)
+const VERT = { PO: 0, SK: 0, GODZI_SK: 0, GODZI_PLATZ: 0 }; // Godzilla-Insel (kein Dorf): im Ring um die Mitte, dazu auf dem Funpark-Platz
 const _vert = new Map();
 function abSt(px, pz, s){ const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz, t = l2 ? klemme(((px - s.ax) * vx + (pz - s.az) * vz) / l2, 0, 1) : 0;
   return Math.hypot(px - s.ax - vx * t, pz - s.az - vz * t); }
@@ -265,7 +267,7 @@ function verteilung(cx, cz){
   };
   const N = VERT.PO + VERT.SK;
   for(let i = 0; i < N; i++){
-    const po = i % 3 === 1, H = po ? TYP.porsche.HALB : TYP.skate.HALB, u0 = (i + 0.5) / N * ges;
+    const po = VERT.PO > 0 && i % 3 === 1, H = po ? TYP.porsche.HALB : TYP.skate.HALB, u0 = (i + 0.5) / N * ges;
     let P = null;
     for(const dl of [0, 7, -7, 14, -14, 22, -22, 32, -32]){
       const { q, t } = stelle(u0 + dl), s = q.s, ux = (s.bx - s.ax) / q.l, uz = (s.bz - s.az) / q.l, yaw = Math.atan2(-ux, -uz) + (i % 2 ? Math.PI : 0);
@@ -493,6 +495,7 @@ function einsteigen(N){
 }
 function aussteigen(){
   const a = fahrend(); if(!a) return false;
+  if(a.typ === 'skate') return skateWeg(a);                  // Skateboard: jederzeit, es verschwindet einfach
   if(Math.abs(a.v) > AU.STEHT) return false;                  // nur im Stand
   // auf dem Gleis: auf der Insel normal (dann vom Gleis); auf der Bruecke springt die Figur ins Meer (Live-Wunsch 31.12.2026: "die Figur kann
   // ja schwimmen"), das Auto bleibt oben stehen; im Tunnel nicht
@@ -1027,7 +1030,7 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
 // Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
 const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 },
-  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25 };   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
+  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25, KLETTER_T: 1.6, KLETTER_V: 10, ABSPRUNG_H: 10 };   // Godzillas Rueckenwand: so lange hinauf, danach mindestens so schnell   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;
@@ -1117,12 +1120,21 @@ function skateSchritt(a, dt, inp){
   const g = a.g, y0 = g.position.y; let r;
   _skY = y0; FS.skateRechnet = true; FS.riesenAus = !!(a.sl && a.sl.mega);   // Fuji-Hang, Godzilla-Flaeche (inselwelt.js); im Mega-Sprung ohne Godzilla
   try {
+    // Godzillas Rueckenwand hinauf (inselwelt.js riesenSchanze 'klettern'): gefuehrt, laeuft mit ihm mit
+    if(a.gzKlett){ const K = a.gzKlett; K.t += dt; const u = Math.min(1, K.t / K.T), s = u * u * (3 - 2 * u), W = FS.riesenWelt ? FS.riesenWelt(K.R, K.lx, K.lz0 + (K.lz1 - K.lz0) * s) : null;
+      if(!W || a.flug || a.meer || a.gleis) a.gzKlett = null;
+      else { g.position.set(W.x, W.y, W.z); a.yaw = a.kurs = W.yaw + Math.PI; g.rotation.y = a.yaw; a.sl = null; a.luft = false; a.vy = 0; a.gzTrag = null; if(eva) eva.yaw = a.yaw;
+        if(u >= 1) a.gzKlett = null; return r; } }
+    // auf dem laufenden Godzilla: mitgetragen und mitgedreht (inselwelt.js riesenAuf/riesenTrag)
+    if(a.gzTrag && !a.sl && FS.riesenTrag){ const W = FS.riesenTrag(a.gzTrag); if(W){ g.position.x = W.x; g.position.z = W.z; a.yaw += W.dyaw; if(a.kurs !== undefined) a.kurs += W.dyaw; g.rotation.y = a.yaw; } }
     if(a.sl && !a.flug && !a.meer && !a.gleis) r = skateLuft(a, TYP.skate, dt, inp);
     else { a.sl = null; const vVor = a.v; r = fahren(dt, inp); fujiAbfahrt(a, vVor, y0, dt);
       const M = !a.sl && !a.flug && !a.meer && !a.gleis && a.v > 3 && FS.riesenSchanze ? FS.riesenSchanze(g.position.x, g.position.z, g.position.y, -Math.sin(a.yaw), -Math.cos(a.yaw)) : null;
-      if(M){ a.sl = { vy: Math.sqrt(2 * SKF.G * Math.max(5, M.yZiel - g.position.y)), t: 0, r0: 0, tR: 0, dir: 0, mega: true }; a.v = Math.max(a.v, M.v); a.luft = false; a.vy = 0; }   // Godzilla-Schanze
+      if(M && M.art === 'klettern'){ a.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: SKF.KLETTER_T }; a.v = Math.max(a.v, SKF.KLETTER_V); }   // Rueckenwand hinauf
+      else if(M){ a.sl = { vy: Math.sqrt(2 * SKF.G * Math.max(5, M.yZiel - g.position.y)), t: 0, r0: 0, tR: 0, dir: 0, mega: true }; a.v = Math.max(a.v, M.v); a.luft = false; a.vy = 0; }   // Godzilla-Schanze
       if(!a.sl && !a.luft && !a.flug && !a.meer && g.position.y < ISLAND_Y + 3 && evaSolid(g.position.x, g.position.z)) a.skLetzt = { x: g.position.x, z: g.position.z, yaw: a.yaw };
       if(!a.sl && !a.flug && !a.meer && !a.gleis && !a.luft && y0 - g.position.y > SKF.STUFE + SKF.FALL * Math.abs(a.v) * dt){ g.position.y = y0; a.sl = { vy: 0, t: 0, r0: a.roll || 0, tR: 0, dir: 0 }; a.vy = 0; } }
+    a.gzTrag = !a.sl && !a.flug && !a.meer && !a.gleis && FS.riesenAuf ? FS.riesenAuf(g.position.x, g.position.y, g.position.z) : null;
   } finally { _skY = null; FS.skateRechnet = false; FS.riesenAus = false; }
   return r;
 }
@@ -1147,6 +1159,32 @@ function skateNach(a, dt){
   a.kalT = (a.kalT || 0) + dt;
   if(FS.fig) FS.fig.aktion = 'skate';                         // fgr.js: keine Lauf-/Stehanimation darueber
   if(FS.surfen && FS.surfen.skatePose) FS.surfen.skatePose(a.kalT);
+}
+// Skateboard auf Knopfdruck (Live-Wunsch 01.01.2027 abends, erst LB + RB, dann "auf dem Steuerkreuz sind noch Tasten frei" -> D-Pad links
+// an/aus: "steht man auf dem Skateboard; drueckt man nochmal, verschwindet es einfach; drueckt man Y zum Absteigen, verschwindet es auch", "im Flug oder Sprung Y druecken,
+// dann waere man im Fall fuer den Fallschirm"): zu Fuss (am Boden) kommt das Brett unter die Figur, Absteigen nimmt es weg. In der Luft
+// hoeher als SKF.ABSPRUNG_H ueber dem Boden: freier Fall mit Fallschirm (fgr.js sprungVomBrett, im naechsten Bild), darunter faellt die
+// Figur einfach auf die Fuesse. Tastatur: K.
+let _lbrbAlt = false, _sprungWartet = null;
+function lbrbNeu(){ const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  const an = !!(gp && gp.buttons[14] && gp.buttons[14].pressed) || !!(typeof keys !== 'undefined' && keys['KeyK']), neu = an && !_lbrbAlt;   // D-Pad links (14)
+  _lbrbAlt = an; return neu; }
+function skateRufen(){
+  if(!zuFuss() || !eva.onGround || fahrend()) return false;
+  if(Z.skate){ scene.remove(Z.skate.g); Z.skate = null; }
+  const p = eva.group.position, yaw = eva.yaw || 0, g = autoModell('skate'); scene.add(g);
+  g.position.set(p.x, evaFootY(p.x, p.z), p.z); g.rotation.y = yaw;
+  Z.skate = { g, heim: null, v: 0, yaw, faehrt: false, typ: 'skate' };
+  einsteigen({ art: 'frei', typ: 'skate' }); return true;
+}
+function skateWeg(a){
+  const p = a.g.position, yaw = a.yaw, f = FS.fujiHoehe ? FS.fujiHoehe(p.x, p.z) : null, boden = Math.max(evaFootY(p.x, p.z), f === null ? -1e9 : f);
+  const luft = !!(a.sl || a.luft), vy = a.sl ? a.sl.vy : (a.vy || 0), vx = -Math.sin(yaw) * a.v, vz = -Math.cos(yaw) * a.v, x = p.x, y = p.y, z = p.z;
+  skateAb(a); a.faehrt = false; a.v = 0; a.gzKlett = null; a.gzTrag = null; scene.remove(a.g); if(Z.skate === a) Z.skate = null;
+  eva.rover = null; eva.roverVel = null; eva.group.visible = true; eva.yaw = yaw; state.throttle = 0;
+  eva.group.position.set(x, luft ? y : evaFootY(x, z), z); eva.vy = luft ? vy : 0; eva.onGround = !luft;
+  if(luft && y - boden > SKF.ABSPRUNG_H) _sprungWartet = { vx, vy, vz, yaw };
+  return true;
 }
 function skateAb(a){
   if(a){ skateVor(a); a.trick = null; a.sl = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
@@ -1300,6 +1338,8 @@ updateCamera = function(){
     autoTon(a && a.typ !== 'skate' ? a : null);
     if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3);   // untergetaucht: weg
     if(aNeu() && a && a.typ === 'skate') skateSprung(a);
+    if(lbrbNeu() && !(FS.hafen && FS.hafen.kran && FS.hafen.kran.aktiv)){ if(a && a.typ === 'skate') skateWeg(a); else if(!a) skateRufen(); }   // am Kran: D-Pad links = Plan
+    if(_sprungWartet){ const s = _sprungWartet; _sprungWartet = null; if(eva && !eva.rover && FS.sprungVomBrett) FS.sprungVomBrett(eva.group.position.x, eva.group.position.y, eva.group.position.z, s.vx, eva.vy || s.vy, s.vz, s.yaw); }
     if(Z.skate) Z.skate.g.scale.setScalar(Z.skate.faehrt ? 1 : SK.GROSS);          // abgestellt: gross wie die geparkten
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
     const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
@@ -1321,7 +1361,7 @@ footTargets = function(){
 };
 porscheLaden(); skateLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, TRICK_LUFT, KAMH, fujiAbfahrt, SKF, skateTrick, skateSprung, skFrei, skStufe, skObenAuf, skSetY: (y) => { _skY = y; }, stell: _stell };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, TRICK_LUFT, KAMH, fujiAbfahrt, SKF, skateTrick, skateSprung, skFrei, skStufe, skObenAuf, skSetY: (y) => { _skY = y; }, skateRufen, skateWeg, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();

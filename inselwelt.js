@@ -2535,24 +2535,32 @@ function riesenSchritt(dt){
   for(let i = riesen.length - 1; i >= 0; i--){
     const R = riesen[i];
     if(islandCells.get(R.key) !== R.insel){ riesen.splice(i, 1); continue; }
-    // Skateboard in der Naehe: er bleibt stehen und dreht sich nicht weg (sonst kaeme man nie an den Schwanz), bruellt aber
+    // Skateboard in der Naehe: er stapft weiter seine Runde (dreht sich nicht zum Brett, Live-Wunsch 01.01.2027 abends), bruellt ab und zu;
+    // die Fahrflaeche laeuft mit (gzPosen, gzFahrLage)
     const skNah = !!(sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - R.info.wx - R.g.position.x, sk.g.position.z - R.info.wz - R.g.position.z) < GZF.NAH);
-    if(skNah) R.steht = Math.max(R.steht, 3);
     const lx = Math.cos(R.phi) * R.rad, lz = Math.sin(R.phi) * R.rad;
     const wx = R.info.wx + R.g.position.x, wz = R.info.wz + R.g.position.z;
     const dZiel = Math.hypot(ziel.x - wx, ziel.z - wz, (ziel.y - ISLAND_Y) * 0.5), dKam = Math.hypot(cp.x - wx, cp.z - wz);
     R.bruell -= dt; R.t -= dt;
     let soll;                                               // gewuenschte Blickrichtung
-    if(skNah){ soll = R.g.rotation.y; if(dZiel < GODZI.wach && R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause * 2; } }
-    else if(dZiel < GODZI.wach){
+    if(skNah && dZiel < GODZI.wach && R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause * 2; }
+    if(!skNah && dZiel < GODZI.wach){
       soll = Math.atan2(ziel.x - wx, ziel.z - wz);           // zum Fahrzeug drehen, stehen bleiben, bruellen
       R.steht = Math.max(R.steht, 1.5);
       if(R.bruell <= 0){ godziTon('bruell', dKam); R.bruell = GODZI.bruellPause; }
     } else if(R.steht > 0){
-      R.blick += dt * 0.5; soll = R.dreh + Math.sin(R.blick) * 0.7;   // umschauen
+      R.blick += dt * 0.5; soll = skNah ? R.g.rotation.y : R.dreh + Math.sin(R.blick) * 0.7;   // umschauen (mit Brett in der Naehe nicht: Schwanz)
+    } else if(skNah){
+      // Skateboard nah: geradeaus (auf dem Kreis drehte er sich stetig, die Schwanzspitze 70 m hinter ihm schwenkte 1,6 m/s zur Seite);
+      // am Rand (GZF.RAND x R) zur Mitte hin
+      soll = R.g.rotation.y; const r = Math.hypot(R.g.position.x, R.g.position.z); if(r > R.info.radius * GZF.RAND) soll = Math.atan2(-R.g.position.x, -R.g.position.z);
+      R.g.position.x += Math.sin(R.g.rotation.y) * GODZI.v * dt; R.g.position.z += Math.cos(R.g.rotation.y) * GODZI.v * dt; R.gerade = true; R.dreh = soll;
+      if(R.t <= 0){ R.steht = 5 + Math.random() * 4; R.t = 25 + Math.random() * 15; R.blick = 0; }
     } else {
-      R.phi += GODZI.v / R.rad * dt;                         // im Kreis stapfen
-      R.g.position.set(Math.cos(R.phi) * R.rad, ISLAND_Y, Math.sin(R.phi) * R.rad);
+      if(R.gerade){ R.gerade = false; R.phi = Math.atan2(R.g.position.z, R.g.position.x); R.radIst = Math.hypot(R.g.position.x, R.g.position.z); }   // zurueck auf den Kreis
+      if(R.radIst === undefined) R.radIst = R.rad; R.radIst += (R.rad - R.radIst) * Math.min(1, dt * 0.15);
+      R.phi += GODZI.v / R.radIst * dt;                      // im Kreis stapfen
+      R.g.position.set(Math.cos(R.phi) * R.radIst, ISLAND_Y, Math.sin(R.phi) * R.radIst);
       soll = Math.atan2(-Math.sin(R.phi), Math.cos(R.phi));  // Tangente (gegen den Uhrzeigersinn um die Inselmitte)
       R.dreh = soll;
       if(R.t <= 0){ R.steht = 5 + Math.random() * 4; R.t = 25 + Math.random() * 15; R.blick = 0; }
@@ -2569,21 +2577,28 @@ function riesenSchritt(dt){
       if(lauf && ph !== R.letzt){ R.letzt = ph; godziTon('stampf', dKam); if(dKam < GODZI.beben) beben = Math.max(beben, 0.7 * (1 - dKam / GODZI.beben)); }
     }
     R.g.visible = dKam < 4000;
-    // Fahrflaeche, sobald er still steht (Animation angehalten); weg, wenn kein Skateboard mehr in der Naehe ist
-    if(skNah && !R.fahr && (!R.act || R.act.timeScale < 0.01)){ try { R.fahr = fahrFlaeche(R); } catch(e){ console.warn('Godzilla-Fahrflaeche:', e); R.fahr = null; } }
+    // Fahrflaeche, sobald die Schrittphasen stehen (gzPosen, je Bild eine); folgt ihm jedes Bild; weg, wenn kein Skateboard mehr nah ist
+    if(skNah && !R.fahr){ const P = gzPosen(); if(P) gzFahrAn(R, P); }
+    if(R.fahr) gzFahrLage(R);
     if(!skNah && R.fahr){ if(R.fahr.rampe) R.g.remove(R.fahr.rampe); R.fahr = null; }
   }
 }
 // ---- Godzilla befahrbar (Live-Wunsch 01.01.2027: "von hinten ueber den Schwanz bis nach oben fahren und dann mega weit abspringen") -----
-// Kommt ein Skateboard naeher als GZF.NAH, bleibt er stehen (ohne sich wegzudrehen). Steht er still, wird aus seiner Haltung eine
+// Kommt ein Skateboard naeher als GZF.NAH, laeuft er weiter (bis 01.01. abends blieb er stehen). Aus seiner Haltung (je Schrittphase) wird eine
 // Fahrflaeche gerechnet: alle Dreiecke des Modells (mit Skelett) von oben auf ein GZF.Z-m-Raster in seiner Lage, hoechster Punkt je Zelle.
 // Die gilt in evaFootY nur, solange das Skateboard rechnet (FS.skateRechnet) – Figur, Autos und Flieger haben weiter den Zylinder
 // (trifftRiese). Der Schwanz steigt flach von ~3 auf ~14 m, der Ruecken ist eine Wand (Kanten-Regel in auto.js). Hinter der Schwanzspitze
 // steht dann eine Auffahrt (GZF.RAMPE_L m, bis auf die Spitze), an der Huefte (GZF.SCHANZE, lokal, vorn = +z) wirft es das Brett in einem
 // Mega-Bogen bis GZF.SPRUNG_Y m ueber den Kopf hinweg (auto.js skateSchritt; dabei ist Godzilla fuers Brett aus: FS.riesenAus).
-const GZF = { NAH: 250, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, SCHANZE: { z0: -8, z1: 1, x: 5, y: 9 }, SPRUNG_Y: 72, SPRUNG_V: 14 };
+// Live-Wunsch 01.01.2027 abends: "ich dachte, man faehrt einfach Schwanz und Ruecken hoch und springt am Kopf" (statt Holzrampe und Sprung
+// an der Huefte): der Schwanz ist im Raster GZF.BREIT m zu jeder Seite breiter (oben nur 1-2 m, beim Laufen rutschte man herunter), vor
+// der Schwanzspitze (3,5 m ueber dem Boden) steigt ein unsichtbarer Anlauf ueber GZF.ANLAUF m. Ab der Huefte ist sein Ruecken eine Wand
+// (21 -> 49 m auf 6 m): dort (SCHANZE) fuehrt es das Brett in SKF.KLETTER_T s hinauf bis KLETTER_Z auf die Schultern; ueber Schultern und
+// Kopf (49-57 m) faehrt man selbst, vorn am Kopf (KOPF) kommt der Mega-Sprung bis SPRUNG_Y.
+const GZF = { NAH: 250, RAND: 0.55, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, BREIT: 2, ANLAUF: 14, SCHANZE: { z0: -8, z1: 4, x: 5, y: 9 }, KLETTER_Z: 16,
+  KOPF: { z0: 26, x: 14, y: 45 }, SPRUNG_Y: 85, SPRUNG_V: 14 };
 const _gzP = new THREE.Vector3(), _gzI = new THREE.Matrix4();
-function fahrFlaeche(R){
+function fahrFlaeche(R, ohneMesh){
   R.g.updateMatrixWorld(true); _gzI.copy(R.g.matrixWorld).invert();
   const V = [], T = []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   R.g.traverse(m => { if(!m.isMesh || !m.visible || m === (R.fahr && R.fahr.rampe)) return; const pos = m.geometry.attributes.position, n = pos.count, b = V.length / 3;
@@ -2598,37 +2613,85 @@ function fahrFlaeche(R){
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const x = x0 + i * Z, z = z0 + j * Z;
       const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
       if(l1 < -0.02 || l2 < -0.02 || l3 < -0.02) continue; const y = l1 * V[a + 1] + l2 * V[b + 1] + l3 * V[c + 1]; if(y > G[i * nz + j]) G[i * nz + j] = y; } }
-  const F = { G, x0, z0, nx, nz, inv: _gzI.clone(), y0: new THREE.Vector3().setFromMatrixPosition(R.g.matrixWorld).y, rampe: null, R };
+  let Gf = G, fx0 = x0, fz0 = z0, fnx = nx, fnz = nz;
+  if(ohneMesh){ const r = Math.round(GZF.BREIT / Z), m = Math.round(GZF.ANLAUF / Z), nx2 = nx + 2 * r, nz2 = nz + m, G2 = new Float32Array(nx2 * nz2);   // breiter + Anlauf
+    for(let i = 0; i < nx; i++) for(let j = 0; j < nz; j++){ const v = G[i * nz + j]; if(v <= 0) continue; for(let d = -r; d <= r; d++){ const k = (i + r + d) * nz2 + j + m; if(v > G2[k]) G2[k] = v; } }
+    let jTip = nz2; for(let i = 0; i < nx2; i++) for(let j = m; j < nz2 && j < jTip; j++) if(G2[i * nz2 + j] > 0.05){ jTip = j; break; }
+    for(let i = 0; i < nx2; i++){ let j0 = -1; for(let j = m; j < nz2; j++) if(G2[i * nz2 + j] > 0.05){ j0 = j; break; }
+      if(j0 < 0 || j0 > jTip + Math.round(3 / Z)) continue; const h = G2[i * nz2 + j0];
+      for(let d = 1; d <= m; d++){ const k = i * nz2 + j0 - d, v = h * (1 - d / m); if(v > G2[k]) G2[k] = v; } }
+    Gf = G2; fx0 = x0 - r * Z; fz0 = z0 - m * Z; fnx = nx2; fnz = nz2; }
+  const F = { G: Gf, x0: fx0, z0: fz0, nx: fnx, nz: fnz, inv: _gzI.clone(), y0: new THREE.Vector3().setFromMatrixPosition(R.g.matrixWorld).y, rampe: null, R };
   // Auffahrt hinter der Schwanzspitze: hinterste Zeile mit Schwanz, dort die hoechste Stelle quer; die Rampe endet knapp darueber
   let jS = -1; for(let j = 0; j < nz && jS < 0; j++) for(let i = 0; i < nx; i++) if(G[i * nz + j] > 1.5){ jS = j; break; }
   if(jS >= 0){ const jT = Math.min(nz - 1, jS + 2); let iM = 0; for(let i = 0; i < nx; i++) if(G[i * nz + jT] > G[iM * nz + jT]) iM = i;
     const H = G[iM * nz + jT] + 0.15, zEnde = z0 + jT * Z, xr = x0 + iM * Z;
     F.rampeL = { x: xr, z0: zEnde - GZF.RAMPE_L, z1: zEnde, H };
-    const m = new THREE.Mesh(rampeGeo(GZF.RAMPE_L, H, GZF.RAMPE_B), rampeMat); m.position.set(xr, 0, zEnde - GZF.RAMPE_L); m.castShadow = true; m.receiveShadow = true;
-    R.g.add(m); F.rampe = m; }
+    if(!ohneMesh){ const m = new THREE.Mesh(rampeGeo(GZF.RAMPE_L, H, GZF.RAMPE_B), rampeMat); m.position.set(xr, 0, zEnde - GZF.RAMPE_L); m.castShadow = true; m.receiveShadow = true;
+    R.g.add(m); F.rampe = m; } }
   return F;
 }
 // lokale Lage (x, z) zu Godzilla F
 function gzLokal(F, x, z){ const e = F.inv.elements; return [e[0] * x + e[8] * z + e[12], e[2] * x + e[10] * z + e[14]]; }
+// Hoehe eines Posen-Rasters (lokal zu Godzilla, 0 = frei)
+function gzRasterH(Q, lx, lz){ const fi = (lx - Q.x0) / GZF.Z, fj = (lz - Q.z0) / GZF.Z; if(!(fi >= 0 && fj >= 0 && fi < Q.nx - 1 && fj < Q.nz - 1)) return 0;
+  const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, G = Q.G, n = Q.nz;
+  return (G[i * n + j] * (1 - u) + G[(i + 1) * n + j] * u) * (1 - v) + (G[i * n + j + 1] * (1 - u) + G[(i + 1) * n + j + 1] * u) * v; }
+// Hoehe ueber seinem Fuss (lokal) an Welt-(x, z): zwischen den beiden naechsten Schrittphasen gemischt, dazu die Auffahrt
+function riesenHoeheR(R, x, z){ const F = R.fahr; if(!F) return 0; const [lx, lz] = gzLokal(F, x, z), A = F.P[F.k0], B = F.P[F.k1];
+  let h = A && B ? gzRasterH(A, lx, lz) * (1 - F.f) + gzRasterH(B, lx, lz) * F.f : A ? gzRasterH(A, lx, lz) : B ? gzRasterH(B, lx, lz) : 0;
+  const L = F.rampeL; if(L && Math.abs(lx - L.x) < GZF.RAMPE_B && lz > L.z0 && lz <= L.z1) h = Math.max(h, L.H * (lz - L.z0) / GZF.RAMPE_L);
+  return h; }
 // Hoehe der Fahrflaeche (Welt-y) oder null
 function riesenHoehe(x, z){
   let best = null;
-  for(const R of riesen){ const F = R.fahr; if(!F) continue; const [lx, lz] = gzLokal(F, x, z); let h = 0;
-    const fi = (lx - F.x0) / GZF.Z, fj = (lz - F.z0) / GZF.Z;
-    if(fi >= 0 && fj >= 0 && fi < F.nx - 1 && fj < F.nz - 1){ const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, G = F.G, n = F.nz;
-      h = (G[i * n + j] * (1 - u) + G[(i + 1) * n + j] * u) * (1 - v) + (G[i * n + j + 1] * (1 - u) + G[(i + 1) * n + j + 1] * u) * v; }
-    const L = F.rampeL; if(L && Math.abs(lx - L.x) < GZF.RAMPE_B && lz > L.z0 && lz <= L.z1) h = Math.max(h, L.H * (lz - L.z0) / GZF.RAMPE_L);
-    if(h > 0.05){ const y = F.y0 + h; if(best === null || y > best) best = y; } }
+  for(const R of riesen){ if(!R.fahr) continue; const h = riesenHoeheR(R, x, z); if(h > 0.05){ const y = R.fahr.y0 + h; if(best === null || y > best) best = y; } }
   return best;
 }
+// Steht das Brett auf Godzilla? Dann seine lokale Lage merken (auto.js traegt es im naechsten Bild mit: riesenTrag)
+function riesenAuf(x, y, z){ for(const R of riesen){ const F = R.fahr; if(!F) continue; const h = riesenHoeheR(R, x, z);
+  if(h > 0.05 && Math.abs(F.y0 + h - y) < 0.5){ const [lx, lz] = gzLokal(F, x, z); return { R, lx, lz, rot: R.g.rotation.y }; } } return null; }
+function riesenTrag(t){ const R = t && t.R; if(!R || !R.fahr || riesen.indexOf(R) < 0) return null; R.g.updateMatrixWorld(true); const e = R.g.matrixWorld.elements;
+  return { x: e[0] * t.lx + e[8] * t.lz + e[12], z: e[2] * t.lx + e[10] * t.lz + e[14], dyaw: R.g.rotation.y - t.rot }; }
+// Schrittphasen (Live-Wunsch 01.01.2027 abends: "Godzilla muss ja nicht unbedingt stehen, wenn man auf und ueber ihn faehrt"): eine
+// unsichtbare Kopie wird einmal je Sitzung in GZ_POSEN Phasen seines Schritts gestellt, je Bild eine (kein Ruck), und jede wird zum
+// Raster wie oben. Danach ist die Kopie weg, die Raster bleiben. Die Fahrflaeche (gzFahrAn) folgt jedes Bild seiner Lage und Phase.
+const GZ_POSEN = 12;
+let _gzPosen = null;
+function gzPosen(){
+  if(_gzPosen && _gzPosen.fertig) return _gzPosen.P;
+  const v = tierVorlage('riese'); if(!v || !v.clips || !v.clips[0]) return null;
+  if(!_gzPosen){ const g = cloneSkinned(v.tpl), mx = new THREE.AnimationMixer(g), act = mx.clipAction(v.clips[0]); act.play(); _gzPosen = { g, mx, act, P: [], fertig: false }; }
+  const Z = _gzPosen, dur = Z.act.getClip().duration, k = Z.P.length;
+  Z.act.time = k / GZ_POSEN * dur; Z.mx.update(0); Z.g.updateMatrixWorld(true);
+  try { Z.P.push(fahrFlaeche({ g: Z.g, fahr: null }, true)); } catch(e){ console.warn('Godzilla-Pose:', e); Z.P.push(null); }
+  if(Z.P.length >= GZ_POSEN){ Z.fertig = true; Z.g = Z.mx = Z.act = null; }
+  return Z.fertig ? Z.P : null;
+}
+function gzFahrAn(R, P){
+  const P0 = P.find(Boolean); if(!P0) return null;
+  const L = null;                                          // keine Holzrampe mehr: unsichtbarer Anlauf im Raster (fahrFlaeche, GZF.ANLAUF)
+  const F = { P, inv: new THREE.Matrix4(), y0: 0, rampeL: L, rampe: null, k0: 0, k1: 1, f: 0, R };
+  if(L){ const m = new THREE.Mesh(rampeGeo(GZF.RAMPE_L, L.H, GZF.RAMPE_B), rampeMat); m.position.set(L.x, 0, L.z0); m.castShadow = true; m.receiveShadow = true; R.g.add(m); F.rampe = m; }
+  R.fahr = F; gzFahrLage(R); return F;
+}
+function gzFahrLage(R){ const F = R.fahr; R.g.updateMatrixWorld(true); F.inv.copy(R.g.matrixWorld).invert(); F.y0 = R.g.matrixWorld.elements[13];
+  const n = F.P.length, d = R.act ? R.act.getClip().duration : 1, u = R.act ? (((R.act.time / d) % 1) + 1) % 1 * n : 0;
+  F.k0 = Math.floor(u) % n; F.k1 = (F.k0 + 1) % n; F.f = u - Math.floor(u); }
 // Mega-Schanze an der Huefte: das Brett steht dort oben auf Godzilla und faehrt nach vorn (fx, fz = Fahrtrichtung)?
+// an der Huefte: hinauffuehren (art 'klettern'), vorn am Kopf: Mega-Sprung (art 'sprung'); nur in Fahrt Richtung Kopf (fx, fz)
 function riesenSchanze(x, z, y, fx, fz){
-  const S = GZF.SCHANZE;
-  for(const R of riesen){ const F = R.fahr; if(!F || y - F.y0 < S.y) continue; const [lx, lz] = gzLokal(F, x, z); if(lz < S.z0 || lz > S.z1 || Math.abs(lx) > S.x) continue;
-    const e = R.g.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; if((fx * e[8] + fz * e[10]) / l > 0.5) return { yZiel: ISLAND_Y + GZF.SPRUNG_Y, v: GZF.SPRUNG_V }; }
+  const S = GZF.SCHANZE, K = GZF.KOPF;
+  for(const R of riesen){ const F = R.fahr; if(!F) continue; const e = R.g.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1; if((fx * e[8] + fz * e[10]) / l <= 0.5) continue;
+    const [lx, lz] = gzLokal(F, x, z), h = y - F.y0;
+    if(h >= S.y && h < K.y && lz >= S.z0 && lz <= S.z1 && Math.abs(lx) <= S.x) return { art: 'klettern', R, lx, lz0: lz, lz1: GZF.KLETTER_Z };
+    if(h >= K.y && lz >= K.z0 && Math.abs(lx) <= K.x) return { art: 'sprung', yZiel: ISLAND_Y + GZF.SPRUNG_Y, v: GZF.SPRUNG_V }; }
   return null;
 }
-FS.riesenHoehe = riesenHoehe; FS.riesenSchanze = riesenSchanze; FS.GZF = GZF;
+// lokale Stelle (lx, lz) auf Godzilla in der Welt, mit Hoehe der Fahrflaeche und seiner Blickrichtung
+function riesenWelt(R, lx, lz){ if(!R || !R.fahr || riesen.indexOf(R) < 0) return null; R.g.updateMatrixWorld(true); const e = R.g.matrixWorld.elements,
+  x = e[0] * lx + e[8] * lz + e[12], z = e[2] * lx + e[10] * lz + e[14]; return { x, z, y: R.fahr.y0 + riesenHoeheR(R, x, z), yaw: R.g.rotation.y }; }
+FS.riesenHoehe = riesenHoehe; FS.riesenSchanze = riesenSchanze; FS.GZF = GZF; FS.riesenAuf = riesenAuf; FS.riesenTrag = riesenTrag; FS.gzPosen = gzPosen; FS.riesenWelt = riesenWelt;
 // harte Grenze: ein Zylinder um den Koerper
 function trifftRiese(x, y, z){
   for(const R of riesen){
