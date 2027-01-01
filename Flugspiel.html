@@ -988,6 +988,10 @@ function disposeTree(obj, shared){
     if(o.geometry && !keep.has(o.geometry)) o.geometry.dispose();
     // Eine InstancedMesh hat zusaetzlich ihren eigenen Matrix-Puffer (die Riff-Schwaerme).
     if(o.isInstancedMesh) o.dispose();
+    // Speicher-Messung 01.01.2027 nachts: jede geklonte Figur mit Knochen (Tiere, Leute, Godzilla) hat ihre eigene Knochen-Textur (8x8/16x16),
+    // die blieb nach dem Entfernen auf der Grafikkarte (+20 je 10 s Flug). Skeleton.dispose gibt sie frei; wird das Skelett doch wieder
+    // gezeichnet, legt three.js sie neu an.
+    if(o.isSkinnedMesh && o.skeleton && o.skeleton.boneTexture) o.skeleton.dispose();
   });
 }
 // Aus der Szene nehmen UND freigeben — fuer die Zell-Pools.
@@ -1284,6 +1288,13 @@ function islandBuildings(cx, cz) {
   return list;
 }
 
+// Ruckel-Messung 01.01.2027 nachts: KI-Flieger und -Schiffe fragten Zellen ab, die noch nie gebaut waren – jede kostete das Wuerfeln der ganzen
+// Insel (50..260 ms, Spitzen mitten im Spiel) und blieb im Cache (Speicher waechst mit jeder neuen Zelle). Die Welt wiederholt sich je Kachel,
+// die Liste ist in Inselkoordinaten und fuer jede Kopie gleich (geprueft, alle 17 Inseln) -> auf der Erde die Kachelzelle fragen.
+function bauListeKachel(cx, cz){
+  const K = window.FS_NEU && FS_NEU.archipel && locale === 'earth' ? FS_NEU.archipel : null;
+  return K ? islandBuildings(K.kachel(cx), K.kachel(cz)) : islandBuildings(cx, cz);
+}
 // Trifft das Flugzeug an Weltposition (x,y,z) ein Gebäude? (Türme/Häuser, keine Hügel-Extra).
 // Nutzt dieselbe deterministische Bauwerks-Liste wie buildIsland.
 function hitsBuilding(x, y, z, skipHarbor, exceptShip) {
@@ -1291,7 +1302,7 @@ function hitsBuilding(x, y, z, skipHarbor, exceptShip) {
   for (let dz=-1; dz<=1; dz++) for (let dx=-1; dx<=1; dx++) {
     const info = islandInfo(pcx+dx, pcz+dz);
     if(!info) continue;
-    const list = islandBuildings(pcx+dx, pcz+dz);
+    const list = bauListeKachel(pcx+dx, pcz+dz);
     if(!list) continue;
     const lx = x - info.wx, lz = z - info.wz;        // lokal zur Inselmitte
     for(const b of list){
@@ -15602,7 +15613,10 @@ function aiObstacleTopAt(x, z, margin){
       if(Math.hypot(lx,lz) < info.radius*0.94 + margin){ if(165>top)top=165; }
       continue;
     }
-    const list=islandBuildings(cx,cz); if(!list) continue;
+    // Ruckel-Messung 01.01.2027 nachts: die KI-Flieger schauen weit voraus in Zellen, die noch nie gebaut waren – jede kostete das Wuerfeln der
+    // ganzen Insel (50..260 ms je Zelle, Spitzen von 130..210 ms mitten im Spiel), und jede blieb im Cache (Speicher waechst). Die Welt wiederholt
+    // sich je Kachel, die Liste ist in Inselkoordinaten und fuer jede Kopie gleich (geprueft) -> immer die Kachelzelle fragen (16 Listen, einmal).
+    const list=bauListeKachel(cx,cz); if(!list) continue;
     for(const b of list){
       if(b.type==='hill'){
         const rBase=30+b.r1*50, hh=20+b.r2*40, dr=Math.hypot(lx-b.x,lz-b.z);

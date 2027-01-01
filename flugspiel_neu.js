@@ -641,9 +641,10 @@ function teileVon(obj){
         if(q){ if(r[0] < q[0]) q[0] = r[0]; if(r[1] > q[1]) q[1] = r[1]; } else S.set(kk, [r[0], r[1]]); } }
     R = { S, vl }; _voxCache.set(key, R);
   }
-  // Mittelpunkt und Radius des ganzen Objekts fuer die schnelle Vorpruefung
-  _bb.setFromObject(obj); const c = _bb.getCenter(new THREE.Vector3());
-  obj.userData.fsTeile = R; obj.userData.fsMitte = obj.worldToLocal(c.clone()); obj.userData.fsR = _bb.getSize(_v).length() / 2 + 1;
+  // Mittelpunkt und Radius des ganzen Objekts fuer die schnelle Vorpruefung – je Modell einmal (setFromObject geht ueber alle Ecken), + 2 m
+  // Rand, weil die Huelle eines gedrehten Exemplars etwas anders liegt
+  if(!R.mitte){ _bb.setFromObject(obj); const c = _bb.getCenter(new THREE.Vector3()); R.mitte = obj.worldToLocal(c.clone()); R.r = _bb.getSize(_v).length() / 2 + 3; }
+  obj.userData.fsTeile = R; obj.userData.fsMitte = R.mitte; obj.userData.fsR = R.r;
   return R;
 }
 function grenzObjekte(){
@@ -660,10 +661,14 @@ function grenzObjekte(){
 // Steckt eine Saeule (Fuss fy, Hoehe FIG_H) bei (x, z) im Raster? > 0 = steckt; grobe Tiefe (Zahl der Hoehen darin) – vergleichbar
 // mit der Lage davor: hinaus oder seitlich (nicht tiefer) darf man immer
 const _c = new THREE.Vector3();
+// Ruckel-Messung 01.01.2027 nachts: der erste Schritt zu Fuss hing 850 ms – teileVon tastete jeden geparkten Flieger und jedes Hafenboot auf
+// allen 49 Inselzellen ab, auch kilometerweit weg, und nach jedem refreshIslands wieder. Jetzt nur, was naeher als GRENZ_NAH ist (Flos Idee).
+const GRENZ_NAH = 120;
 function steckt(x, fy, z, L){
   let tief = 0;
   for(const o of L){
     if(!o.parent) continue;
+    if(!o.userData.fsTeile){ o.getWorldPosition(_c); if(Math.hypot(x - _c.x, z - _c.z) > GRENZ_NAH) continue; }
     const R = teileVon(o);
     _c.copy(o.userData.fsMitte); o.localToWorld(_c);
     if(Math.hypot(x - _c.x, z - _c.z) > o.userData.fsR + FIG_R) continue;
@@ -1229,9 +1234,16 @@ const LADE_BILDER = 30, LADE_MAX = 1500;
 // eigene Figur (fgr.js) wird im Hintergrund aus FGR_GLB entpackt, bis dahin steht der Astronaut der Engine da. Darum bleibt das Ladebild,
 // bis die Figur in der Gruppe des Spielers steckt (fgr.js figurWache); LADE_MAX bleibt der Rueckfall.
 function figurBereit(){ return !window.FGR_GLB || !!(FS.fig && FS.fig.obj && eva && eva.group && FS.fig.obj.parent === eva.group); }
+// Ruckel-Messung 01.01.2027 nachts: hinter dem Ladebild je Bild eine Kachelinsel vorrechnen (islandBuildings, 50..260 ms je Insel) – KI-Flieger
+// und -Schiffe fragen nur noch die Kachelzellen (bauListeKachel), so kommt im Spiel keine Spitze mehr, auch nicht beim ersten Mal.
+let _warmI = 0;
+// erst wenn alle Skripte da sind: die ersten Bilder laufen schon, waehrend inselwelt.js & Co. noch laden, und die leeren beim Laden alle Caches
+function kachelVorwaermen(){ const A = FS.archipel && FS.archipel.ARCHIPEL; if(!A) return true; if(document.readyState !== 'complete') return false;
+  if(_warmI < A.length){ const [cx, cz] = A[_warmI++].zelle; try { islandBuildings(cx, cz); } catch(e){} } return _warmI >= A.length; }
 function ladebildSchritt(){
   const L = window.LADEBILD; if(!L || L.weg) return;
-  if((FS.gestartet && FS.bild - (FS.startBild || 0) >= LADE_BILDER && figurBereit()) || FS.bild > LADE_MAX) L.ausblenden();
+  const warm = kachelVorwaermen();
+  if((warm && FS.gestartet && FS.bild - (FS.startBild || 0) >= LADE_BILDER && figurBereit()) || FS.bild > LADE_MAX) L.ausblenden();
 }
 
 // ============================================================================================================================
@@ -1641,13 +1653,31 @@ updateOvalShadow = function(){
 // immer – auf jeder anderen Insel sah man keine. Jetzt: ist man weiter als LOEWE_UMZUG m vom Platz weg, wird das Paar abgeraeumt und
 // sucht sich beim naechsten Bild den Strand nahe dem Spieler (wie beim ersten Mal, bis 400 m). Ein vom Spiel fest vorgegebener Platz
 // (festPlatz) bleibt.
-const LOEWE_UMZUG = 450;
+// Ruckel-Messung 01.01.2027 nachts: das Umziehen klonte das Paar jedes Mal neu (100..200 ms, Knochen-Texturen blieben liegen), und ohne
+// Strand in der Naehe (ueber dem Meer, in der Stadt) suchte loewenPlatz JEDES Bild 624 Punkte ab (40..130 ms). Jetzt: das Paar zieht um
+// (dieselben Tiere an den neuen Strand), gesucht wird nur in Inselnaehe und erst nach LOEWE_SUCH_M m Weg wieder (Flos 120-m-Idee).
+const LOEWE_UMZUG = 450, LOEWE_SUCH_M = 120, LOEWE_SUCH_R = 420;   // m: loewenPlatz sucht bis 400 m weit
+let _lwSuche = null;
+function loewenInselNah(F){ const pcx = Math.round(F.x / CELL), pcz = Math.round(F.z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){ const I = islandInfo(pcx + dx, pcz + dz); if(I && Math.hypot(F.x - I.wx, F.z - I.wz) < I.radius + LOEWE_SUCH_R) return true; }
+  return false; }
+function loewenSuchen(F){                                      // neuer Platz oder null; gedrosselt nach Weg
+  if(_lwSuche && Math.hypot(F.x - _lwSuche.x, F.z - _lwSuche.z) < LOEWE_SUCH_M) return null;
+  _lwSuche = { x: F.x, z: F.z };
+  if(!loewenInselNah(F)) return null;
+  const S = strandleben, alt = S.platz; S.platz = null; const np = loewenPlatz(F);
+  if(!np){ S.platz = alt; return null; }
+  _lwSuche = null; return np;
+}
 const updateLoewenOrig = updateLoewen;
 updateLoewen = function(dt, F){
   const S = strandleben, pl = S.platz;
-  if(pl && !S.festPlatz && F && Math.hypot(F.x - pl.x, F.z - pl.z) > LOEWE_UMZUG){
-    for(const t of S.loewen) if(t.obj && t.obj.parent) t.obj.parent.remove(t.obj);
-    S.loewen.length = 0; S.platz = null;
+  if(!S.festPlatz && F){
+    if(pl && S.loewen.length && Math.hypot(F.x - pl.x, F.z - pl.z) > LOEWE_UMZUG){
+      const np = loewenSuchen(F);                              // bis ein neuer Strand da ist, bleibt das Paar am alten (ausser Sicht unsichtbar)
+      if(np) S.loewen.forEach((t, i) => { t.x = np.x + (i ? 2.2 : -1.6); t.z = np.z + (i ? -1.4 : 1.2); t.heim = { x: t.x, z: t.z }; t.zustand = 'liegen';
+        t.t = 6 + Math.random() * 10 + i * 9; t.runde = 0; t.y = undefined; strandAct(t, i ? 'sleep' : 'sleep_side'); });
+    } else if(!pl && !S.loewen.length && !loewenSuchen(F)) return;   // noch kein Paar: erst wenn ein Strand gefunden ist
   }
   return updateLoewenOrig.apply(this, arguments);
 };

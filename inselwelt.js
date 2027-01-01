@@ -858,9 +858,25 @@ function sandAnlegen(cx, cz, e, list, o){
       if(ok(a[0], a[1], ziel[0], ziel[1], SAND_B, false, true)){ if(A) asphaltWeg([ziel, a], SAND_B, 0.032, A, false, false); else weg([a, ziel], SAND_B, 0.032, { a: hinterGleis }); break; } }
   }
 }
+// Ruckel-Messung 01.01.2027 nachts: aufSandLokal/aufSand gingen bei jeder Frage ueber alle Sandstuecke des Dorfs (Rallyweg, Oval, Rampen: einige
+// hundert) – Tiere, Hunde und der Staub fragen jedes Bild. Jetzt ein Raster je Dorf (SG m): jede Zelle kennt die Stuecke, die bis SG_RAND m
+// Rand an sie heranreichen; groessere Raender rechnen wie bisher alles durch. Gleiches Ergebnis (geprueft an Zufallspunkten).
+const SG = 16, SG_RAND = 4;
+function sandGitter(d){
+  if(d._sg && d._sgN === d.sand.length) return d._sg;
+  const G = new Map();
+  for(const s of d.sand){ const r = s.b / 2 + SG_RAND;
+    const x0 = Math.floor((Math.min(s.ax, s.bx) - r) / SG), x1 = Math.floor((Math.max(s.ax, s.bx) + r) / SG);
+    const z0 = Math.floor((Math.min(s.az, s.bz) - r) / SG), z1 = Math.floor((Math.max(s.az, s.bz) + r) / SG);
+    for(let ix = x0; ix <= x1; ix++) for(let iz = z0; iz <= z1; iz++){ const k = (ix + 2048) * 4096 + iz + 2048; let L = G.get(k); if(!L) G.set(k, L = []); L.push(s); } }
+  d._sg = G; d._sgN = d.sand.length; return G;
+}
+const _sgLeer = [];
+function sandNah(d, x, z, rand){ return rand > SG_RAND ? d.sand : (sandGitter(d).get((Math.floor(x / SG) + 2048) * 4096 + Math.floor(z / SG) + 2048) || _sgLeer); }
 function aufSandLokal(d, x, z, rand){
-  if(!d || !d.sand) return false;
-  for(const s of d.sand) if(abstandStrecke(x, z, s) < s.b / 2 + (rand || 0)) return true;
+  if(!d || !d.sand || !d.sand.length) return false;
+  rand = rand || 0;
+  for(const s of sandNah(d, x, z, rand)) if(abstandStrecke(x, z, s) < s.b / 2 + rand) return true;
   return false;
 }
 // Dorf unter einem Weltpunkt (nur schon angelegte: dorfVon, kein islandBuildings – evaFootY fragt waehrend des Anlegens)
@@ -886,7 +902,7 @@ function schanzeBei(x, z){
 }
 function aufSand(x, z){
   const h = dorfHier(x, z); if(!h) return false;
-  for(const s of h.d.sand) if(s.art !== 'rampe' && abstandStrecke(h.lx, h.lz, s) < s.b / 2) return true;
+  for(const s of sandNah(h.d, h.lx, h.lz, 0)) if(s.art !== 'rampe' && abstandStrecke(h.lx, h.lz, s) < s.b / 2) return true;
   return false;
 }
 // Zeichnen: Erdwege als durchgehendes Band (Fahrspuren, Kies, dunklere Raender), Rampen (Holzkeil mit rot-weisser Kante)
@@ -977,8 +993,15 @@ function polyNah(P, x, z){ let best = 1e9, ende = false; const n = P.length;
     const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * vx + (z - a[1]) * vz) / l2)) : 0, dd = Math.hypot(x - a[0] - vx * t, z - a[1] - vz * t);
     if(dd < best){ best = dd; ende = (i === 1 && t === 0) || (i === n - 1 && t === 1); } }
   return { d: best, ende }; }
+// Ruckel-Messung 01.01.2027 nachts: das Ausblenden der Erdwege (polyNah je 2-m-Punkt gegen jeden anderen Weg) war nach der Markierung der
+// groesste Posten beim Inselbau und lief bei jedem Neubau (refreshIslands) – jetzt je Dorf einmal gerechnet (d._wegeM), gebaut wird nur das Band.
 function wegeBauen(g, d){
-  const wege = d.wege || [], andere = wege.map((W, k) => ({ P: W.P, b: W.b, k })).concat((d.hoch || []).map(W => ({ P: W.P, b: W.b, k: -1, hoch: true })));
+  if(!d._wegeM){ const k = JSON.stringify([d.wege || null, d.hoch || null, d.strassen, d.schanzen || null]);
+    d._wegeM = _wegeInhalt.get(k); if(!d._wegeM){ d._wegeM = wegeRechnen(d); _wegeInhalt.set(k, d._wegeM); } }
+  for(const w of d._wegeM){ const m = new THREE.Mesh(wegBand(w.P, w.b, w.B, w.A), sandWegMat); m.position.y = w.y; m.receiveShadow = true; g.add(m); }
+}
+function wegeRechnen(d){
+  const M = [], wege = d.wege || [], andere = wege.map((W, k) => ({ P: W.P, b: W.b, k })).concat((d.hoch || []).map(W => ({ P: W.P, b: W.b, k: -1, hoch: true })));
   const fein = (W) => { const P = [], B = [];                                             // Stuetzpunkte alle <= 2 m (Alpha je Punkt)
     for(let i = 0; i < W.P.length; i++){ const bi = W.B ? W.B[i] : W.b;
       if(i){ const a = W.P[i - 1], c = W.P[i], n = Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / 2), ba = W.B ? W.B[i - 1] : W.b;
@@ -998,9 +1021,9 @@ function wegeBauen(g, d){
       if(fe && L - s[i] < WEG_AUS) A[i] = Math.min(A[i], (L - s[i]) / WEG_AUS);
       for(const o of vor){ const r = polyNah(o.P, P[i][0], P[i][1]); if(!r.ende && r.d < o.b / 2 - 1){ A[i] = Math.min(A[i], WEG_DRUEBER); break; } }
     }
-    const m = new THREE.Mesh(wegBand(P, W.b * WEG_VIS, B.map(v => v * WEG_VIS), A), sandWegMat);
-    m.position.y = ISLAND_Y + W.y - WEG_UNTER; m.receiveShadow = true; g.add(m);
+    M.push({ P, b: W.b * WEG_VIS, B: B.map(v => v * WEG_VIS), A, y: ISLAND_Y + W.y - WEG_UNTER });
   });
+  return M;
 }
 function sandBauen(g, d){
   for(const U of d.uebergang || []){ const m = new THREE.Mesh(uebergangGeo(U), uebergangMat); m.position.y = ISLAND_Y + 0.04; m.receiveShadow = true; g.add(m); }
@@ -1172,8 +1195,12 @@ const markMat = new THREE.MeshLambertMaterial({ color: 0x1c1c1e });   // schwarz
 // das Ergebnis je Dorf gemerkt (d._markP, wie _dorfCache), und fuer jede Strasse nur die Nachbarn, deren Rechteck ihres beruehrt (nah).
 const _mkBox = (s, r) => [Math.min(s.ax, s.bx) - r, Math.max(s.ax, s.bx) + r, Math.min(s.az, s.bz) - r, Math.max(s.az, s.bz) + r];
 const _mkSchnitt = (a, b) => a[0] <= b[1] && b[0] <= a[1] && a[2] <= b[3] && b[2] <= a[3];
+// nach Inhalt gemerkt (Langflug-Messung 01.01.2027 nachts: jede neue Weltzelle ist eine Kopie einer Kachelzelle und rechnete alles neu,
+// Spitzen bis 800 ms): gleiche Strassen, Wege, Uebergaenge und Platz -> dieselbe Markierung. Die Startinsel (Zufahrt je nach Flieger) rechnet selbst.
+const _markInhalt = new Map(), _wegeInhalt = new Map();
 function markierungBauen(g, d){
-  if(!d._markP) d._markP = markierungRechnen(d);
+  if(!d._markP){ const k = JSON.stringify([d.strassen, d.sand || null, d.uebergang || null, d.platz || null]);
+    d._markP = _markInhalt.get(k); if(!d._markP){ d._markP = markierungRechnen(d); _markInhalt.set(k, d._markP); } }
   const P = d._markP; if(!P.length) return;
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
   const N = new Float32Array(P.length); for(let i = 1; i < N.length; i += 3) N[i] = 1; geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));   // alle nach oben
