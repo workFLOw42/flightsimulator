@@ -598,7 +598,7 @@ updateEva = function(){
 // (riesenSchanze 'klettern') fuehrt es sie in GZFUSS.KLETTER_T s die Rueckenwand hinauf auf die Schultern. Wer steht, wird mitgetragen
 // (riesenAuf/riesenTrag wie das Brett). Faellt sie hoeher als SKF.ABSPRUNG_H ueber dem Boden, springt sie ab: Fallschirm (fgr.js
 // sprungVomBrett, unter 75 m geht er sofort auf).
-const GZFUSS = { STUFE: 1.2, KANTE: 1.5, KLETTER_T: 2.4 };
+const GZFUSS = { STUFE: 1.2, KANTE: 1.5, KLETTER_T: 3.5 };
 let _gzF = null;                                                  // { x, y, z, vx, vz } vom letzten Bild
 function gzFussAn(){ return zuFuss() && FS.riesen && FS.riesen.some(R => R.fahr); }
 function bodenOhneRiese(x, z){ const v = FS.fussRechnet; FS.fussRechnet = false; try { return evaFootY(x, z); } finally { FS.fussRechnet = v; } }
@@ -1078,7 +1078,7 @@ const TRICK_LUFT = { T: 0.6, H: 0.35 };
 // sperrte). Hoeher hinauf geht es nur springend; ueber eine Kante hinaus faellt man (mehr Gefaelle als SKF.FALL mal der Weg in diesem
 // Bild plus STUFE). Unter dem Dach stoesst der Kopf an (SKF.KOPF), die Saeulen sperren.
 const SKF = { G: 12, WIEDER: 1.6, STUFE: 0.45, KANTE_AB: 0.25, KANTE_D: 0.15, STEIL: 2.5, FALL: 1.5, A_VY: 9.6, A_SCHUB: 2, LUFT_LENK: 0.6, KOPF: 1.6, SAEULE_R: 0.4, SCHLAG: 6, AUTO_H: { porsche: 1.35, feuer: 2.96 },
-  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25, KLETTER_T: 1.6, KLETTER_V: 10, ABSPRUNG_H: 10 };   // Godzillas Rueckenwand: so lange hinauf, danach mindestens so schnell   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
+  FUJI_V: 160 / 3.6, FUJI_B: 14, FUJI_S: 0.25, KLETTER_T: 2.6, KLETTER_V: 10, ABSPRUNG_H: 10 };   // Godzillas Rueckenwand: so lange hinauf, danach mindestens so schnell   // Fuji-Abfahrt: hoechstens 160 km/h, bis 14 m/s^2 ab 25 % Gefaelle (fujiAbfahrt)
 // Flaechen ueber dem Boden, auf denen das Brett stehen kann (Oberkante hoechstens bis): Bahnhofsdach, Autodaecher
 function skObenAuf(x, z, bis){
   let best = -Infinity; if(locale !== 'earth') return best;

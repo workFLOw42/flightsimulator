@@ -2598,13 +2598,14 @@ function riesenSchritt(dt){
 // der Schwanzspitze (3,5 m ueber dem Boden) steigt ein unsichtbarer Anlauf ueber GZF.ANLAUF m. Ab der Huefte ist sein Ruecken eine Wand
 // (21 -> 49 m auf 6 m): dort (SCHANZE) fuehrt es das Brett in SKF.KLETTER_T s hinauf bis KLETTER_Z auf die Schultern; ueber Schultern und
 // Kopf (49-57 m) faehrt man selbst, vorn am Kopf (KOPF) kommt der Mega-Sprung bis SPRUNG_Y.
-const GZF = { NAH: 250, RAND: 0.55, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, BREIT: 2, ANLAUF: 14, SCHANZE: { z0: -8, z1: 4, x: 5, y: 9 }, KLETTER_Z: 16,
+const GZF = { NAH: 250, RAND: 0.55, Z: 1, RAMPE_L: 14, RAMPE_B: 2.5, BREIT: 2, ANLAUF: 14, SCHANZE: { z0: -8, z1: 4, x: 5, y: 9 }, KLETTER_Z: 40, RINNE: 4,
   KOPF: { z0: 26, x: 14, y: 45 }, SPRUNG_Y: 85, SPRUNG_V: 14 };
 const _gzP = new THREE.Vector3(), _gzI = new THREE.Matrix4();
 function fahrFlaeche(R, ohneMesh){
   R.g.updateMatrixWorld(true); _gzI.copy(R.g.matrixWorld).invert();
   const V = [], T = []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-  R.g.traverse(m => { if(!m.isMesh || !m.visible || m === (R.fahr && R.fahr.rampe)) return; const pos = m.geometry.attributes.position, n = pos.count, b = V.length / 3;
+  // die Rueckenzacken (eigenes Mesh GZ_Scales) zaehlen nicht: sichtbar, aber kein Hindernis (Live-Wunsch 01.01.2027 abends)
+  R.g.traverse(m => { if(!m.isMesh || !m.visible || m === (R.fahr && R.fahr.rampe) || (m.material && /scales/i.test(m.material.name || ''))) return; const pos = m.geometry.attributes.position, n = pos.count, b = V.length / 3;
     for(let i = 0; i < n; i++){ if(m.isSkinnedMesh) m.boneTransform(i, _gzP); else _gzP.fromBufferAttribute(pos, i); _gzP.applyMatrix4(m.matrixWorld).applyMatrix4(_gzI);
       V.push(_gzP.x, _gzP.y, _gzP.z); if(_gzP.x < x0) x0 = _gzP.x; if(_gzP.x > x1) x1 = _gzP.x; if(_gzP.z < z0) z0 = _gzP.z; if(_gzP.z > z1) z1 = _gzP.z; }
     const ix = m.geometry.index; if(ix) for(let i = 0; i < ix.count; i++) T.push(b + ix.getX(i)); else for(let i = 0; i < n; i++) T.push(b + i); });
@@ -2616,6 +2617,11 @@ function fahrFlaeche(R, ohneMesh){
     for(let i = i0; i <= i1; i++) for(let j = j0; j <= j1; j++){ const x = x0 + i * Z, z = z0 + j * Z;
       const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det, l3 = 1 - l1 - l2;
       if(l1 < -0.02 || l2 < -0.02 || l3 < -0.02) continue; const y = l1 * V[a + 1] + l2 * V[b + 1] + l3 * V[c + 1]; if(y > G[i * nz + j]) G[i * nz + j] = y; } }
+  // ohne Zacken hat der Koerper laengs der Wirbelsaeule eine Rinne (2-4 m breit, bis 30 m tief): quer auffuellen bis zur niedrigeren der
+  // beiden Seiten (je GZF.RINNE m links und rechts)
+  { const r = Math.round(GZF.RINNE / Z), H = new Float32Array(G);
+    for(let j = 0; j < nz; j++) for(let i = 1; i < nx - 1; i++){ let l = 0, rr = 0; for(let d = 1; d <= r; d++){ if(i - d >= 0) l = Math.max(l, H[(i - d) * nz + j]); if(i + d < nx) rr = Math.max(rr, H[(i + d) * nz + j]); }
+      const f = Math.min(l, rr); if(f > G[i * nz + j]) G[i * nz + j] = f; } }
   let Gf = G, fx0 = x0, fz0 = z0, fnx = nx, fnz = nz;
   if(ohneMesh){ const r = Math.round(GZF.BREIT / Z), m = Math.round(GZF.ANLAUF / Z), nx2 = nx + 2 * r, nz2 = nz + m, G2 = new Float32Array(nx2 * nz2);   // breiter + Anlauf
     for(let i = 0; i < nx; i++) for(let j = 0; j < nz; j++){ const v = G[i * nz + j]; if(v <= 0) continue; for(let d = -r; d <= r; d++){ const k = (i + r + d) * nz2 + j + m; if(v > G2[k]) G2[k] = v; } }
@@ -2652,9 +2658,17 @@ function riesenHoehe(x, z){
   return best;
 }
 // Steht das Brett auf Godzilla? Dann seine lokale Lage merken (auto.js traegt es im naechsten Bild mit: riesenTrag)
+// Mitgetragen am naechsten Knochen der Wirbelsaeule (Schwanz, Ruecken, Hals, Kopf: 'Bone...', ohne Arme/Beine 'L_/R_arm...'): im Schritt
+// schwingt sein Kopf bis 5 m vor und zurueck – fest zu seinem Mittelpunkt wackelte man darauf hin und her (Live 01.01.2027 abends)
+const _gzKp = new THREE.Vector3(), _gzKi = new THREE.Matrix4();
+function gzKnochen(R){ if(!R.knochen){ R.knochen = []; R.g.traverse(b => { if(b.isBone && /^Bone/.test(b.name)) R.knochen.push(b); }); } return R.knochen; }
 function riesenAuf(x, y, z){ for(const R of riesen){ const F = R.fahr; if(!F) continue; const h = riesenHoeheR(R, x, z);
-  if(h > 0.05 && Math.abs(F.y0 + h - y) < 0.5){ const [lx, lz] = gzLokal(F, x, z); return { R, lx, lz, rot: R.g.rotation.y }; } } return null; }
+  if(h > 0.05 && Math.abs(F.y0 + h - y) < 0.5){ const [lx, lz] = gzLokal(F, x, z), t = { R, lx, lz, rot: R.g.rotation.y, bone: null, off: null };
+    let bd = 1e18; for(const b of gzKnochen(R)){ _gzKp.setFromMatrixPosition(b.matrixWorld); const d = (_gzKp.x - x) ** 2 + (_gzKp.y - y) ** 2 + (_gzKp.z - z) ** 2; if(d < bd){ bd = d; t.bone = b; } }
+    if(t.bone) t.off = new THREE.Vector3(x, y, z).applyMatrix4(_gzKi.copy(t.bone.matrixWorld).invert());
+    return t; } } return null; }
 function riesenTrag(t){ const R = t && t.R; if(!R || !R.fahr || riesen.indexOf(R) < 0) return null; R.g.updateMatrixWorld(true); const e = R.g.matrixWorld.elements;
+  if(t.bone && t.off){ _gzKp.copy(t.off).applyMatrix4(t.bone.matrixWorld); return { x: _gzKp.x, z: _gzKp.z, dyaw: R.g.rotation.y - t.rot }; }
   return { x: e[0] * t.lx + e[8] * t.lz + e[12], z: e[2] * t.lx + e[10] * t.lz + e[14], dyaw: R.g.rotation.y - t.rot }; }
 // Schrittphasen (Live-Wunsch 01.01.2027 abends: "Godzilla muss ja nicht unbedingt stehen, wenn man auf und ueber ihn faehrt"): eine
 // unsichtbare Kopie wird einmal je Sitzung in GZ_POSEN Phasen seines Schritts gestellt, je Bild eine (kein Ruck), und jede wird zum
@@ -2721,6 +2735,20 @@ harborBoatLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzi
 const harborSubLocalVorher = harborSubLocal;
 harborSubLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return null; return harborSubLocalVorher.apply(this, arguments); };
 FS.riesen = riesen;
+// Mini-Godzilla auf dem Radar (Live-Wunsch 01.01.2027 abends: "wenn man mit der Mustang fliegt und nur dort, sollte es einen Mini-Godzilla
+// auf dem Radar geben, so dass man die Insel leichter findet, jetzt wo sie einen Funpark bekommt"): nur im Flug mit der Mustang, die naechste
+// Kopie der Insel (die Welt wiederholt sich alle KACHEL Zellen), im Massstab der Engine (2,5 km bis zum Rand), weiter weg am Rand.
+const GZ_RADAR = { WEIT: 2500, GROESSE: 17 };
+function gzRadar(){
+  if(locale !== 'earth' || eva || (FS.sprung && FS.sprung.aktiv) || MODEL_NAMES[currentModel] !== 'Mustang') return;
+  const e = A.ARCHIPEL && A.ARCHIPEL.find(q => q.godzilla); if(!e) return; const info = islandInfo(e.zelle[0], e.zelle[1]); if(!info) return;
+  const TK = 10 * CELL, um = (d) => d - Math.round(d / TK) * TK, dx = um(info.wx - state.pos.x), dz = um(info.wz - state.pos.z);
+  const W = radarCv.width, cx = W / 2, cy = radarCv.height / 2, RMAX = W / 2 - 14, f = new THREE.Vector3(0, 0, -1).applyQuaternion(state.quat), head = Math.atan2(f.x, f.z);
+  const rel = head - Math.atan2(dx, dz), rr = Math.min(RMAX, Math.hypot(dx, dz) / GZ_RADAR.WEIT * RMAX), g = radarCtx;
+  g.save(); g.font = GZ_RADAR.GROESSE + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🦖', cx + Math.sin(rel) * rr, cy - Math.cos(rel) * rr); g.restore();
+}
+const updateRadarGz = updateRadar;
+updateRadar = function(){ const r = updateRadarGz.apply(this, arguments); try { gzRadar(); } catch(e){ console.warn('gzRadar', e); } return r; };
 // Funpark zeichnen (Godzilla-Insel): Asphalt wie die Strassen, weisse Randlinien, Rampen wie die Rally-Schanzen, Kaesten aus Beton
 const gzAsphaltMat = new THREE.MeshLambertMaterial({ color: 0x75797e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 // Rampen aus Beton beidseitig wie rampeMat (Live 01.01.2027 abends, Screenshot: an Funbox und Pyramide fehlte je Schraege ein Dreieck)
