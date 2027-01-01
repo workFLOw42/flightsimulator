@@ -1167,7 +1167,19 @@ function stadtSchanze(cx, cz, e, list){
 // unterbrochen, wo sie auf einer anderen Fahrbahn liegen. Eine Geometrie je Insel, Stuecke hoechstens MARK.STUECK m (gekruemmter Horizont).
 const MARK = { RAND: 0.18, MITTE: 0.15, EIN: 0.5, STRICH: 3, LUECKE: 5, KREUZ: 1, STUECK: 6, HOCH: 0.012 };
 const markMat = new THREE.MeshLambertMaterial({ color: 0x1c1c1e });   // schwarz auf grau (Wunsch: Strassen heller als auf dem Foto)
+// Ruckeln (Messung 01.01.2027 nachts): die Markierung war ~90 % der Bauzeit einer Insel (800 ms Dorf, 1.200 ms Stadt im Test) – jedes 25-cm-
+// Stueck wurde gegen alle Strassen und Erdwege geprueft, und refreshIslands (Ein-/Aussteigen, Modellwechsel) baute alle 49 Zellen neu. Jetzt:
+// das Ergebnis je Dorf gemerkt (d._markP, wie _dorfCache), und fuer jede Strasse nur die Nachbarn, deren Rechteck ihres beruehrt (nah).
+const _mkBox = (s, r) => [Math.min(s.ax, s.bx) - r, Math.max(s.ax, s.bx) + r, Math.min(s.az, s.bz) - r, Math.max(s.az, s.bz) + r];
+const _mkSchnitt = (a, b) => a[0] <= b[1] && b[0] <= a[1] && a[2] <= b[3] && b[2] <= a[3];
 function markierungBauen(g, d){
+  if(!d._markP) d._markP = markierungRechnen(d);
+  const P = d._markP; if(!P.length) return;
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  const N = new Float32Array(P.length); for(let i = 1; i < N.length; i += 3) N[i] = 1; geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));   // alle nach oben
+  const m = new THREE.Mesh(geo, ebeneMat(markMat, 5)); m.receiveShadow = true; g.add(m);
+}
+function markierungRechnen(d){
   const P = [], quad = (ax, az, bx, bz, ux, uz, w, y) => {               // Band von a nach b, Breite w, quer (ux, uz)
     const hx = ux * w / 2, hz = uz * w / 2;
     P.push(ax - hx, y, az - hz, bx - hx, y, bz - hz, bx + hx, y, bz + hz,  ax - hx, y, az - hz, bx + hx, y, bz + hz, ax + hx, y, az + hz);   // Normale nach oben
@@ -1176,19 +1188,21 @@ function markierungBauen(g, d){
   // Fahrbahn einer anderen Strasse liegt (innerhalb von deren Randlinien). So laeuft an einer Einmuendung die gegenueberliegende Randlinie
   // durch, die Randlinien der einmuendenden Strasse stossen an die der anderen, an Ecken treffen sich die Randlinien.
   const pl = d.platz, R0 = MARK.EIN + MARK.RAND / 2;
-  const aufAnderer = (x, z, s) => d.strassen.some(o => { if(o === s) return false;
+  let nahS = d.strassen, nahW = d.sand || [];                                  // je Strasse vorausgewaehlt (unten)
+  const aufAnderer = (x, z, s) => nahS.some(o => { if(o === s) return false;
     const vx = o.bx - o.ax, vz = o.bz - o.az, l = Math.hypot(vx, vz); if(l < 1) return false;
     const t = ((x - o.ax) * vx + (z - o.az) * vz) / l, q = Math.abs((x - o.ax) * vz - (z - o.az) * vx) / l;
     return t > R0 && t < l - R0 && q < o.b / 2 - R0; });
   for(const s of d.strassen){
     const len = Math.hypot(s.bx - s.ax, s.bz - s.az); if(len < 8 || s.pp) continue;   // Parkplatz-Zufahrt: ohne eigene Linien
     const fx = (s.bx - s.ax) / len, fz = (s.bz - s.az) / len, ux = fz, uz = -fx, y = ISLAND_Y + s.y + MARK.HOCH;
+    { const B = _mkBox(s, s.b / 2 + 1); nahS = d.strassen.filter(o => o !== s && _mkSchnitt(B, _mkBox(o, o.b / 2))); nahW = (d.sand || []).filter(r => _mkSchnitt(B, _mkBox(r, r.b / 2 + 0.5))); }
     const frei = (t, q) => { const x = s.ax + fx * t + ux * q, z = s.az + fz * t + uz * q;
       if(aufAnderer(x, z, s)) return false;
       if((d.uebergang || []).some(U => { const t = (x - U.x) * U.ux + (z - U.z) * U.uz; return t > -U.L - 0.5 && t < 1 && Math.abs((x - U.x) * U.uz - (z - U.z) * U.ux) < U.b / 2 + 1; })) return false;   // Erd-Uebergang
       if(pl && Math.hypot(x - pl.x, z - pl.z) < pl.r + MARK.KREUZ) return false;
       // Erdwege (Live-Befund 31.12.2026: "die durchgezogenen Linien duerfen an Abzweigungen nicht sein"): wo ein Erdweg auf die Strasse kommt, keine Linie
-      return !(d.sand || []).some(r => abstandStrecke(x, z, r) < r.b / 2 + 0.5); };
+      return !nahW.some(r => abstandStrecke(x, z, r) < r.b / 2 + 0.5); };
     // freie Abschnitte einer Linie im Querabstand q (Raster 0,25 m, Grenzen genau nachgeschaerft); an einem freien Strassenende hoert sie EIN vorher auf
     const grenze = (ja, nein, q) => { for(let i = 0; i < 8; i++){ const m = (ja + nein) / 2; if(frei(m, q)) ja = m; else nein = m; } return ja; };
     const abschnitte = (q) => { const A = [], t0 = MARK.EIN - MARK.RAND / 2, t1 = len - t0, n = Math.ceil((t1 - t0) / 0.25); let a = null, e = 0, vor = t0;
@@ -1204,9 +1218,7 @@ function markierungBauen(g, d){
     for(let k = MARK.LUECKE / 2; k < len; k += MARK.STRICH + MARK.LUECKE)
       for(const [a, b] of M){ const p = Math.max(a, k), e = Math.min(b, k + MARK.STRICH); if(e - p > 0.4) band(0, MARK.MITTE, p, e); }
   }
-  if(!P.length) return;
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, ebeneMat(markMat, 5)); m.receiveShadow = true; g.add(m);
+  return new Float32Array(P);
 }
 // Ebenen (31.12.2026, Live-Befund "an den Abzweigungen kleine Artefakte an den Raendern, die Strassen ueberlappen"): die Strassen liegen nur
 // Millimeter uebereinander, aus der Ferne flimmerte das. Je Hoehe ein fester Vorrang (polygonOffset): laengs < Weg < quer < Platz < Markierung.

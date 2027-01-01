@@ -496,7 +496,19 @@ function updateSea(dt){
   }
   seaPos.needsUpdate = true;
   seaCol.needsUpdate = true;
-  seaGeo.computeVertexNormals();   // damit das Licht auf den Wellen schimmert
+  seaNormalen();                   // damit das Licht auf den Wellen schimmert
+}
+// Normalen direkt aus dem regelmaessigen Gitter (Hoehenunterschiede der Nachbarn). Ruckel-Messung 01.01.2027 nachts: computeVertexNormals
+// (ueber alle Dreiecke, mit Vektor-Objekten) war zwei Drittel der Meeres-Rechenzeit und das Meer 60 % der ganzen Rechenzeit im Stand.
+// Punktfolge der PlaneGeometry nach rotateX(-pi/2): Zeile iz (z von -halb nach +halb), darin ix (x von -halb nach +halb).
+const _seaN = seaGeo.attributes.normal, _seaNA = _seaN.array, _seaPA = seaPos.array;
+function seaNormalen(){
+  const N = SEA_SEG + 1, s2 = 2 * SEA_STEP;
+  for(let iz = 0; iz < N; iz++){ const zo = iz > 0 ? -N : 0, zu = iz < N - 1 ? N : 0, fz = (zo && zu) ? s2 : SEA_STEP;
+    for(let ix = 0; ix < N; ix++){ const k = iz * N + ix, xl = ix > 0 ? -1 : 0, xr = ix < N - 1 ? 1 : 0, fx = (xl && xr) ? s2 : SEA_STEP;
+      const nx = -(_seaPA[(k + xr) * 3 + 1] - _seaPA[(k + xl) * 3 + 1]) / fx, nz = -(_seaPA[(k + zu) * 3 + 1] - _seaPA[(k + zo) * 3 + 1]) / fz, l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
+      _seaNA[k * 3] = nx * l; _seaNA[k * 3 + 1] = l; _seaNA[k * 3 + 2] = nz * l; } }
+  _seaN.needsUpdate = true;
 }
 
 // ---------- Meeresboden (Unterwasserwelt) ----------------------------------------------------
