@@ -591,12 +591,32 @@ function sprungSchritt(dt){
     SP.g.rotation.set(0, SP.yaw, Math.sin(SP.t * 1.3) * 0.06 - st.x * 0.12, 'YXZ');
   }
   if(SP.phase !== 'schirm' && h < SCHIRM_AUF) schirmAuf();
-  p.addScaledVector(SP.v, dt);
+  thermik(dt, p);
+  p.addScaledVector(SP.v, dt); p.addScaledVector(SP.th, dt);
   state.pos.copy(p); state.vel.copy(SP.v); state.onGround = false; state.throttle = 0;
   const gy = bodenUnter(p.x, p.z);
   if(p.y <= gy){ p.y = gy; gelandet(p.x, p.z); }
 }
+// Thermik ueber dem Fuji (Live-Wunsch 01.01.2027 spaet: "wenn man ueber dem Fuji abgesprungen ist, muesste einen die warme Luft schnell nach
+// oben und nochmal zur Seite schieben"): ueber dem Krater steht eine Saeule warmer Luft (Radius TH.R x Bergradius, bis TH.OBEN m ueber dem
+// Krater, oben weich aus). Sie hebt mit bis zu TH.AUF m/s (im Ausbruch x TH.AUS), ab TH.SEITE_AB m ueber dem Krater schiebt sie mit bis zu
+// TH.SEITE m/s zur Seite (Windrichtung je Berg) – so kommt man aus ihr heraus und gleitet weiter. Eigene Geschwindigkeit SP.th, weich (TH.K).
+const TH = { R: 0.45, OBEN: 170, AUS_OBEN: 60, AUF: 18, AUS: 1.4, SEITE: 9, SEITE_AB: 60, SEITE_VOLL: 130, K: 1.8 };
+SP.th = new THREE.Vector3();
+function thermik(dt, p){
+  let zx = 0, zy = 0, zz = 0;
+  const F = locale === 'earth' && FS.fujiHier ? FS.fujiHier(p.x, p.z) : null;
+  if(F){ const d = Math.hypot(p.x - F.x, p.z - F.z), R = F.r * TH.R, hk = p.y - (ISLAND_Y + F.h);
+    if(d < R && hk > -15 && hk < TH.OBEN){
+      let aus = false; if(FS.vulkane) for(const V of FS.vulkane.values()) if(V.a && V.F && Math.hypot(V.F.x - F.x, V.F.z - F.z) < 1) aus = true;
+      const quer = 1 - (d / R) * (d / R), oben = klemme((TH.OBEN - hk) / TH.AUS_OBEN, 0, 1);
+      zy = TH.AUF * (aus ? TH.AUS : 1) * quer * oben;
+      const sk = klemme((hk - TH.SEITE_AB) / (TH.SEITE_VOLL - TH.SEITE_AB), 0, 1), s = sk * sk * (3 - 2 * sk);
+      zx = F.c * TH.SEITE * s; zz = F.s * TH.SEITE * s; } }
+  const k = Math.min(1, dt * TH.K); SP.th.x += (zx - SP.th.x) * k; SP.th.y += (zy - SP.th.y) * k; SP.th.z += (zz - SP.th.z) * k;
+}
 function gelandet(x, z){
+  SP.th.set(0, 0, 0);
   scene.remove(SP.g); if(SP.schirm && SP.schirm.parent) SP.schirm.parent.remove(SP.schirm); SP.schirm = null;
   if(SP.flieger){ scene.remove(SP.flieger.g); SP.flieger = null; }
   SP.aktiv = false; SP.phase = null; SP.g = null;

@@ -590,6 +590,52 @@ updateEva = function(){
   const vor = _genauAn; _genauAn = true;
   try { return updateEvaAuto.apply(this, arguments); } finally { _genauAn = vor; }
 };
+// ---- Godzilla zu Fuss (Live-Wunsch 01.01.2027 spaet: "kann man Godzilla auch hochlaufen? und auf seinem Kopf stehen und sich umhertragen
+// lassen? sowohl zu Fuss als auch auf dem Skateboard?" und "zu Fuss runterspringen ... muesste sich doch gleich der Fallschirm oeffnen").
+// Ist die Figur nah (inselwelt.js riesenSchritt: dann laeuft er geradeaus weiter und hat seine Fahrflaeche), gilt dieselbe Flaeche fuer sie
+// (FS.fussRechnet: evaFootY mit Godzilla, kein Zylinder). Die Engine setzt die Figur am Boden jedes Bild auf evaFootY – hier die Grenzen:
+// hoeher als GZFUSS.STUFE auf einmal ist eine Wand (zurueck), tiefer als GZFUSS.KANTE ist eine Kante (sie faellt). An der Huefte
+// (riesenSchanze 'klettern') fuehrt es sie in GZFUSS.KLETTER_T s die Rueckenwand hinauf auf die Schultern. Wer steht, wird mitgetragen
+// (riesenAuf/riesenTrag wie das Brett). Faellt sie hoeher als SKF.ABSPRUNG_H ueber dem Boden, springt sie ab: Fallschirm (fgr.js
+// sprungVomBrett, unter 75 m geht er sofort auf).
+const GZFUSS = { STUFE: 1.2, KANTE: 1.5, KLETTER_T: 2.4 };
+let _gzF = null;                                                  // { x, y, z, vx, vz } vom letzten Bild
+function gzFussAn(){ return zuFuss() && FS.riesen && FS.riesen.some(R => R.fahr); }
+function bodenOhneRiese(x, z){ const v = FS.fussRechnet; FS.fussRechnet = false; try { return evaFootY(x, z); } finally { FS.fussRechnet = v; } }
+const updateEvaGz = updateEva;
+updateEva = function(dt, inp){
+  if(!gzFussAn()){ FS.fussRechnet = false; if(eva){ eva.gzTrag = null; eva.gzKlett = null; } _gzF = null; return updateEvaGz.apply(this, arguments); }
+  const e = eva, g = e.group, p = g.position; FS.fussRechnet = true;
+  // von aussen (Rolle, Aktionen) auf die Wand gesetzt: zurueck
+  if(_gzF && e.onGround && p.y - _gzF.y > GZFUSS.STUFE && !e.gzKlett){ p.set(_gzF.x, _gzF.y, _gzF.z); }
+  // die Rueckenwand hinauf
+  if(e.gzKlett){ const K = e.gzKlett; K.t += dt; const u = Math.min(1, K.t / K.T), s = u * u * (3 - 2 * u), W = FS.riesenWelt(K.R, K.lx, K.lz0 + (K.lz1 - K.lz0) * s);
+    if(!W){ e.gzKlett = null; } else { p.set(W.x, W.y, W.z); e.yaw = W.yaw + Math.PI; g.rotation.y = e.yaw; e.vy = 0; e.onGround = true;
+      if(u >= 1){ e.gzKlett = null; e.gzTrag = FS.riesenAuf(p.x, p.y, p.z); }
+      _gzF = { x: p.x, y: p.y, z: p.z, vx: 0, vz: 0 }; state.pos.copy(e.planeAt); return; } }
+  // mitgetragen
+  if(e.gzTrag && e.onGround){ const w = FS.riesenTrag(e.gzTrag); if(w){ p.x = w.x; p.z = w.z; p.y = evaFootY(w.x, w.z); e.yaw += w.dyaw; g.rotation.y = e.yaw; } }
+  const x0 = p.x, y0 = p.y, z0 = p.z, amBoden = e.onGround;
+  const r = updateEvaGz.apply(this, arguments);
+  if(eva !== e) return r;
+  if(amBoden && e.onGround){
+    if(p.y - y0 > GZFUSS.STUFE){                                 // Wand: an der Huefte hinauf, sonst zurueck
+      const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw), M = FS.riesenSchanze ? FS.riesenSchanze(x0, z0, y0, fx, fz) : null;
+      if(M && M.art === 'klettern'){ e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: GZFUSS.KLETTER_T }; }
+      p.set(x0, y0, z0);
+    } else if(y0 - p.y > GZFUSS.KANTE){ p.y = y0; e.onGround = false; e.vy = 0; }   // Kante: hinunterfallen
+  }
+  // an der Huefte auch ohne Wand davor (auf dem Schwanz Richtung Kopf unterwegs)
+  if(e.onGround && !e.gzKlett && Math.abs(inp && inp.pitch || 0) > 0.3 && FS.riesenSchanze){ const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw), M = FS.riesenSchanze(p.x, p.z, p.y, fx, fz);
+    if(M && M.art === 'klettern') e.gzKlett = { R: M.R, lx: M.lx, lz0: M.lz0, lz1: M.lz1, t: 0, T: GZFUSS.KLETTER_T }; }
+  e.gzTrag = e.onGround ? FS.riesenAuf(p.x, p.y, p.z) : null;
+  const vx = dt > 1e-6 && _gzF ? (p.x - _gzF.x) / dt : 0, vz = dt > 1e-6 && _gzF ? (p.z - _gzF.z) / dt : 0;
+  _gzF = { x: p.x, y: p.y, z: p.z, vx: klemme(vx, -12, 12), vz: klemme(vz, -12, 12) };
+  // hinunter: hoch genug ueber dem Boden -> Fallschirm
+  if(!e.onGround && e.vy < -1 && FS.sprungVomBrett && p.y - bodenOhneRiese(p.x, p.z) > SKF.ABSPRUNG_H){
+    FS.fussRechnet = false; FS.sprungVomBrett(p.x, p.y, p.z, _gzF.vx, e.vy, _gzF.vz, e.yaw); _gzF = null; }
+  return r;
+};
 // Wie tief steckt das Auto (Lage x, z, yaw) in einem Feuer? (groesste Eindringtiefe eines Umrisspunkts, 0 = frei)
 function feuerTiefe(x, z, yaw, T){
   const L = feuerListe(); if(!L.length) return 0;
@@ -1139,7 +1185,7 @@ function skateSchritt(a, dt, inp){
   return r;
 }
 const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();
-function skateVor(a){ if(a.hop){ a.g.position.y -= a.hop; a.hop = 0; } }
+function skateVor(a){ skateTrickAb(a); if(a.hop){ a.g.position.y -= a.hop; a.hop = 0; } }
 function skateNach(a, dt){
   const g = a.g, T = TYP.skate, dreh = g.userData.dreh;
   let hb = 0, hf = 0, rot = 0;
@@ -1151,6 +1197,7 @@ function skateNach(a, dt){
       if(u >= 1){ a.trick = null; hb = hf = rot = 0; if(!luft && typeof playCrash === 'function') playCrash(AU.CRASH * 0.12); } }
   }
   a.hop = hb; g.position.y += hb; if(dreh) dreh.rotation.z = rot;
+  if(dt){ skateTricks(a, dt); skateTrickAuf(a); }
   g.updateMatrix(); _skq.setFromEuler(g.rotation);
   _skv.set(SK.FUSS.x, T.SITZ + SK.FUSS.y + (hf - hb), SK.FUSS.z).applyQuaternion(_skq);
   eva.group.position.set(g.position.x + _skv.x, g.position.y + _skv.y, g.position.z + _skv.z);
@@ -1187,7 +1234,7 @@ function skateWeg(a){
   return true;
 }
 function skateAb(a){
-  if(a){ skateVor(a); a.trick = null; a.sl = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
+  if(a){ skateVor(a); a.trick = null; a.sl = null; a.rt = null; if(a.g.userData.dreh) a.g.userData.dreh.rotation.z = 0; }
   if(FS.fig && FS.fig.aktion === 'skate') FS.fig.aktion = null;
   if(FS.surfen && FS.surfen.figurFrei) FS.surfen.figurFrei();
 }
@@ -1197,8 +1244,54 @@ function skateTrick(a){ if(!a || a.trick || a.gleis || (a.meer && a.meer.platsch
 let _aAlt = true;
 function aNeu(){ const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
   const an = !!(gp && gp.buttons[0] && gp.buttons[0].pressed), neu = an && !_aAlt; _aAlt = an; return neu; }
+// Gas und Bremse am Controller (Live-Wunsch 01.01.2027 spaet: "solange man RT drueckt, gibt das Auto Gas / bleibt bei vollem Schub, laesst
+// man los, rollt es aus und wird langsam langsamer. Drueckt man LT, bremst es aktiv wie jetzt mit X" – Autos und Skateboard): RT (analog) ist
+// der Schub, LT oder X gehalten = Bremse, danach rueckwaerts (fahren: state.throttle -0,2), nichts gedrueckt = 0 (ausrollen mit VERZ).
+// Damit ist der rechte Stick frei (Tricks, skateStick). Die Tastatur bleibt wie sie war: W/S/C/Shift schalten zurueck auf die Stufen.
+let _padSchub = true;
+function padSchub(){
+  const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  if(keys['KeyW'] || keys['KeyS'] || keys['KeyC'] || keys['ShiftLeft'] || keys['ShiftRight']) _padSchub = false;
+  if(!gp) return;
+  const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0, x = !!(gp.buttons[2] && gp.buttons[2].pressed);
+  if(rt > 0.05 || lt > 0.05 || x) _padSchub = true;
+  if(!_padSchub) return;
+  state.throttle = lt > 0.15 || x ? -0.2 : rt > 0.05 ? Math.min(1, rt) : 0;
+}
+// Tricks in der Luft (Live-Wunsch: "ueber den rechten Stick Saltos und Schrauben wie beim Snowboard im SFG-Spiel", finale.js): rechter
+// Stick seitlich = Schraube (um die Hochachse, SKT.SPIN rad/s), vor/zurueck = Salto (SKT.FLIP, vor = Nase runter). Sauber gelandet =
+// Schraube auf halbe Umdrehungen (+-SKT.TOL_S, 75 Grad), Salto auf ganze (+-SKT.TOL_F, 90 Grad; mehr Spielraum als im SFG-Spiel: hier spielt vor allem der Kleine); sonst "Uff": das Brett verliert SKT.UFF seines Tempos. Nach
+// der Landung dreht sich der Rest weich zurueck (SKT.AUS). Gedreht wird um die Koerpermitte (SKT.MITTE m ueber dem Brett), in skateNach
+// auf die Lage gelegt und in skateVor wieder abgezogen (wie hop).
+const SKT = { SPIN: 8, FLIP: 7.5, TOL_S: 1.31, TOL_F: 1.57, UFF: 0.4, AUS: 7, MITTE: 0.9, TOT: 0.25 };
+function skateStick(){
+  const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  let x = 0, y = 0;                                              // nur am Controller (Tastatur bleibt, wie sie war)
+  if(gp){ const ax = gp.axes[2] || 0, ay = gp.axes[3] || 0; if(Math.abs(ax) > SKT.TOT) x = ax; if(Math.abs(ay) > SKT.TOT) y = ay; }
+  return { x, y };
+}
+function skateTricks(a, dt){
+  const R = a.rt || (a.rt = { spin: 0, flip: 0, luft: false });
+  const luft = !!((a.sl && a.sl.platsch === undefined) || a.flug) && !a.gzKlett;
+  if(luft){ if(!R.luft){ R.luft = true; R.spin = 0; R.flip = 0; }
+    const s = skateStick(); R.spin -= s.x * SKT.SPIN * dt; R.flip += s.y * SKT.FLIP * dt; return; }
+  if(R.luft){ R.luft = false;
+    const sr = R.spin - Math.round(R.spin / Math.PI) * Math.PI, fr = R.flip - Math.round(R.flip / (2 * Math.PI)) * 2 * Math.PI;
+    if((Math.abs(sr) > SKT.TOL_S || Math.abs(fr) > SKT.TOL_F) && !(a.sl && a.sl.platsch !== undefined)){ a.v *= 1 - SKT.UFF; if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.3); }
+    R.spin -= Math.round(R.spin / (2 * Math.PI)) * 2 * Math.PI; R.flip = fr; }        // Rest (hoechstens eine halbe Drehung) dreht zurueck
+  const k = Math.max(0, 1 - SKT.AUS * dt); R.spin *= k; R.flip *= k; if(Math.abs(R.spin) < 1e-3) R.spin = 0; if(Math.abs(R.flip) < 1e-3) R.flip = 0;
+}
+const _rtq = new THREE.Quaternion(), _rtM = new THREE.Vector3();
+function skateTrickAuf(a){ const R = a.rt; if(!R || (!R.spin && !R.flip)) return; const g = a.g;
+  _rtq.setFromEuler(g.rotation); _rtM.set(0, SKT.MITTE, 0).applyQuaternion(_rtq);
+  const mx = g.position.x + _rtM.x, my = g.position.y + _rtM.y, mz = g.position.z + _rtM.z;
+  g.rotation.order = 'YXZ'; g.rotation.y += R.spin; g.rotation.x += R.flip; _rtq.setFromEuler(g.rotation); _rtM.set(0, SKT.MITTE, 0).applyQuaternion(_rtq);
+  const o = [mx - _rtM.x - g.position.x, my - _rtM.y - g.position.y, mz - _rtM.z - g.position.z]; g.position.x += o[0]; g.position.y += o[1]; g.position.z += o[2];
+  a.rtAuf = { spin: R.spin, flip: R.flip, o }; }
+function skateTrickAb(a){ const A = a.rtAuf; if(!A) return; const g = a.g; g.rotation.y -= A.spin; g.rotation.x -= A.flip; g.position.x -= A.o[0]; g.position.y -= A.o[1]; g.position.z -= A.o[2]; a.rtAuf = null; }
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ const a = fahrend();
+  if(a) padSchub();
   if(a){ if(a.typ !== 'skate') return fahren(dt, inp); skateVor(a); const r = dt ? skateSchritt(a, dt, inp) : undefined; skateNach(a, dt || 0); return r; }
   return updateRoverAuto.apply(this, arguments); };
 

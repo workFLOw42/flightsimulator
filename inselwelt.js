@@ -1916,7 +1916,7 @@ evaFootY = function(x, z){ const y = evaFootYOhneFuji.apply(this, arguments), f 
 const evaFootYOhnePark = evaFootY;
 evaFootY = function(x, z){ const y = evaFootYOhnePark.apply(this, arguments), f = gzParkHoehe(x, z); return f !== null && f > y ? f : y; };   // Funpark-Kaesten
 const evaFootYOhneRiese = evaFootY;
-evaFootY = function(x, z){ const y = evaFootYOhneRiese.apply(this, arguments); if(!FS.skateRechnet || FS.riesenAus) return y; const f = riesenHoehe(x, z); return f !== null && f > y ? f : y; };   // Godzilla (8.)
+evaFootY = function(x, z){ const y = evaFootYOhneRiese.apply(this, arguments); if(!(FS.skateRechnet || FS.fussRechnet) || FS.riesenAus) return y; const f = riesenHoehe(x, z); return f !== null && f > y ? f : y; };   // Godzilla (8.)
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
 // seeStartet: waehrend dieser Datei evaEnterDinghy ruft · seeSchwimmt: der See, in dem die Figur gerade schwimmt (sonst null)
 let seeStartet = false, seeSchwimmt = null;
@@ -2537,7 +2537,10 @@ function riesenSchritt(dt){
     if(islandCells.get(R.key) !== R.insel){ riesen.splice(i, 1); continue; }
     // Skateboard in der Naehe: er stapft weiter seine Runde (dreht sich nicht zum Brett, Live-Wunsch 01.01.2027 abends), bruellt ab und zu;
     // die Fahrflaeche laeuft mit (gzPosen, gzFahrLage)
-    const skNah = !!(sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - R.info.wx - R.g.position.x, sk.g.position.z - R.info.wz - R.g.position.z) < GZF.NAH);
+    // zu Fuss genauso (Live-Wunsch 01.01.2027 spaet: "kann man Godzilla auch hochlaufen ... sich umhertragen lassen?", auto.js gzFuss)
+    const fu = !sk && eva && eva.group && !eva.boat && !eva.rover && !eva.jet && eva.group.visible !== false ? eva.group.position : null;
+    const skNah = !!((sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - R.info.wx - R.g.position.x, sk.g.position.z - R.info.wz - R.g.position.z) < GZF.NAH)
+      || (fu && Math.hypot(fu.x - R.info.wx - R.g.position.x, fu.z - R.info.wz - R.g.position.z) < GZF.NAH));
     const lx = Math.cos(R.phi) * R.rad, lz = Math.sin(R.phi) * R.rad;
     const wx = R.info.wx + R.g.position.x, wz = R.info.wz + R.g.position.z;
     const dZiel = Math.hypot(ziel.x - wx, ziel.z - wz, (ziel.y - ISLAND_Y) * 0.5), dKam = Math.hypot(cp.x - wx, cp.z - wz);
@@ -2696,7 +2699,7 @@ FS.riesenHoehe = riesenHoehe; FS.riesenSchanze = riesenSchanze; FS.GZF = GZF; FS
 function trifftRiese(x, y, z){
   for(const R of riesen){
     R.g.getWorldPosition(_rp);
-    if(FS.skateRechnet && (R.fahr || FS.riesenAus)) continue;                  // Skateboard: Fahrflaeche statt Zylinder (8.)
+    if((FS.skateRechnet || FS.fussRechnet) && (R.fahr || FS.riesenAus)) continue;   // Skateboard und zu Fuss: Fahrflaeche statt Zylinder (8.)
     if(Math.hypot(x - _rp.x, z - _rp.z) < GODZI.r && y < ISLAND_Y + GODZI.hoehe) return true;
   }
   return false;
