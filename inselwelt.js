@@ -294,6 +294,60 @@ const geoVon = (art) => baumGeo[art] || (baumGeo[art] = BAUM[art].bau());
 const _baumCache = new Map();
 // Insel 17: kleine Graspiste am Rand (Abschnitt 8, Live-Wunsch 30.12.2026) – Mitte bei x = xf * R (z = 0), laengs z; baumfrei samt Anflug
 const GZ_BAHN = { xf: 0.75, L: 200, B: 18, frei: 24, anflug: 90, stand: 22, ein: 9 };   // Lage · Laenge · Breite · baumfrei halbe Breite und ueber die Enden · Mustang vom Ende · Y-Abstand
+// Funpark auf der Godzilla-Insel (Live-Wunsch 01.01.2027: "einen Asphaltring mit Kickern und Rampen und ein paar beskatbaren Hindernissen
+// und Flaechen", "dann wird die Godzilla-Insel eine Art Funpark", spaeter weiter ausbauen): Asphaltring bei GZ_PARK.ring x R (ausserhalb
+// von Godzillas Kreis 0,45 R samt Koerper, innerhalb der Graspiste), in der Mitte ein runder Platz, dazwischen zwei Speichen. Auf dem Ring
+// Tische (Rampe hinauf, flache Platte, Rampe hinunter, in beiden Richtungen; der Kicker wirft schon ab Schritttempo ueber den ganzen
+// Tisch): vier Kicker, zwei grosse Rampen. Auf dem Platz Funbox, Pyramide, ein Kicker-Tisch und ein niedriger
+// Kasten (mit A hinauf). Kaesten gelten in evaFootY (gzParkHoehe), Rampen wie die Rally-Schanzen (schanzeBei -> gzSchanzeBei); die Seiten
+// sind Kanten. Alles lokal zur Inselmitte, gemerkt je Zelle; Baeume bleiben weg (inGzPark).
+const GZ_PARK = { ring: 0.68, ringB: 10, platz: 55, speiche: 8, linie: 0.35 };
+const GZ_KICK = { L: 6, H: 1.2, B: 4, ab: 0.6, vmin: 3, peak: 5, tMin: 1.0, tMax: 1.8, luecke: 10 };
+const GZ_RAMPE = { L: 9, H: 2.2, B: 4.5, ab: 0.7, vmin: 4, peak: 5.5, tMin: 1.2, tMax: 2.2, luecke: 16 };
+const _gzPark = new Map();
+function gzPark(cx, cz){
+  const k = cx * 8192 + cz; if(_gzPark.has(k)) return _gzPark.get(k);
+  const info = islandInfo(cx, cz), e = info && A.inselAn(cx, cz); let P = null;
+  if(e && e.godzilla){
+    const R = info.radius, rr = R * GZ_PARK.ring, S = [], K = [];
+    const schanze = (T, fx, fz, ux, uz) => S.push({ fx, fz, ux, uz, L: T.L, H: T.H, B: T.B, ab: T.ab, vmin: T.vmin, peak: T.peak, tMin: T.tMin, tMax: T.tMax, zoneB: 2 * T.B,
+      lx: fx + ux * (2 * T.L + T.luecke), lz: fz + uz * (2 * T.L + T.luecke) });
+    // Kasten (Mitte x/z, laengs ux/uz, quer m breit, laengs m lang, h hoch), wahlweise mit Rampen (ohne Absprung) an den Enden
+    const kasten = (x, z, ux, uz, quer, laengs, h, rampeL, beide) => { K.push({ x, z, ux, uz, q: quer / 2, l: laengs / 2, h });
+      if(!rampeL) return; const T = { L: rampeL, H: h, B: quer / 2, ab: 2, vmin: 1e9, peak: 0, tMin: 1, tMax: 1, luecke: 0 }, a = laengs / 2 + rampeL;
+      schanze(T, x - ux * a, z - uz * a, ux, uz); schanze(T, x + ux * a, z + uz * a, -ux, -uz);
+      if(beide){ const T2 = Object.assign({}, T, { B: laengs / 2 }), b = quer / 2 + rampeL; schanze(T2, x - uz * b, z + ux * b, uz, -ux); schanze(T2, x + uz * b, z - ux * b, -uz, ux); } };
+    // Tisch: Kicker hinauf, Platte (luecke lang, Hoehe H), Kicker hinunter
+    const tisch = (T, x, z, ux, uz) => { const a = T.luecke / 2 + T.L; schanze(T, x - ux * a, z - uz * a, ux, uz); schanze(T, x + ux * a, z + uz * a, -ux, -uz);
+      K.push({ x, z, ux, uz, q: T.B, l: T.luecke / 2, h: T.H, tisch: true }); };
+    for(const [w, T] of [[45, GZ_KICK], [135, GZ_KICK], [225, GZ_KICK], [315, GZ_KICK], [90, GZ_RAMPE], [270, GZ_RAMPE]]){ const a = w * Math.PI / 180;
+      tisch(T, Math.cos(a) * rr, Math.sin(a) * rr, -Math.sin(a), Math.cos(a)); }
+    tisch(GZ_KICK, 0, 0, 0, 1);                                                             // Platz: Kicker-Tisch laengs z
+    kasten(-28, 0, 0, 1, 6, 10, 1.0, 4, false);                                              // Funbox
+    kasten(28, 0, 0, 1, 6, 6, 1.5, 5, true);                                                 // Pyramide
+    kasten(0, -38, 1, 0, 3, 10, 0.45, 0, false);                                             // niedriger Kasten
+    P = { R, rr, S, K, info };
+  }
+  _gzPark.set(k, P); return P;
+}
+// Park der Insel, in deren Naehe (x, z) liegt (Nachbarzellen wie seeBei), mit lokaler Lage
+function gzParkHier(x, z){
+  if(locale !== 'earth') return null; const pcx = Math.round(x / CELL), pcz = Math.round(z / CELL);
+  for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){ const P = gzPark(pcx + dx, pcz + dz); if(!P) continue;
+    const lx = x - P.info.wx, lz = z - P.info.wz; if(lx * lx + lz * lz < (P.R * 0.8) ** 2) return { P, lx, lz }; }
+  return null;
+}
+function gzKastenBei(P, lx, lz){ let h = 0; for(const K of P.K){ const dx = lx - K.x, dz = lz - K.z, u = dx * K.ux + dz * K.uz, q = -dx * K.uz + dz * K.ux;
+  if(Math.abs(u) < K.l && Math.abs(q) < K.q && K.h > h) h = K.h; } return h; }
+function gzParkHoehe(x, z){ const H = gzParkHier(x, z); if(!H) return null; const h = gzKastenBei(H.P, H.lx, H.lz); return h > 0 ? ISLAND_Y + h : null; }
+function gzSchanzeBei(x, z){ const H = gzParkHier(x, z); if(!H) return null;
+  for(const S of H.P.S){ const px = H.lx - S.fx, pz = H.lz - S.fz, t = (px * S.ux + pz * S.uz) / S.L, q = -px * S.uz + pz * S.ux;
+    if(t >= 0 && t <= 1 && Math.abs(q) <= S.B) return { S, t, q, info: H.P.info }; }
+  return null; }
+// Baeume weg: Ring, Platz, Speichen (lokal, rand m dazu)
+function inGzPark(x, z, R, rand){ const r = Math.hypot(x, z), rr = R * GZ_PARK.ring;
+  return Math.abs(r - rr) < GZ_PARK.ringB / 2 + rand || r < GZ_PARK.platz + rand || (Math.abs(z) < GZ_PARK.speiche / 2 + rand && r < rr); }
+FS.gzPark = gzPark; FS.gzParkHoehe = gzParkHoehe;
 function inGzBahn(x, z, R, rand){ return Math.abs(x - R * GZ_BAHN.xf) < GZ_BAHN.frei + rand && Math.abs(z) < GZ_BAHN.L / 2 + GZ_BAHN.anflug + rand; }
 function inselBaeume(cx, cz){
   const key = cx + ',' + cz;
@@ -315,7 +369,7 @@ function inselBaeume(cx, cz){
       const a = cellRnd(cx, cz, 5000 + i * 3) * Math.PI * 2, rr = R * (0.15 + 0.75 * Math.sqrt(cellRnd(cx, cz, 5001 + i * 3)));
       const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
       if(Math.abs(x) < 30 && !e.godzilla) continue;                                     // Landebahn samt Anflug
-      if(e.godzilla && inGzBahn(x, z, R, 4)) continue;                                  // Insel 17: ihre Graspiste am Rand samt Anflug
+      if(e.godzilla && (inGzBahn(x, z, R, 4) || inGzPark(x, z, R, 5))) continue;         // Insel 17: Graspiste samt Anflug, Funpark
       if(pk && inParkLocal(pk, x, z, 12)) continue;                                      // Vorfeld und Rollweg
       const dw = Math.atan2(Math.sin(a - stegW), Math.cos(a - stegW));
       if(Math.abs(dw) < 0.3 && rr > R * 0.55) continue;                                  // Steg und Hafen
@@ -816,7 +870,7 @@ function dorfHier(x, z){
 }
 // Rampe unter einem Weltpunkt: { S, t (0 Fuss .. 1 Kante), q (seitlich), info } oder null
 function schanzeBei(x, z){
-  const h = dorfHier(x, z); if(!h || !h.d.schanzen) return null;
+  const h = dorfHier(x, z); if(!h || !h.d.schanzen) return gzSchanzeBei(x, z);                  // Godzilla-Insel: Funpark
   for(const S of h.d.schanzen){
     const px = h.lx - S.fx, pz = h.lz - S.fz, t = (px * S.ux + pz * S.uz) / S.L, q = -px * S.uz + pz * S.ux;
     if(t >= 0 && t <= 1 && Math.abs(q) <= S.B) return { S, t, q, info: h.info };
@@ -1859,6 +1913,8 @@ evaFootY = function(x, z){ const y = evaFootYOhneRampe.apply(this, arguments), h
   const o = dorfHier(x, z); return o && ((o.d.steil && o.d.steil.length) || (o.d.buckel && o.d.buckel.length)) ? y + zusatzLokal(o.d, o.lx, o.lz) : y; };   // Steilkurven, Buckel
 const evaFootYOhneFuji = evaFootY;
 evaFootY = function(x, z){ const y = evaFootYOhneFuji.apply(this, arguments), f = fujiHoehe(x, z); return f !== null && f > y ? f : y; };   // Fuji-Hang (2.)
+const evaFootYOhnePark = evaFootY;
+evaFootY = function(x, z){ const y = evaFootYOhnePark.apply(this, arguments), f = gzParkHoehe(x, z); return f !== null && f > y ? f : y; };   // Funpark-Kaesten
 const evaFootYOhneRiese = evaFootY;
 evaFootY = function(x, z){ const y = evaFootYOhneRiese.apply(this, arguments); if(!FS.skateRechnet || FS.riesenAus) return y; const f = riesenHoehe(x, z); return f !== null && f > y ? f : y; };   // Godzilla (8.)
 // ---- Schwimmen im See (fgr.js: FS.schwimm, schwimmStart ueber evaEnterDinghy, schwimmUpdate) ------------------------------------
@@ -2465,6 +2521,8 @@ function riesenErzeugen(){
     const R = { g, mx, act: clip ? mx.clipAction(clip) : null, insel, key, info, phi: Math.random() * Math.PI * 2, rad: info.radius * 0.45,
       t: 20 + Math.random() * 10, steht: 0, bruell: 0, letzt: 0, dreh: 0, blick: 0 };
     if(R.act){ R.act.play(); R.act.timeScale = GODZI.tempo; }
+    g.position.set(Math.cos(R.phi) * R.rad, ISLAND_Y, Math.sin(R.phi) * R.rad);                 // gleich auf seinen Kreis (sonst steht er mitten
+    R.dreh = g.rotation.y = Math.atan2(-Math.sin(R.phi), Math.cos(R.phi));                      // im Funpark, wenn schon ein Skateboard nah ist)
     riesen.push(R);
   }
 }
@@ -2597,6 +2655,24 @@ harborBoatLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzi
 const harborSubLocalVorher = harborSubLocal;
 harborSubLocal = function(cx, cz){ const e = A.inselAn(cx, cz); if(e && e.godzilla) return null; return harborSubLocalVorher.apply(this, arguments); };
 FS.riesen = riesen;
+// Funpark zeichnen (Godzilla-Insel): Asphalt wie die Strassen, weisse Randlinien, Rampen wie die Rally-Schanzen, Kaesten aus Beton
+const gzAsphaltMat = new THREE.MeshLambertMaterial({ color: 0x75797e, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const gzBetonMat = new THREE.MeshLambertMaterial({ color: 0xa09d96 }), gzTischMat = new THREE.MeshLambertMaterial({ color: 0x8c6238 });
+function gzParkBauen(g, cx, cz){
+  const P = gzPark(cx, cz); if(!P) return; const B = GZ_PARK.ringB, rr = P.rr;
+  const flach = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI / 2; m.position.y = ISLAND_Y + y; m.receiveShadow = true; m.userData.deko = true; g.add(m); return m; };
+  flach(new THREE.RingGeometry(rr - B / 2, rr + B / 2, 160, 1), gzAsphaltMat, 0.03);                    // Ring (Stuetzpunkte ~8 m: gekruemmter Horizont)
+  for(const s of [-1, 1]){ const r0 = rr + s * (B / 2 - 0.6); flach(new THREE.RingGeometry(r0 - GZ_PARK.linie / 2, r0 + GZ_PARK.linie / 2, 160, 1), gzMarkMat, 0.05); }
+  flach(new THREE.RingGeometry(0.01, GZ_PARK.platz, 48, 6), gzAsphaltMat, 0.03);                      // Platz
+  flach(new THREE.RingGeometry(GZ_PARK.platz - 0.6 - GZ_PARK.linie / 2, GZ_PARK.platz - 0.6 + GZ_PARK.linie / 2, 48, 1), gzMarkMat, 0.05);
+  const sl = rr - B / 2 - GZ_PARK.platz + 1; for(const s of [-1, 1]){                                   // Speichen laengs x
+    const m = flach(new THREE.PlaneGeometry(sl, GZ_PARK.speiche, Math.ceil(sl / 8), 1), gzAsphaltMat, 0.03); m.position.x = s * (GZ_PARK.platz + sl / 2 - 0.5); }
+  for(const S of P.S){ const m = new THREE.Mesh(rampeGeo(S.L, S.H, S.B), S.ab <= 1 ? rampeMat : gzBetonMat);
+    m.position.set(S.fx, ISLAND_Y, S.fz); m.rotation.y = Math.atan2(S.ux, S.uz); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    if(S.ab <= 1){ const k = new THREE.Mesh(rampeKanteGeo(S.B), rampeKanteMat); k.position.set(0, S.H - 0.02, S.L - 0.25); m.add(k); } }
+  for(const K of P.K){ const m = new THREE.Mesh(new THREE.BoxGeometry(2 * K.q, K.h, 2 * K.l), K.tisch ? gzTischMat : gzBetonMat);
+    m.position.set(K.x, ISLAND_Y + K.h / 2, K.z); m.rotation.y = Math.atan2(K.ux, K.uz); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+}
 // Graspiste mit geparkter Mustang (Live-Wunsch 30.12.2026: "auf der Godzilla-Insel muss es am Rand eine kleine Landebahn mit einer geparkten
 // Mustang geben, damit man auch wieder wegkommt, wenn man per Fallschirm dort gelandet ist"). Tangential am Wiesenrand, weit ausserhalb von
 // Godzillas Kreis (0,45 R); die Mustang landet ohnehin auf jeder Wiese (canLandHere), die Piste ist frei von Baeumen samt Anflug. Die Mustang
@@ -2658,7 +2734,7 @@ buildIsland = function(cx, cz){
   if(e.godzilla){                                            // Insel 17: Bahn, Markierungen und Hafen weg
     for(let i = g.children.length - 1; i >= 0; i--){ const o = g.children[i]; if(o.isMesh && (o.material === runwayMat || o.material === lineMat)) g.remove(o); }
     if(g.userData.harbor){ g.remove(g.userData.harbor); g.userData.harbor = null; }
-    baeumeBauen(g, cx, cz); gzBahnBauen(g, cx, cz); return g;
+    baeumeBauen(g, cx, cz); gzBahnBauen(g, cx, cz); gzParkBauen(g, cx, cz); return g;
   }
   strassenBauen(g, cx, cz);
   laternenBauen(g, cx, cz);

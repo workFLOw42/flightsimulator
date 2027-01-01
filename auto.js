@@ -221,7 +221,7 @@ FS.feuerwehrWache = wache;
 // ein Porsche. Je Platz neben dem Weg, laengs, nicht auf einer Strasse, einem Erdweg, einer Rampe oder Landezone, nicht auf Landebahn,
 // Vorfeld, See, Huegel oder an der Feuerwache; sonst ein Stueck weiter. Wie an der Wache: einsteigen = der Platz ist leer, nimmt man ein
 // anderes desselben Typs, kehrt das alte heim.
-const VERT = { PO: 10, SK: 20, GODZI_SK: 12 };                // GODZI_SK: Godzilla-Insel (kein Dorf)
+const VERT = { PO: 10, SK: 20, GODZI_SK: 12, GODZI_PLATZ: 4 }; // Godzilla-Insel (kein Dorf): im Ring um die Mitte, dazu auf dem Funpark-Platz
 const _vert = new Map();
 function abSt(px, pz, s){ const vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz, t = l2 ? klemme(((px - s.ax) * vx + (pz - s.az) * vz) / l2, 0, 1) : 0;
   return Math.hypot(px - s.ax - vx * t, pz - s.az - vz * t); }
@@ -231,7 +231,9 @@ function verteilung(cx, cz){
   const ei = FS.archipel && FS.archipel.inselAn ? FS.archipel.inselAn(cx, cz) : null;
   if(ei && ei.godzilla && info){                              // Godzilla-Insel (Live-Wunsch 01.01.2027: "auch ein paar Skateboards"): kein Dorf, auf der Wiese im Ring
     const V = { po: [], sk: [] }, H = TYP.skate.HALB; _vert.set(key, V);
-    for(let k = 0; k < VERT.GODZI_SK; k++) for(const rr of [0.62, 0.55, 0.7, 0.5, 0.75]){ const w = (k + 0.5) / VERT.GODZI_SK * Math.PI * 2, x = Math.cos(w) * info.radius * rr, z = Math.sin(w) * info.radius * rr, yaw = w;
+    for(let k = 0; k < VERT.GODZI_PLATZ; k++){ const w = (k + 0.5) / VERT.GODZI_PLATZ * Math.PI * 2, x = Math.cos(w) * 45, z = Math.sin(w) * 45;   // Funpark-Platz
+      if(evaFootY(info.wx + x, info.wz + z) <= ISLAND_Y + 0.25 && freiLokal(info, x, z, w, H)) V.sk.push({ x, z, yaw: w, key: key + '#gp' + k }); }
+    for(let k = 0; k < VERT.GODZI_SK; k++) for(const rr of [0.6, 0.56, 0.52, 0.48]){ const w = (k + 0.5) / VERT.GODZI_SK * Math.PI * 2, x = Math.cos(w) * info.radius * rr, z = Math.sin(w) * info.radius * rr, yaw = w;
       const wx = info.wx + x, wz = info.wz + z; if((typeof ueberSee === 'function' && ueberSee(wx, wz)) || evaFootY(wx, wz) > ISLAND_Y + 0.25 || !freiLokal(info, x, z, yaw, H)) continue;
       V.sk.push({ x, z, yaw, key: key + '#gz' + k }); break; }
     return V;
