@@ -24,8 +24,8 @@ const TYP = {
   feuer:   { VMAX: 80 / 3.6,  ACC: 3.2, VERZ: 1.4, BREMS: 7, RUECK: 10 / 3.6, LENK: 0.85, HALB: { b: 1.5, l: 4.3 },  SITZ: 2.4, ring: 'feuerwehrauto', feuer: true },
   porsche: { VMAX: 120 / 3.6, VMAX_GLEIS: 200 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } },   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
-  // Skateboard (01.01.2027): hoechstens 20 km/h, Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
-  skate:   { VMAX: 20 / 3.6, ACC: 2.6, VERZ: 0.9, BREMS: 5, RUECK: 6 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
+  // Skateboard (01.01.2027): erst 20 km/h, dann Live-Wunsch "lass das Board 100 km/h fahren"; Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
+  skate:   { VMAX: 100 / 3.6, ACC: 6, VERZ: 1.2, BREMS: 9, RUECK: 8 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -125,7 +125,9 @@ function porscheModell(){
 // ~5400 Dreiecke (C:\tmp\glbtool dezimieren.mjs, ohne Normalen/UV – hier neu berechnet). Die Kick-Animation des Modells steht auf Bild 0
 // (Brett flach), die Teile werden je Material zu einem Mesh zusammengefasst (20 Boards je Insel: wenige Zeichenaufrufe). SK.L m lang,
 // Rollen auf y = 0, laengs z. Die Gruppe hat innen einen Drehpunkt (userData.dreh) auf halber Hoehe: um ihn dreht sich das Brett beim Trick.
-const SK = { L: 0.9, vorlage: null, laedt: false, oben: 0.12 };
+// Geparkt (im Ring) SK.GROSS mal so gross (Live-Wunsch 01.01.2027: "sonst sieht man es nicht, erst wenn man Y drueckt normal")
+// Fuesse: der Clip 'skate' steht die Zehen ~9 cm ueber dem Ursprung und die Fuesse ~7 cm zur Zehenseite (gemessen, faelle_fuesse.cjs) – SK.FUSS gleicht das aus
+const SK = { L: 0.9, vorlage: null, laedt: false, oben: 0.12, GROSS: 3, FUSS: { x: -0.07, y: -0.09, z: 0.02 } };
 function skateLaden(){
   if(SK.vorlage || SK.laedt || !window.SKATE_GLB || !THREE.GLTFLoader) return;
   SK.laedt = true;
@@ -340,7 +342,7 @@ buildIsland = function(cx, cz){
       h.add(autoModell(typ)); h.userData.autoStell = W.key; h.userData.typ = typ; g.add(h); _stell.set(W.key + '|' + typ, h); }
     if(g){ const V = verteilung(cx, cz);                           // Porsche und Skateboards verteilt
       for(const [typ, L] of [['porsche', V.po], ['skate', V.sk]]) for(const P of L){ const h = new THREE.Group(); h.position.set(P.x, ISLAND_Y, P.z); h.rotation.y = P.yaw;
-        h.add(autoModell(typ)); h.userData.autoStell = P.key; h.userData.typ = typ; g.add(h); _stell.set(P.key + '|' + typ, h); } }
+        const m = autoModell(typ); if(typ === 'skate') m.scale.setScalar(SK.GROSS); h.add(m); h.userData.autoStell = P.key; h.userData.typ = typ; g.add(h); _stell.set(P.key + '|' + typ, h); } }
     stellSichtbar();
   } catch(err){ console.warn('Feuerwehr:', err); }
   return g;
@@ -348,7 +350,7 @@ buildIsland = function(cx, cz){
 // Modelle spaeter geladen: die Behelfsautos an den Wachen tauschen
 function stellAuffrischen(){
   for(const [k, h] of _stell){ if(!h.parent){ _stell.delete(k); continue; } const m = h.children[0], typ = h.userData.typ;
-    if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : typ === 'skate' ? SK.vorlage : PO.vorlage)){ h.remove(m); h.add(autoModell(typ)); } }
+    if(m && !m.userData.glb && (typ === 'feuer' ? truckTemplate : typ === 'skate' ? SK.vorlage : PO.vorlage)){ h.remove(m); const n = autoModell(typ); if(typ === 'skate') n.scale.setScalar(SK.GROSS); h.add(n); } }
 }
 function stellSichtbar(){ for(const [k, h] of _stell){ const typ = h.userData.typ, z = Z[typ]; h.visible = !(z && z.heim === h.userData.autoStell); } }
 // Gemerkt, solange Eltern-Gruppe und Lage gleich sind (31.12.2026 Leistungsmessung: trifftAuto rechnete die Weltlage jedes geparkten Autos
@@ -991,6 +993,8 @@ schubHalten = function(){ const a = fahrend(); if(a && locale === 'earth'){ cons
 // Laengsachse (Kickflip), in TRICK.T s. Die Hoehe des Hopsers wird vor jedem Fahrschritt herausgerechnet (a.hop), damit Kuppen und
 // Steigen davon nichts merken.
 const TRICK = { T: 0.75, H_FIG: 1.0, H_BRETT: 0.65 };
+// A = normaler Sprung (Live-Wunsch 01.01.2027: "einfach einen normalen Sprung mit Board an den Fuessen"): Figur und Brett zusammen, ohne Drehung
+const SPRUNG_SK = { T: 0.8, H_FIG: 1.3, H_BRETT: 1.3 };
 const _skq = new THREE.Quaternion(), _skv = new THREE.Vector3();
 function skateVor(a){ if(a.hop){ a.g.position.y -= a.hop; a.hop = 0; } }
 function skateNach(a, dt){
@@ -998,13 +1002,13 @@ function skateNach(a, dt){
   let hb = 0, hf = 0, rot = 0;
   if(a.trick){
     if(a.flug || a.meer || a.gleis) a.trick = null;
-    else { a.trick.t += dt; const u = Math.min(1, a.trick.t / TRICK.T), s = 4 * u * (1 - u);
-      hb = TRICK.H_BRETT * s; hf = TRICK.H_FIG * s; rot = 2 * Math.PI * u * u * (3 - 2 * u);
+    else { const K = a.trick.art === 'sprung' ? SPRUNG_SK : TRICK; a.trick.t += dt; const u = Math.min(1, a.trick.t / K.T), s = 4 * u * (1 - u);
+      hb = K.H_BRETT * s; hf = K.H_FIG * s; rot = a.trick.art === 'sprung' ? 0 : 2 * Math.PI * u * u * (3 - 2 * u);
       if(u >= 1){ a.trick = null; hb = hf = rot = 0; if(typeof playCrash === 'function') playCrash(AU.CRASH * 0.12); } }
   }
   a.hop = hb; g.position.y += hb; if(dreh) dreh.rotation.z = rot;
   g.updateMatrix(); _skq.setFromEuler(g.rotation);
-  _skv.set(0, T.SITZ + (hf - hb), 0).applyQuaternion(_skq);
+  _skv.set(SK.FUSS.x, T.SITZ + SK.FUSS.y + (hf - hb), SK.FUSS.z).applyQuaternion(_skq);
   eva.group.position.set(g.position.x + _skv.x, g.position.y + _skv.y, g.position.z + _skv.z);
   eva.group.quaternion.copy(_skq);
   eva.group.visible = !(a.meer && a.meer.platsch);
@@ -1017,7 +1021,11 @@ function skateAb(a){
   if(FS.fig && FS.fig.aktion === 'skate') FS.fig.aktion = null;
   if(FS.surfen && FS.surfen.figurFrei) FS.surfen.figurFrei();
 }
-function skateTrick(a){ if(!a.trick && !a.flug && !a.meer && !a.gleis && !a.luft) a.trick = { t: 0 }; }
+function skateTrick(a, art){ if(!a.trick && !a.flug && !a.meer && !a.gleis && !a.luft) a.trick = { t: 0, art: art || 'kick' }; }
+// Knopf A (die Engine nutzt ihn im Fahrzeug nicht; fgr.js springt nur zu Fuss)
+let _aAlt = true;
+function aNeu(){ const gp = typeof gamepadIndex !== 'undefined' && gamepadIndex !== null && navigator.getGamepads ? navigator.getGamepads()[gamepadIndex] : null;
+  const an = !!(gp && gp.buttons[0] && gp.buttons[0].pressed), neu = an && !_aAlt; _aAlt = an; return neu; }
 const updateRoverAuto = updateRover;
 updateRover = function(dt, inp){ const a = fahrend();
   if(a){ if(a.typ !== 'skate') return fahren(dt, inp); skateVor(a); const r = fahren(dt, inp); skateNach(a, dt || 0); return r; }
@@ -1139,6 +1147,8 @@ updateCamera = function(){
     strahl(dt);
     autoTon(a && a.typ !== 'skate' ? a : null);
     if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch);
+    if(aNeu() && a && a.typ === 'skate') skateTrick(a, 'sprung');
+    if(Z.skate) Z.skate.g.scale.setScalar(Z.skate.faehrt ? 1 : SK.GROSS);          // abgestellt: gross wie die geparkten
     // Lichter des Porsche nachts (Eigenleuchten, keine Kegel)
     const n = klemme(FS.nacht || 0, 0, 1); for(const l of PO.licht) l.emissiveIntensity = n * 1.6;
     // weit weg und nicht drin: das Auto faehrt heim an seine Wache; in Weltall/Mond unsichtbar
@@ -1159,7 +1169,7 @@ footTargets = function(){
 };
 porscheLaden(); skateLaden();
 FS.autoIntern = { imAuto: (x, z, rand) => { for(const typ in Z){ const a = Z[typ]; if(a && inRechteck(x, z, a.g.position.x, a.g.position.z, a.yaw, TYP[typ].HALB, rand || 0)) return true; } return false; },
-  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, stell: _stell };
+  TYP, AU, FEUER, PO, Z, wache, autoNah, lageFrei, einsteigen, aussteigen, feuerListe, trifftFeuer, trifftAuto, inselHier, feuerAufInsel, kleinesFeuer, fahrend, stadtPorsche, verteilung, VERT, SK, TRICK, SPRUNG_SK, skateTrick, stell: _stell };
 // Inseln, die schon vor dieser Datei gebaut waren (Startinsel), neu bauen: sonst fehlen dort Parkplatz und Autos bis zum naechsten Aufbau
 if(typeof refreshIslands === 'function') refreshIslands();
 })();
