@@ -871,7 +871,7 @@ updateCamera = function(){
 // Auto faehrt – deshalb sah man am Strand Staub, langsam und driftend, auf den Rally-Wegen aber nicht)
 // Live 01.01.2027 abends: "viel zu viel, gerade beim Skaten sieht man die Figur irgendwann nicht mehr ... weniger und weniger dicht":
 // seltener, kleiner, duenner, kuerzer; auf dem Skateboard (SK) nochmals seltener, kleiner und duenner (auch auf Sand)
-const STAUB_RALLY = { T: 0.08, GROSS: 1.5, K: 0.75, DAUER: 1.0, MIT: 0.45, HOCH: 2.6, FARBE: 0xf1e9d6, SK: { T: 1.8, GROSS: 0.55, K: 0.5 } };   // Rally-Wege: alle 50 ms je Rad, Groesse, Dichte, Lebensdauer (s, fest: vergeht, wenn sie die Kamera erreicht), Mitflug, Steigen, Farbe (hell: die Sandfarbe ging im braunen Weg unter)
+const STAUB_RALLY = { T: 0.065, GROSS: 1.8, K: 1.0, DAUER: 1.15, MIT: 0.45, HOCH: 2.9, FARBE: 0xf1e9d6, SK: { T: 2.2, GROSS: 0.46, K: 0.375 } };   // 01.01. spaet: "ein klein wenig mehr" (Autos), Skateboard bleibt wie es war   // Rally-Wege: alle 50 ms je Rad, Groesse, Dichte, Lebensdauer (s, fest: vergeht, wenn sie die Kamera erreicht), Mitflug, Steigen, Farbe (hell: die Sandfarbe ging im braunen Weg unter)
 function fahren(dt, inp){
   const a = fahrend(); if(!a || !dt) return;
   const T = TYP[a.typ], g = a.g, th = state.throttle;
