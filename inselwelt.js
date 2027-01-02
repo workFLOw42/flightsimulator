@@ -167,8 +167,10 @@ islandBuildings = function(cx, cz){
     const f = fujiPlatz(cx, cz);
     if(f){
       for(let i = list.length - 1; i >= 0; i--) if(Math.hypot(list[i].x - f.x, list[i].z - f.z) < f.rFuji + 12) list.splice(i, 1);
-      Object.defineProperty(f, 'type', { get: () => FS.skateRechnet ? 'fujiFrei' : 'hill', enumerable: true, configurable: true });   // Skateboard: kein Kegel
-      Object.defineProperty(f, 'hh', { get: () => FS.skateRechnet ? -1 : undefined, enumerable: true, configurable: true });
+      // Skateboard und seit 02.01.2027 auch zu Fuss (Live-Befund: "im Krater stecken bleiben", der Kegel sperrte schon unten am Fuss): kein Kegel
+      const frei = () => FS.skateRechnet || !!(FS.schritt && eva && !eva.rover);
+      Object.defineProperty(f, 'type', { get: () => frei() ? 'fujiFrei' : 'hill', enumerable: true, configurable: true });
+      Object.defineProperty(f, 'hh', { get: () => frei() ? -1 : undefined, enumerable: true, configurable: true });
       list.push(f);
     }
   }

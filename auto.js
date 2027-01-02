@@ -25,7 +25,7 @@ const TYP = {
   porsche: { VMAX: 120 / 3.6, VMAX_GLEIS: 200 / 3.6, ACC: 7, VERZ: 1.8, BREMS: 9, RUECK: 12 / 3.6, LENK: 1.1,  HALB: { b: 0.95, l: 2.15 }, SITZ: 1.1, ring: 'feuerwehrauto', feuer: false,
              DRIFT: { AB: 80 / 3.6, HAFT: 2.9, EXTRA: 0.42 } },   // roter Ring: Farbe fuer alle Autos (Live-Wunsch 04.11.2026)
   // Skateboard (01.01.2027): erst 20 km/h, dann 100, nach dem Ausprobieren "80 km sind fein"; Ring wie das Surfbrett; SITZ = Deckhoehe (skateLaden misst nach)
-  skate:   { VMAX: 80 / 3.6, ACC: 6, VERZ: 1.2, BREMS: 9, RUECK: 8 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
+  skate:   { VMAX: 80 / 3.6, VMAX_GLEIS: 160 / 3.6, ACC: 6, VERZ: 1.2, BREMS: 9, RUECK: 8 / 3.6, LENK: 1.7, HALB: { b: 0.3, l: 0.5 }, SITZ: 0.12, ring: 'surf', feuer: false, skate: true }
 };
 const AU = { STEHT: 0.5, RAND_EIN: 2.2, STRAHL_T: 2.5, STRAHL_WEIT: 22, LOESCH_R: 14, HEIM_WEIT: 2500,
   SIRENE: 0.027, SIRENE_WEIT: 400, CRASH: 0.6, FEUER_AB: [35, 70], FEUER_KLEIN: 0.5 };   // Sirene 60 % der Standard (0,045), Crash 60 % des Flugzeugs
@@ -668,7 +668,7 @@ function lageTreffer(x, z, yaw, T, frueh){
        festGenau(wx, gy + 0.8, wz) || festGenau(wx, gy + Math.min(2.8, T.SITZ + 0.3), wz)){ n++; if(frueh) return n; }
   }
   // Feuer: nicht hinein, aber immer heraus – gesperrt nur, wenn das Auto tiefer hineinkaeme, als es jetzt steckt
-  const ft = feuerTiefe(x, z, yaw, T);
+  const ft = T.skate ? 0 : feuerTiefe(x, z, yaw, T);                   // Skateboard (Live-Wunsch 02.01.2027): einfach hindurch
   if(ft > 0){ const a = fahrend(); if(!a || ft > feuerTiefe(a.g.position.x, a.g.position.z, a.yaw, T) + 1e-4){ n++; if(frueh) return n; } }
   const L = FS.stadtleben;
   if(L && L.geher) for(const w of L.geher){
@@ -1206,7 +1206,7 @@ function skateNach(a, dt){
   _skv.set(SK.FUSS.x, T.SITZ + SK.FUSS.y + (hf - hb), SK.FUSS.z).applyQuaternion(_skq);
   eva.group.position.set(g.position.x + _skv.x, g.position.y + _skv.y, g.position.z + _skv.z);
   eva.group.quaternion.copy(_skq);
-  eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3);
+  eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3) && !(a.gleis && a.gleis.fall && a.gleis.fall.platsch);   // auch von der Bruecke ins Wasser: abgetaucht wie der Porsche
   a.kalT = (a.kalT || 0) + dt;
   if(FS.fig) FS.fig.aktion = 'skate';                         // fgr.js: keine Lauf-/Stehanimation darueber
   if(FS.surfen && FS.surfen.skatePose) FS.surfen.skatePose(a.kalT);
@@ -1440,11 +1440,12 @@ updateCamera = function(){
     if(b && b.classList && a){ b.classList.toggle('ohneGyro', true); b.classList.toggle('ohneRadar', a.typ !== 'feuer'); }
     if(a){
       if(typeof stopSiren === 'function' && typeof sirenOsc !== 'undefined' && sirenOsc) stopSiren();   // im Auto keine andere Sirene
-      if(FS.fahrBalken) FS.fahrBalken({ schub: klemme(state.throttle, 0, 1), bremst: state.throttle < -0.01, v: a.v }, !!A.inp);
+      if(FS.fahrBalken) FS.fahrBalken({ schub: Math.abs(state.throttle) < 0.02 ? schubHalten() : klemme(state.throttle, 0, 1),   // losgelassen: das Tempo (Live-Wunsch 02.01.2027)
+        bremst: state.throttle < -0.01, v: a.v }, !!A.inp);
     }
     strahl(dt);
     autoTon(a && a.typ !== 'skate' ? a : null);
-    if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3);   // untergetaucht: weg
+    if(a && a.typ === 'skate' && eva) eva.group.visible = !(a.meer && a.meer.platsch) && !(a.sl && a.sl.platsch > 0.3) && !(a.gleis && a.gleis.fall && a.gleis.fall.platsch);   // untergetaucht: weg
     if(aNeu() && a && a.typ === 'skate') skateSprung(a);
     if(lbrbNeu() && !(FS.hafen && FS.hafen.kran && FS.hafen.kran.aktiv)){ if(a && a.typ === 'skate') skateWeg(a); else if(!a) skateRufen(); }   // am Kran: D-Pad links = Plan
     if(_sprungWartet){ const s = _sprungWartet; _sprungWartet = null; if(eva && !eva.rover && FS.sprungVomBrett) FS.sprungVomBrett(eva.group.position.x, eva.group.position.y, eva.group.position.z, s.vx, eva.vy || s.vy, s.vz, s.yaw); }
