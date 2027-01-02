@@ -185,14 +185,28 @@ function imKorridor(a, s, ox, oz, spur){                   // liegt (ox, oz) vor
   return vor > -a.H.l && vor < a.H.l + AUTO_VORN && Math.abs(quer - spur) < a.H.b + 0.4;   // 0,4 m: Koerper der Figur plus Luft
 }
 const richtung = (s, dir) => Math.atan2(s.ux * dir, s.uz * dir) + Math.PI;   // rotation.y des Autos (Front -Z) auf Stueck s in Fahrtrichtung dir
-const WENDE_R = 5.2, WENDE_V = 0.9;                        // m frei um das Auto (es ueberstreicht beim Drehen 4,55 m), rad/s
+const WENDE_R = 5.2, WENDE_V = 0.9, WENDE_QUER = 2.5;      // m frei um das Auto (es ueberstreicht beim Drehen 4,55 m), rad/s, m/s quer
 function autoSchritt(netz, a, dt){
   const S = netz.S; let s = S[a.i];
   a.t += dt;
-  if(a.wende){                                             // am Ende: stehen, warten bis frei, dann langsam umdrehen
-    a.fahrt = 0;
-    if(!jemandNah(a.g.position.x, a.g.position.z, a.H.wende)){ const r = a.g.rotation.y, d = Math.atan2(Math.sin(a.wende - r), Math.cos(a.wende - r)), st = Math.min(Math.abs(d), WENDE_V * dt);
-      a.g.rotation.y = r + Math.sign(d) * st; if(Math.abs(d) <= st + 1e-3){ a.dir = -a.dir; a.wende = null; a.g.rotation.y = richtung(s, a.dir); } }
+  // Am Strassenende wenden: 90 Grad nach links (gegen den Uhrzeigersinn, +rotation.y), quer hinueber auf die Gegenspur, nochmal 90 Grad
+  // nach links, dann weiter in der Gegenrichtung. Steht jemand nah, wartet es.
+  if(a.wende){
+    a.fahrt = 0; const W = a.wende;
+    if(!jemandNah(a.g.position.x, a.g.position.z, a.H.wende)){
+      if(W.ph === 2){                                      // quer hinueber (Front zeigt nach links)
+        const d = W.q - a.q, st = Math.min(Math.abs(d), WENDE_QUER * dt); a.q += Math.sign(d) * st;
+        a.g.position.set(s.ax + s.ux * a.s + s.nx * a.q, s.y, s.az + s.uz * a.s + s.nz * a.q);
+        if(Math.abs(d) <= st + 1e-3){ a.q = W.q; W.ph = 3; }
+      } else {
+        const ziel = W.r0 + (W.ph === 1 ? Math.PI / 2 : Math.PI), r = a.g.rotation.y, st = Math.min(ziel - r, WENDE_V * dt);
+        a.g.rotation.y = r + Math.max(0, st);
+        if(ziel - r <= WENDE_V * dt + 1e-3){
+          if(W.ph === 1){ a.g.rotation.y = ziel; W.ph = 2; }
+          else { a.dir = -a.dir; a.wende = null; a.g.rotation.y = richtung(s, a.dir); }
+        }
+      }
+    }
     blaulicht(a); return;
   }
   // Rechtsverkehr (Live-Befund 31.12.2026: "die Autos fahren auf der englischen Seite"): n = (-uz, ux) zeigt in three.js (y oben) nach RECHTS von u
@@ -217,7 +231,8 @@ function autoSchritt(netz, a, dt){
     a.q = 0; break;                                        // ueber die Kreuzungsmitte auf die neue Spur einschwenken
   }
   s = S[a.i];
-  if(a.s < 4 && a.dir < 0){ a.s = 4; a.wende = richtung(s, 1); } if(a.s > s.l - 4 && a.dir > 0){ a.s = s.l - 4; a.wende = richtung(s, -1); }
+  const wendeNeu = () => ({ ph: 1, r0: a.g.rotation.y = richtung(s, a.dir), q: -a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT)) });
+  if(a.s < 4 && a.dir < 0){ a.s = 4; a.wende = wendeNeu(); } if(a.s > s.l - 4 && a.dir > 0){ a.s = s.l - 4; a.wende = wendeNeu(); }
   if(a.i !== vorI || a.dir !== vorDir) soll = a.dir * Math.max(0, Math.min(s.b / 4, s.b / 2 - GEH_RAND - a.H.b - AUTO_LUFT));   // abgebogen/gewendet
   a.q += (soll - a.q) * Math.min(1, dt * 1.5);
   const x = s.ax + s.ux * a.s + s.nx * a.q, z = s.az + s.uz * a.s + s.nz * a.q;

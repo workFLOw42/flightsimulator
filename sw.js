@@ -6,7 +6,7 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v361';
+const CACHE = 'flugspiel-v362';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
@@ -55,7 +55,7 @@ const DATEIEN = {
   "iss_glb.js": ["f227694a9928ca9f9bc74434dff15f1cf3c81a4b", 3123667],
   "joshi_glb.js": ["d4ce5e2de79dd3a3a3e06d41ce1be2c9ac20c8d8", 4538365],
   "kamel_glb.js": ["c06c94f83baee2d8a40af043317f9da4a90ac4cc", 2302739],
-  "ladeliste.js": ["7aadbbddbc2a3a6e8a7e9ec29a1243c413f5a13f", 2304],
+  "ladeliste.js": ["06b8922c4ec02ac8d8dcd109684d8a46544f6cbc", 2304],
   "ladung.js": ["b3784b928ffa76aeabbdaff900c39730491977f6", 9750],
   "lama_glb.js": ["7f1e4aa76dfa46bb32c26b77dc127d3dda19380b", 1198524],
   "laterne_glb.js": ["6ee59cf5864fb6645834b171aa42a95570d8d234", 269544],
@@ -94,7 +94,7 @@ const DATEIEN = {
   "skate_glb.js": ["dab734c094c7cf8b1a1d532f1506d9841fe5a20e", 133628],
   "sounds.js": ["9a01e0f7bdded51d9199453f059f834d5ce6defb", 654525],
   "spacedrive_glb.js": ["0d0db86d3c5dd1e403e886bdcaea97dc5a8b0be0", 3039014],
-  "stadtleben.js": ["1e76ca9a92c224d9194db9357b8c99583323542a", 23672],
+  "stadtleben.js": ["26cdb7bbdaac735853df823b81201dcda3d34a76", 24451],
   "stars_glb.js": ["31ece4083c868b492e6e6776fb71ce3445f03da5", 127141],
   "submarine_glb.js": ["0b96c516936c911897a6cb7c5b3ed776ad0d45c4", 5244944],
   "sun_glb.js": ["03e11ec92616f9afaaf5224d9b3929a2b29d7659", 988207],
