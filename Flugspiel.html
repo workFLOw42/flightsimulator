@@ -70,7 +70,7 @@
 <body>
 <!-- Ladebild: steht sofort, bevor die ~80 MB Modelle geladen sind (sonst sah man das blaue Engine-HUD). flugspiel_neu.js blendet es
      aus, sobald die Figur steht; laedt eine neue Version, bleibt es stehen, bis die Seite neu laedt (Service Worker ganz unten). -->
-<div id="ladebild" style="position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#c4e2fa,#87b8e8 62%,#5d97d2);color:#fff;font-family:system-ui,sans-serif;text-align:center;user-select:none;transition:opacity .8s"><div style="font-size:clamp(34px,7vw,64px);font-weight:800;letter-spacing:1px;text-shadow:0 2px 12px rgba(20,60,120,.55)">Fahrzeugsimulator</div><div id="ladetext" style="font-size:clamp(16px,2.6vw,22px);margin-top:14px;opacity:.92;text-shadow:0 1px 4px rgba(20,60,120,.6)">wird geladen …</div></div>
+<div id="ladebild" style="position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#c4e2fa,#87b8e8 62%,#5d97d2);color:#fff;font-family:system-ui,sans-serif;text-align:center;user-select:none;transition:opacity .8s"><div style="font-size:clamp(34px,7vw,64px);font-weight:800;letter-spacing:1px;text-shadow:0 2px 12px rgba(20,60,120,.55)">Fahrzeugsimulator</div><div id="ladetext" style="font-size:clamp(16px,2.6vw,22px);margin-top:14px;opacity:.92;text-shadow:0 1px 4px rgba(20,60,120,.6)">wird geladen …</div><div style="width:min(70vw,420px);height:14px;margin-top:18px;border-radius:8px;background:rgba(255,255,255,.28);box-shadow:0 1px 6px rgba(20,60,120,.35);overflow:hidden"><div id="ladefuell" style="width:0;height:100%;border-radius:8px;background:#fff;transition:width .25s"></div></div><div id="ladezahl" style="font-size:clamp(14px,2.1vw,18px);margin-top:8px;opacity:.9;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(20,60,120,.6)"></div></div>
 <script>
 window.LADEBILD = { weg: false, updateLaedt: false,
   text: function(t){ var e = document.getElementById('ladetext'); if(e && e.textContent !== t) e.textContent = t; },
@@ -81,6 +81,32 @@ window.LADEBILD = { weg: false, updateLaedt: false,
     e.style.opacity = '0'; e.style.pointerEvents = 'none';
     setTimeout(function(){ e.remove(); }, 900);
   } };
+</script>
+<script src="ladeliste.js"></script>
+<script>
+// Ladebalken (Live-Wunsch 02.01.2027: "beim Laden einen Fortschrittsbalken und wie viel von wie viel MB geladen sind"). Die Groessen
+// stehen in ladeliste.js (pre-commit: werkzeug/sw_dateien.cjs). Gezaehlt wird jedes fertige Skript (geht immer, auch per file://) und,
+// solange der Service Worker laedt, was von jeder Datei schon da ist (seine Meldungen 'laden'). Mehr als gesamt wird nie angezeigt.
+(function(){
+  var L = window.LADELISTE || { gesamt: 0, dateien: {} }, fertig = {}, teil = {}, summe = 0, zuletzt = '';
+  var mb = function(b){ return (b / 1048576).toFixed(0); };
+  function zeigen(){
+    if(!L.gesamt) return;
+    var g = summe; for(var n in teil) if(!fertig[n]) g += Math.min(teil[n], L.dateien[n] || 0);
+    g = Math.min(g, L.gesamt);
+    var f = document.getElementById('ladefuell'), z = document.getElementById('ladezahl'); if(!f || !z) return;
+    var t = mb(g) + ' von ' + mb(L.gesamt) + ' MB'; if(t === zuletzt) return; zuletzt = t;
+    f.style.width = (100 * g / L.gesamt).toFixed(1) + '%'; z.textContent = t;
+  }
+  function geladen(n){ if(!L.dateien[n] || fertig[n]) return; fertig[n] = 1; summe += L.dateien[n]; zeigen(); }
+  document.addEventListener('load', function(e){ var s = e.target; if(s && s.tagName === 'SCRIPT' && s.src) geladen(decodeURIComponent(s.src.split('/').pop().split('?')[0])); }, true);
+  if(navigator.serviceWorker){
+    navigator.serviceWorker.addEventListener('message', function(e){ var d = e.data; if(d && d.fs === 'laden' && L.dateien[d.name]){ teil[d.name] = d.geladen; zeigen(); } });
+    try { navigator.serviceWorker.startMessages(); } catch(e){}
+  }
+  document.addEventListener('DOMContentLoaded', function(){ summe = L.gesamt; zeigen(); var z = document.getElementById('ladezahl'); if(z) z.textContent = mb(L.gesamt) + ' MB geladen – die Welt wird gebaut …'; });
+  zeigen();
+})();
 </script>
 <div id="hud">
   <div>Modell: <span id="mdl">XWing</span></div>
