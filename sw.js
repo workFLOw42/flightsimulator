@@ -6,12 +6,12 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v363';
+const CACHE = 'flugspiel-v364';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
 const DATEIEN = {
-  "Flugspiel.html": ["c9d069dbb64d8ee02126de76d24f34a2917511d4", 1016895],
+  "Flugspiel.html": ["49f191e232c368678c9faa0a577263c0954ff9bf", 1017053],
   "GLTFLoader.js": ["cfa518ede1b0893f1da14347d78fcd19355f3686", 96550],
   "airbus_glb.js": ["86c24c7c2c0139356e3c2ff6f2e37d356b0f061e", 604446],
   "alphajet_glb.js": ["78e75d64c22e2ec6923241314d6dd33e56cbeb53", 1379439],
@@ -187,6 +187,28 @@ async function datei(name, cid){
   });
   return new Response(strom, { status: res.status, statusText: res.statusText, headers: kopf(res.headers) });
 }
+
+// Nachfuellen (die Seite schickt {fs:'fuellen'} nach dem Laden): beim allerersten Besuch steuert der Service Worker die Seite noch nicht,
+// die Dateien kamen also am Cache vorbei. Was fehlt, holt er hier nach – mit force-cache zuerst aus dem Browser-Cache, in dem die
+// gerade geladenen Dateien noch liegen, sonst aus dem Netz. Eine Datei nach der anderen, nur mit passendem Hash.
+let fuelltGerade = null;
+function fuellen(){
+  if(fuelltGerade) return fuelltGerade;
+  fuelltGerade = (async () => {
+    const dc = await caches.open(DATEI_CACHE);
+    for(const name of Object.keys(DATEIEN)){
+      const [hash, groesse] = DATEIEN[name], key = schluessel(name);
+      try {
+        if(await dc.match(key)) continue;
+        const r = await fetch(new URL('./' + name, self.location).href, { cache: 'force-cache' }); if(!r.ok) continue;
+        const buf = await r.arrayBuffer();
+        if(buf.byteLength === groesse && await blobHash(buf) === hash) await dc.put(key, new Response(buf, { headers: kopf(r.headers) }));
+      } catch(e){}
+    }
+  })().finally(() => { fuelltGerade = null; });
+  return fuelltGerade;
+}
+self.addEventListener('message', (event) => { if(event.data && event.data.fs === 'fuellen') event.waitUntil(fuellen()); });
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
