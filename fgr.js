@@ -481,12 +481,13 @@ const watGrundFS = (x, z) => FS.watGrund ? FS.watGrund(x, z) : null;
 // Vom Skateboard in der Luft (auto.js skateWeg, Live-Wunsch 01.01.2027 abends: "im Sprung am Gipfel Y druecken, dann waere man im Fall
 // fuer den Fallschirm"): die Figur verlaesst den Lauf-Modus und faellt frei wie nach dem Absprung aus dem Flugzeug (ohne Flieger);
 // gelandet() macht unten wieder eine laufende Figur daraus
-function sprungVomBrett(x, y, z, vx, vy, vz, yaw){
+// hoch (Fuji-Ausbruch, inselwelt.js): erst frei hinauf bis zum hoechsten Punkt – kein Gleiten, kein Schirm, solange es steigt
+function sprungVomBrett(x, y, z, vx, vy, vz, yaw, hoch){
   if(!eva || SP.aktiv || locale !== 'earth' || !fig.obj) return false;
   if(eva.group && eva.group.parent) eva.group.parent.remove(eva.group);
   if(fig.obj.parent) fig.obj.parent.remove(fig.obj);
   eva = null; planeGroup.visible = false;
-  SP.aktiv = true; SP.phase = 'fall'; SP.t = 0; SP.flieger = null; SP.yaw = yaw;
+  SP.aktiv = true; SP.phase = 'fall'; SP.t = 0; SP.flieger = null; SP.yaw = yaw; SP.hoch = !!hoch;
   const g = new THREE.Group(), d = new THREE.Group(); d.add(fig.obj); g.add(d); scene.add(g); SP.g = g; SP.d = d; SP.rolle = 0; SP.salto = 0;
   g.position.set(x, y, z); SP.v.set(vx, vy, vz); SP.cam.copy(camera.position);
   state.pos.set(x, y, z); state.vel.copy(SP.v); state.onGround = false; state.throttle = 0; fig.aktion = null; fig.kniet = false;
@@ -575,7 +576,8 @@ function sprungSchritt(dt){
     SP.v.y = Math.max(-FALL_MAX, SP.v.y - 9.81 * dt);
     const k = Math.max(0, 1 - 0.6 * dt); SP.v.x *= k; SP.v.z *= k;
     SP.g.rotation.set(0, SP.yaw, 0); trickSchritt(dt);
-    if(SP.t > FALL_T){ SP.phase = 'flug'; figurAnim('fly', 0.6, 1); }
+    if(SP.hoch && SP.v.y <= 0){ SP.hoch = false; SP.t = 0; }                // oben: ab hier wie jeder Absprung
+    if(SP.t > FALL_T && !SP.hoch){ SP.phase = 'flug'; figurAnim('fly', 0.6, 1); }
   } else if(SP.phase === 'flug'){
     SP.yaw -= st.x * 1.3 * dt;
     const vor = FLUG_VOR[0] + (FLUG_VOR[1] - FLUG_VOR[0]) * klemme(0.5 - st.y * 0.5, 0, 1), a = Math.min(1, dt * 0.8);
@@ -590,8 +592,8 @@ function sprungSchritt(dt){
     SP.v.y += (-SINK_SCHIRM - SP.v.y) * a;
     SP.g.rotation.set(0, SP.yaw, Math.sin(SP.t * 1.3) * 0.06 - st.x * 0.12, 'YXZ');
   }
-  if(SP.phase !== 'schirm' && h < SCHIRM_AUF) schirmAuf();
-  thermik(dt, p);
+  if(SP.phase !== 'schirm' && h < SCHIRM_AUF && !SP.hoch) schirmAuf();
+  if(!SP.hoch) thermik(dt, p);
   p.addScaledVector(SP.v, dt); p.addScaledVector(SP.th, dt);
   state.pos.copy(p); state.vel.copy(SP.v); state.onGround = false; state.throttle = 0;
   const gy = bodenUnter(p.x, p.z);

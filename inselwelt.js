@@ -2435,6 +2435,8 @@ updateCamera = function(){ const r = camTiere.apply(this, arguments); const dt =
 // auf der Wiese) – Feuer der Engine (aiFires): Canadair und Feuerwehrboot loeschen sie, beide sehen sie auf dem Radar. Solange einer
 // der Braende dieses Bergs noch brennt, bricht er nicht wieder aus. Alles mit Nebel (dann gilt auch der gekruemmte Horizont).
 const VULKAN_SICHT = 2500, VULKAN_RUHE = [20, 30], VULKAN_DAUER = [18, 25], VULKAN_BRAENDE = [2, 3];
+// Krater zu Fuss: innerhalb KRATER_R x Bergradius oben; KRATER_WARTE s nach Ausbruchsbeginn hinauf, mit KRATER_VY m/s (v^2 / 2g = 1.000 m)
+const KRATER_R = 0.25, KRATER_WARTE = 1.2, KRATER_VY = Math.sqrt(2 * 9.81 * 1000);
 const vulkane = new Map();                                // Zelle -> { t, phase: 'ruhe' | 'aus', a (Ausbruch), braende: [] }
 const VMAT = { rauch: [0x2a2522, 0x3a3430, 0x4a423c].map(c => new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.9 })),
   lava: new THREE.MeshBasicMaterial({ color: 0xff4a10 }), glut: new THREE.MeshBasicMaterial({ color: 0xffb030 }),
@@ -2527,9 +2529,16 @@ function vulkanSchritt(dt){
   // Skateboard oben am Berg (Live-Wunsch 01.01.2027: "ueber den Krater springen mitten durch einen Ausbruch"): er bricht gleich aus
   const sk = FS.autoIntern && FS.autoIntern.fahrend ? FS.autoIntern.fahrend() : null, F = V.F;
   const skOben = !!(sk && sk.typ === 'skate' && Math.hypot(sk.g.position.x - F.x, sk.g.position.z - F.z) < F.r * 0.55 && sk.g.position.y > ISLAND_Y + F.h * 0.5);
+  // Zu Fuss im Krater (Live-Idee 02.01.2027: "laeuft man den Fuji hoch und ist im Krater, bricht dieser aus und schleudert einen 1 km in die
+  // Hoehe, dann Fall-Logik und Fallschirm"): er bricht sofort aus, nach KRATER_WARTE s fliegt man hinauf (fgr.js sprungVomBrett, hoch)
+  const ev = eva && !eva.rover && !eva.boat && !eva.jet ? eva.group.position : null;
+  const imKrater = !!(ev && Math.hypot(ev.x - F.x, ev.z - F.z) < F.r * KRATER_R && ev.y > ISLAND_Y + F.h * 0.75);
+  if(imKrater && V.phase === 'aus' && V.a && V.a.t > KRATER_WARTE && !V.geschleudert && FS.sprungVomBrett){
+    const a = Math.random() * Math.PI * 2;
+    if(FS.sprungVomBrett(ev.x, ev.y + 1, ev.z, Math.sin(a) * 4, KRATER_VY, Math.cos(a) * 4, eva.yaw, true)) V.geschleudert = true; }
   if(V.phase === 'ruhe'){
-    V.t -= dt; if(skOben) V.t = 0;
-    if(V.t <= 0 && (!V.braende.length || skOben) && !anderer && !V.a){ V.phase = 'aus'; V.t = zufall(VULKAN_DAUER); V.a = ausbruchStart(V.F); }
+    V.t -= dt; if(skOben || imKrater) V.t = 0; V.geschleudert = false;
+    if(V.t <= 0 && (!V.braende.length || skOben || imKrater) && !anderer && !V.a){ V.phase = 'aus'; V.t = zufall(VULKAN_DAUER); V.a = ausbruchStart(V.F); }
     else if(V.t <= 0) V.t = 3;
   }
 }

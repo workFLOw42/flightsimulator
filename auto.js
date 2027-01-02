@@ -1090,6 +1090,7 @@ function skObenAuf(x, z, bis){
   for(const typ in Z){ const a = Z[typ]; if(a && !a.faehrt) auto(typ, a.g.position.x, a.g.position.y, a.g.position.z, a.yaw); }
   for(const [k, h] of _stell){ if(!h.visible || !h.parent || !h.parent.visible || h.userData.typ === 'skate') continue; const w = stellWelt(h);
     if(Math.abs(x - w.x) < 8 && Math.abs(z - w.z) < 8) auto(h.userData.typ, w.x, w.y, w.z, w.yaw); }
+  const SL = FS.stadtleben; if(SL && SL.dachBei){ const t = SL.dachBei(x, z, bis); if(t > best) best = t; }   // KI-Polizei und -Feuerwehr
   return best;
 }
 const evaFootYSk = evaFootY;

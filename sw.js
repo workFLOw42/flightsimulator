@@ -6,7 +6,7 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v359';
+const CACHE = 'flugspiel-v360';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
@@ -19,7 +19,7 @@ const DATEIEN = {
   "ariane.js": ["7f8816fba9f950764e689210000e5181c7ed65d5", 19603],
   "asteroid_glb.js": ["736cb3627bfe49103f47895c3653ef203e613e6e", 2051416],
   "astronaut_glb.js": ["b1aa76715a512536f3b93d76781fbd7276a799ac", 1322488],
-  "auto.js": ["e9da466d983a0e33f60d60f5ec3cbbb6ec8a1a52", 126814],
+  "auto.js": ["03712ab418a7ddfbe4c312a6d1b793ea64917858", 126953],
   "auto_snd.js": ["9b4cbfd40b857e0e590f889b62d33a504ce4f140", 291551],
   "bahn.js": ["ef31423a7c872a13556909691320b6e2d074a4d1", 58546],
   "boat_glb.js": ["ae8bbbf05c17df2baf0f4997339ac0eb778c7f86", 31953424],
@@ -34,7 +34,7 @@ const DATEIEN = {
   "elch_glb.js": ["35a241404c6bf50e34929839801e13f2454c50e8", 966524],
   "empty_glb.js": ["6885d09f4a1b58baf58779cd7bcde95fcd7931dd", 2388314],
   "entchen_glb.js": ["0abc11d8468e36302979d20399c24820a668ce1b", 278847],
-  "fgr.js": ["28d46b1a9e1ed8fb3a6aa3ae2d231a8f5bdef92b", 66239],
+  "fgr.js": ["2db0105c586d2dd5ee5c771e06f8b08cb0ba2ed6", 66541],
   "fgr_glb.js": ["86bf436fd2f72f01ef2f9b3174acc1b1db3d4d77", 14767963],
   "firetruck_glb.js": ["433a60f069fd291416a65dbe2ad6aa08089bd734", 230465],
   "flugspiel_neu.js": ["bb9a5d915950f4ad754619e61cd0730d964a5655", 133492],
@@ -51,11 +51,11 @@ const DATEIEN = {
   "hase_glb.js": ["27bf260baf2233e26f311a3717f528a64e97b3d4", 1119404],
   "hasenbaby_glb.js": ["813f7874ad8c3d57a3aceb9eb875925ea9e2f096", 577281],
   "hch_glb.js": ["213ae1700cb776dfeaff333afc6a04bab25de11e", 3710507],
-  "inselwelt.js": ["37ff40a0f4ffad67532e63119e4efc3ecb63168e", 239201],
+  "inselwelt.js": ["d180c170add7ed8973ab8dd7b6e2b849fcc6a4f4", 240233],
   "iss_glb.js": ["f227694a9928ca9f9bc74434dff15f1cf3c81a4b", 3123667],
   "joshi_glb.js": ["d4ce5e2de79dd3a3a3e06d41ce1be2c9ac20c8d8", 4538365],
   "kamel_glb.js": ["c06c94f83baee2d8a40af043317f9da4a90ac4cc", 2302739],
-  "ladeliste.js": ["59b34f7cf5609156a624f5d146dc0dedafe18d4c", 2304],
+  "ladeliste.js": ["3610021431004b0fc0a231b6185b8cbec562e404", 2304],
   "ladung.js": ["b3784b928ffa76aeabbdaff900c39730491977f6", 9750],
   "lama_glb.js": ["7f1e4aa76dfa46bb32c26b77dc127d3dda19380b", 1198524],
   "laterne_glb.js": ["6ee59cf5864fb6645834b171aa42a95570d8d234", 269544],
@@ -94,7 +94,7 @@ const DATEIEN = {
   "skate_glb.js": ["dab734c094c7cf8b1a1d532f1506d9841fe5a20e", 133628],
   "sounds.js": ["9a01e0f7bdded51d9199453f059f834d5ce6defb", 654525],
   "spacedrive_glb.js": ["0d0db86d3c5dd1e403e886bdcaea97dc5a8b0be0", 3039014],
-  "stadtleben.js": ["a50cb51404aabce99c4feb5f05d63219a2c01b13", 22806],
+  "stadtleben.js": ["1e76ca9a92c224d9194db9357b8c99583323542a", 23672],
   "stars_glb.js": ["31ece4083c868b492e6e6776fb71ce3445f03da5", 127141],
   "submarine_glb.js": ["0b96c516936c911897a6cb7c5b3ed776ad0d45c4", 5244944],
   "sun_glb.js": ["03e11ec92616f9afaaf5224d9b3929a2b29d7659", 988207],

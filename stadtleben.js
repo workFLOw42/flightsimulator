@@ -244,10 +244,17 @@ hitsBuilding = function(x, y, z){
     if(Math.hypot(x - w.g.position.x, z - w.g.position.z) < R_MENSCH && fuss < w.g.position.y + hoeheVon(w.g)) return true;
     if(w.tier && Math.hypot(x - w.tier.position.x, z - w.tier.position.z) < R_TIER && fuss < w.tier.position.y + hoeheVon(w.tier)) return true;
   }
+  // KI-Autos (Live-Befund 02.01.2027: "ich kann nicht ueber das Polizeiauto springen oder auf das KI-Feuerwehrauto"): nur bis zum Dach.
+  // Zu Fuss wie bei den Tieren (Fuesse unter dem Dach), mit dem Skateboard das Brett (y = Brett + 0,3, auto.js skFrei) unter dem Dach.
   for(const a of leben.autos){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
-    const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < a.H.b && Math.abs(lz) < a.H.l) return true; }
+    const lx = dx * c - dz * s, lz = dx * s + dz * c; if(Math.abs(lx) < a.H.b && Math.abs(lz) < a.H.l){ const top = a.g.position.y + hoeheVon(a.g); if(FS.skateRechnet ? y - 0.3 < top : fuss < top) return true; } }
   return false;
 };
+// Dach eines KI-Autos unter (x, z) fuers Skateboard (auto.js skObenAuf): hoechste Oberkante, hoechstens bis
+leben.dachBei = function(x, z, bis){ let best = -Infinity;
+  for(const a of leben.autos){ const r = a.g.rotation.y, dx = x - a.g.position.x, dz = z - a.g.position.z, c = Math.cos(r), s = Math.sin(r);
+    if(Math.abs(dx * c - dz * s) >= a.H.b || Math.abs(dx * s + dz * c) >= a.H.l) continue; const t = a.g.position.y + hoeheVon(a.g); if(t <= bis && t > best) best = t; }
+  return best; };
 function aufraeumen(){
   for(const w of leben.geher){ scene.remove(w.g); if(w.tier) scene.remove(w.tier); }
   for(const a of leben.autos) scene.remove(a.g);
