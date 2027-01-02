@@ -6,7 +6,7 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v364';
+const CACHE = 'flugspiel-v365';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
@@ -44,7 +44,7 @@ const DATEIEN = {
   "fuji_glb.js": ["d63e24e09fd2cb4ad75101d16671c88c7a496aee", 89478],
   "godzilla_glb.js": ["567722d3db6bc29431b59f0b5d758430ef1a86f6", 3940639],
   "godzilla_snd.js": ["b84825d319b3fee2b1d526690955a30ca647ef10", 930391],
-  "hafen.js": ["8015bee9c88cd9c5a26bee321a4899e640400f2f", 75354],
+  "hafen.js": ["0bc7343be650d9f38a78000dd36ef566144dbf3b", 75858],
   "hafen_glb.js": ["2808361102da313c90962c9776f4cbe6c11c3707", 4527477],
   "hafen_voll_glb.js": ["bb9a8920b17ef6b3c5e562babc30a7c4dc70581a", 2682276],
   "harbor_glb.js": ["e4e8bb5d775ddc8005b90c872d63faa3ac298f1f", 7071502],
@@ -55,7 +55,7 @@ const DATEIEN = {
   "iss_glb.js": ["f227694a9928ca9f9bc74434dff15f1cf3c81a4b", 3123667],
   "joshi_glb.js": ["d4ce5e2de79dd3a3a3e06d41ce1be2c9ac20c8d8", 4538365],
   "kamel_glb.js": ["c06c94f83baee2d8a40af043317f9da4a90ac4cc", 2302739],
-  "ladeliste.js": ["06b8922c4ec02ac8d8dcd109684d8a46544f6cbc", 2304],
+  "ladeliste.js": ["2d20d4b83b0bb0f6b9e785d0fd5fa8a99fbbb6c9", 2304],
   "ladung.js": ["b3784b928ffa76aeabbdaff900c39730491977f6", 9750],
   "lama_glb.js": ["7f1e4aa76dfa46bb32c26b77dc127d3dda19380b", 1198524],
   "laterne_glb.js": ["6ee59cf5864fb6645834b171aa42a95570d8d234", 269544],
@@ -104,7 +104,7 @@ const DATEIEN = {
   "transall_glb.js": ["efe7587ca7f08a078faf50e31166504e3c443c53", 3948064],
   "xwing_alt_glb.js": ["0064d1f4adba8980cb1f61cc1c33d114ec89bdaa", 2407553],
   "xwing_glb.js": ["6c71dcebcf42f23b5cf0ee74f59e65c972513175", 10296805],
-  "zug.js": ["96ff683aab82879ddff24cd227b4224a38c25aba", 30949],
+  "zug.js": ["73fffab5dac38380dbeb44de9449f2685d65cdd0", 31295],
   "zug_glb.js": ["debad7b5bc1213a0b6a2e02b6d77c94784589423", 3512390],
   "zug_snd.js": ["97cd373a113b776a02b0639e3c15fdc4ad599145", 705926],
 };

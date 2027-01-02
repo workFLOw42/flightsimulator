@@ -1117,6 +1117,16 @@ updateCamera = function(){
 // Inseln mit Hafen neu rechnen (Tuerme, Baeume, Laternen auf dem Kai weg)
 FS.inselwelt.neuRechnen();
 modelleLaden();
+// Reset (Start/R): Schiffsfahrt und Kran beenden, sonst holte das Schiff die Figur im naechsten Bild wieder an Bord (unsichtbar);
+// man landet wie nach jedem Reset zu Fuss auf dem Rollweg einer Insel (fgr.js)
+const resetPlaneHafen = resetPlane;
+resetPlane = function(){
+  if(fahrt.aktiv) fahrtAbbrechen();
+  if(kran.aktiv){ kran.aktiv = false; kran.haengt = null; geaendert(kran.nr); }
+  const r = resetPlaneHafen.apply(this, arguments);
+  if(eva && eva.group) eva.group.visible = true;
+  return r;
+};
 FS.hafen = { ringZonen, radarZiel, ST, kran, fahrt, instanzen, platzVon, haefen, hafenBei, welt, kopieNah, anlegeZiel, anstoesse, hakenPos, steht, ruhig, hoeheUeberGrund,
   greifbar, LUECKEN, STAPEL, PLAETZE, KAI_X, KAI_Y, KAI_IN, RAMPE_IN, KAI_L, SCHIFF_X, GANG_Z, RUMPF, vorlage,
   _intern: { kranB, autoGreifen, kranEinsteigen, kranAussteigen, schiffEinsteigen, anlegen, trifftHafen, kaiHoehe, aufKaiFlaeche, hinweisText: () => hinwEl ? hinwEl._t : '' } };

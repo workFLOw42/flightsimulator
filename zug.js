@@ -218,6 +218,14 @@ function aussteigen(){
   if(eva && eva.group){ eva.group.position.set(x, evaFootY(x, z), z); eva.group.visible = true; eva.yaw = Math.atan2(-m.uz, m.ux) + Math.PI / 2; eva.vy = 0; eva.onGround = true; }
   if(typeof flashFade === 'function') flashFade(0.5);
 }
+// Reset (Start/R): die Zugfahrt endet, man landet wie nach jedem Reset zu Fuss auf dem Rollweg einer Insel (fgr.js)
+const resetPlaneZug = resetPlane;
+resetPlane = function(){
+  if(fahrt){ fahrt = false; zug.v = 0; zug.schub = 0; }
+  const r = resetPlaneZug.apply(this, arguments);
+  if(eva && eva.group) eva.group.visible = true;
+  return r;
+};
 // Y: im Zug aussteigen, am Bahnsteig einsteigen, sonst wie bisher
 const evaBoardYZug = evaBoardY;
 evaBoardY = function(){
