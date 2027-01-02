@@ -1520,7 +1520,7 @@ function buildIsland(cx, cz) {
     g.add(tw);
     // Stellplatz-Markierungen: je Platz ein Querstrich, damit die Plaetze abgegrenzt sind.
     const nSlotsPerRow = Math.max(1, Math.floor(pk.len / PARK_SLOT));
-    const parked = [];
+    const parked = [], plaetze = [];
     for(const s of parkSlots(cx, cz)){
       // Querstriche an beiden Kanten des Platzes, mitten in der Luft zum Nachbarn (gemeinsame Kanten liegen deckungsgleich)
       const kanten = s.w !== undefined ? [-1, 1].map(k => s.z + k * pk.side * (s.w / 2 + PARK_LUFT / 2))
@@ -1550,6 +1550,7 @@ function buildIsland(cx, cz) {
       // steht, sieht aus wie ein zweiter Jäger der Staffel und nicht wie ein Fehler.
       const eigenes = (nm === MODEL_NAMES[currentModel]) && nm !== 'XWing';
       const pl2 = eigenes ? null : makeParkedPlane(nm);
+      if(nm) plaetze.push({ nm, x: s.x, z: s.z, yaw: s.yaw, obj: pl2 });   // fuer kulisseTauschen (Modellwechsel)
       if(pl2){
         pl2.position.set(s.x, ISLAND_Y, s.z);
         pl2.rotation.y = s.yaw;
@@ -1562,6 +1563,7 @@ function buildIsland(cx, cz) {
     // Nur hinterlegen, wenn wirklich Flieger stehen — updatePlaneLOD kann die Insel sonst
     // ueberspringen, ohne ein leeres Array zu durchlaufen.
     if(parked.length) g.userData.parked = parked;
+    g.userData.parkPlaetze = plaetze;
   }
   // ---- Bauwerke (Häuser / Wolkenkratzer / Hügel) aus der deterministischen Liste ----
   for(const b of islandBuildings(cx, cz)){
@@ -1665,6 +1667,7 @@ function buildIsland(cx, cz) {
     g.userData.xwingPark = xw;   // fuer updatePlaneLOD (siehe XPARK_LOD_D)
   }
 
+  g.userData.bauModell = kulisseSchluessel();   // mit welchem Modell gebaut (kulisseTauschen)
   g.position.set(wx, 0, wz);
   return g;
 }
@@ -2082,6 +2085,34 @@ function refreshIslands(){
   const shared = sharedGeos();
   for(const [, isl] of islandCells) if(isl) dropFromScene(isl, shared);
   islandCells.clear();
+}
+// Modellwechsel (Live-Wunsch 02.01.2027: "geh den flugzeugwechsel an"): Ein-/Umsteigen und M warfen per refreshIslands alle 49 Zellen weg,
+// nur damit das eigene Modell vom Vorfeld verschwindet und das alte wieder dasteht – danach baute sich die ganze Welt neu (Ruckeln). Jetzt
+// werden nur die Stellplaetze des alten und des neuen Modells getauscht (g.userData.parkPlaetze, auch die Godzilla-Mustang). Nur wo sich
+// Kai-Boot oder U-Boot aendern (Boot/U-Boot gewechselt) wird die Zelle wie bisher verworfen und neu gebaut.
+// kulisseSchluessel: das Modell, nach dem sich die Kulisse richtet (flugspiel_neu.js haengt den Platzhalter-Zustand an)
+function kulisseSchluessel(){ return MODEL_NAMES[currentModel]; }
+function kulisseTauschen(){
+  const schl = kulisseSchluessel(), neu = schl.split('|')[0], shared = sharedGeos();
+  for(const [key, isl] of [...islandCells]){
+    if(!isl) continue;
+    const bau = isl.userData.bauModell; if(bau === schl) continue;
+    const alt = bau ? bau.split('|')[0] : null;
+    if(!alt || (alt === 'Boat') !== (neu === 'Boat') || (alt === 'Sub') !== (neu === 'Sub') || !isl.userData.parkPlaetze){
+      dropFromScene(isl, shared); islandCells.delete(key); continue; }                      // baut sich in den naechsten Bildern neu
+    let anders = false;
+    for(const r of isl.userData.parkPlaetze){
+      if(r.nm !== alt && r.nm !== neu) continue;
+      if(r.obj){ isl.remove(r.obj); disposeTree(r.obj, shared); }
+      const o = (r.nm === neu && r.nm !== 'XWing') ? null : makeParkedPlane(r.nm);          // dieselbe Regel wie buildIsland
+      if(o){ o.position.set(r.x, ISLAND_Y, r.z); o.rotation.y = r.yaw; isl.add(o); }
+      r.obj = o; if(r.gz) isl.userData.gzMustang = o; anders = true;
+    }
+    if(anders){ const P = isl.userData.parkPlaetze.filter(r => r.obj).map(r => r.obj), alteP = isl.userData.parked;
+      const sicht = alteP && alteP.length ? alteP[0].visible : true; for(const o of P) o.visible = sicht;   // updatePlaneLOD schaltet weiter
+      isl.userData.parked = P.length ? P : undefined; }
+    isl.userData.bauModell = schl;
+  }
 }
 
 // ---------- Flugzeugträger (schwimmende Landebahn) ----------
@@ -8927,9 +8958,9 @@ function evaBoardParked(name, cx, cz){
     planeGroup.position.copy(state.pos); planeGroup.quaternion.copy(state.quat);
     snapCamera();     // Kamera mitnehmen, sonst kriecht sie ueber die halbe Insel hinterher
   }
-  // Inseln neu bauen: der Platz des neuen Modells wird leer, der des alten bekommt sein Flugzeug
+  // Stellplaetze tauschen: der Platz des neuen Modells wird leer, der des alten bekommt sein Flugzeug
   // zurueck. Ohne das stuende das gerade bestiegene Flugzeug noch auf seinem Stellplatz.
-  refreshIslands();
+  kulisseTauschen();
   showBig('\u{2708}\u{FE0F}'); bigTimer = 1.2;
 }
 // ---------- Feuerwehrboot am Kai: einsteigen und zurueck ----------
@@ -9253,7 +9284,7 @@ function evaBoardXwing(){
   buildModel(MODEL_NAMES[idx]);
   spec = PLANE_SPECS[MODEL_NAMES[idx]] || DEFAULT_SPEC;
   placeAtStart(MODEL_NAMES[idx]);
-  refreshIslands();    // der Parkplatz ist jetzt leer -> Inseln ohne geparkten X-Wing neu bauen
+  kulisseTauschen();   // der Parkplatz ist jetzt leer (nur die Stellplaetze tauschen)
   showBig('\u2708\ufe0f'); bigTimer = 1.2;
 }
 
@@ -12120,7 +12151,8 @@ function cycleModel() {
   // cycleModel baute die Zellen nie neu — beim Wechsel per Taste blieb der alte Stand stehen.
   // Am Feuerwehrboot fiel das sofort auf: es liegt am Strand, und wer es per M waehlte, sass mitten
   // im Kulissenboot. Gemeldet als „jetzt sind wenn man das boot nimmt 2 boote uebereinander".
-  refreshIslands();
+  // Seit 02.01.2027 nur die Stellplaetze (Boot/U-Boot: die betroffenen Zellen neu), siehe kulisseTauschen.
+  kulisseTauschen();
   // Motorsound wird von updateEngineSound automatisch nachgezogen (erkennt Modellwechsel)
 }
 

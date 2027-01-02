@@ -2838,6 +2838,7 @@ function gzBahnBauen(g, cx, cz){
   const m = makeParkedPlane('Mustang');
   if(m){ m.position.set(X, ISLAND_Y, -L / 2 + GZ_BAHN.stand); m.rotation.y = Math.PI; g.add(m);   // yaw pi = Nase nach +z, die Piste entlang
     (g.userData.parked = g.userData.parked || []).push(m); g.userData.gzMustang = m; }
+  (g.userData.parkPlaetze = g.userData.parkPlaetze || []).push({ nm: 'Mustang', x: X, z: -L / 2 + GZ_BAHN.stand, yaw: Math.PI, obj: m, gz: true });   // kulisseTauschen
 }
 // Y neben der Mustang: einsteigen (wie auf dem Vorfeld) – sie steht danach startklar am Pistenende, Nase die Piste entlang
 const parkPlaneNearGz = parkPlaneNear;

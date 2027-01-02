@@ -634,7 +634,7 @@ function gelandet(x, z){
   eva = { group: g, vy: 0, onGround: true, yaw: SP.yaw, planeAt: state.pos.clone() };
   evaOrbit = 0; evaPitch = 0;
   figurAnim('idle', 0.3, 1);
-  refreshIslands();
+  kulisseTauschen();
   // im Wasser: ins Schlauchboot (Engine), in der Watzone steht er
   if(locale === 'earth' && !evaSolid(x, z) && isOpenWater(x, z)){ FS.schirmLandung = true; try { evaEnterDinghy(x, z); } finally { FS.schirmLandung = false; } }
   jetSnapCam();

@@ -60,7 +60,7 @@ function fsStart(){
   eva.yaw = -sd * Math.PI / 2; eva.group.rotation.y = eva.yaw;
   evaOrbit = 0; evaPitch = 0;
   jetSnapCam();
-  refreshIslands();                                            // der X-Wing steht jetzt auch auf dem Vorfeld
+  kulisseTauschen();                                           // der X-Wing steht jetzt auch auf dem Vorfeld
   showBig(''); FS.startBild = FS.bild;                         // das Ladebild blendet danach aus (ladebildSchritt)
 }
 
@@ -76,6 +76,8 @@ parkPlaneAt = function(cx, cz, slotIdx, slotCount){
   return parkPlaneAtOrig.apply(this, arguments);
 };
 // Die Engine laesst nur den X-Wing immer stehen (man startete in ihm) – jetzt fehlt auch er, wenn man ihn fliegt
+const kulisseSchluesselOrig = kulisseSchluessel;                  // Platzhalter: der X-Wing steht mit auf dem Vorfeld
+kulisseSchluessel = function(){ return kulisseSchluesselOrig.apply(this, arguments) + (istPlatzhalter() ? '|ph' : ''); };
 const makeParkedPlaneOrig = makeParkedPlane;
 makeParkedPlane = function(name){
   if(!name) return null;
@@ -507,7 +509,7 @@ function anlegen(A){
   g.position.set(x, stegY(A.d), z); g.rotation.y = yaw; scene.add(g);
   eva = { group: g, vy: 0, onGround: true, yaw, planeAt: state.pos.clone() };
   evaOrbit = 0; evaPitch = 0;
-  refreshIslands(); jetSnapCam(); flashFade(0.6);
+  kulisseTauschen(); jetSnapCam(); flashFade(0.6);
   showBig('\u{1F9D1}\u{200D}\u{1F680}'); bigTimer = 1.2;
 }
 // Einsteigen ins Feuerwehrboot / U-Boot am Steg: die Engine setzt einen hinein, macht das Fahrzeug aber nicht sichtbar. Kam man vom
