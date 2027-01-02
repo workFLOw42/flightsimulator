@@ -16205,6 +16205,8 @@ requestAnimationFrame(loop);
   if(!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   window.addEventListener('load', function(){
     var warSchonGesteuert = !!navigator.serviceWorker.controller;  // erste Installation (clients.claim) ist kein Update
+    // dauerhafter Speicher: sonst darf der Browser bei knappem Platz alle Caches der Adresse loeschen (dann laedt alles neu)
+    if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function(){});
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function(reg){
       updateBeobachten(reg.installing || reg.waiting);
       reg.addEventListener('updatefound', function(){ updateBeobachten(reg.installing); });

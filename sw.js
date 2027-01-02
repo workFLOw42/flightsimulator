@@ -6,12 +6,12 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v362';
+const CACHE = 'flugspiel-v363';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
 const DATEIEN = {
-  "Flugspiel.html": ["713bbb3ad97c179c59de0b3a15eb08a785e25f8d", 1016665],
+  "Flugspiel.html": ["c9d069dbb64d8ee02126de76d24f34a2917511d4", 1016895],
   "GLTFLoader.js": ["cfa518ede1b0893f1da14347d78fcd19355f3686", 96550],
   "airbus_glb.js": ["86c24c7c2c0139356e3c2ff6f2e37d356b0f061e", 604446],
   "alphajet_glb.js": ["78e75d64c22e2ec6923241314d6dd33e56cbeb53", 1379439],
@@ -131,8 +131,10 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const dc = await caches.open(DATEI_CACHE);
     // Alte Versions-Caches (bis v358 lag dort alles unter der Adresse): was unveraendert ist, einmal uebernehmen (Hash geprueft)
+    // Nur die eigenen Caches: Das Geheimland und Reise nach Japan liegen unter derselben Adresse (workflow42.github.io) und teilen
+    // sich den Speicher – deren Caches bleiben unangetastet.
     for(const k of await caches.keys()){
-      if(k === DATEI_CACHE || k === CACHE) continue;
+      if(k === DATEI_CACHE || k === CACHE || !k.startsWith('flugspiel-')) continue;
       if(k.startsWith('flugspiel-v')){
         const alt = await caches.open(k);
         for(const n of Object.keys(DATEIEN)){
