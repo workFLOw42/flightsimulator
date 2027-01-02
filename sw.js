@@ -6,12 +6,12 @@
    unter ihrem git-Blob-Hash (DATEIEN, vom Hook aus dem Index geschrieben: werkzeug/sw_dateien.cjs). Eine neue Version laedt nur, was
    sich geaendert hat; alles andere kommt aus dem Cache. Beim Herunterladen meldet der Worker der Seite die Bytes (Ladebalken), und
    gespeichert wird nur, was den erwarteten Hash hat (liefert das CDN kurz nach dem Push noch die alte Datei, wird sie nicht gemerkt). */
-const CACHE = 'flugspiel-v360';
+const CACHE = 'flugspiel-v361';
 const DATEI_CACHE = 'flugspiel-dateien';
 
 // <DATEIEN>
 const DATEIEN = {
-  "Flugspiel.html": ["b9202c28e6c78568f89a28f2b642fbcaeaf8d5fc", 1016627],
+  "Flugspiel.html": ["713bbb3ad97c179c59de0b3a15eb08a785e25f8d", 1016665],
   "GLTFLoader.js": ["cfa518ede1b0893f1da14347d78fcd19355f3686", 96550],
   "airbus_glb.js": ["86c24c7c2c0139356e3c2ff6f2e37d356b0f061e", 604446],
   "alphajet_glb.js": ["78e75d64c22e2ec6923241314d6dd33e56cbeb53", 1379439],
@@ -19,7 +19,7 @@ const DATEIEN = {
   "ariane.js": ["7f8816fba9f950764e689210000e5181c7ed65d5", 19603],
   "asteroid_glb.js": ["736cb3627bfe49103f47895c3653ef203e613e6e", 2051416],
   "astronaut_glb.js": ["b1aa76715a512536f3b93d76781fbd7276a799ac", 1322488],
-  "auto.js": ["03712ab418a7ddfbe4c312a6d1b793ea64917858", 126953],
+  "auto.js": ["01a48865844d21fe82849ea1ac0db3a01dc02118", 127208],
   "auto_snd.js": ["9b4cbfd40b857e0e590f889b62d33a504ce4f140", 291551],
   "bahn.js": ["ef31423a7c872a13556909691320b6e2d074a4d1", 58546],
   "boat_glb.js": ["ae8bbbf05c17df2baf0f4997339ac0eb778c7f86", 31953424],
@@ -55,7 +55,7 @@ const DATEIEN = {
   "iss_glb.js": ["f227694a9928ca9f9bc74434dff15f1cf3c81a4b", 3123667],
   "joshi_glb.js": ["d4ce5e2de79dd3a3a3e06d41ce1be2c9ac20c8d8", 4538365],
   "kamel_glb.js": ["c06c94f83baee2d8a40af043317f9da4a90ac4cc", 2302739],
-  "ladeliste.js": ["3610021431004b0fc0a231b6185b8cbec562e404", 2304],
+  "ladeliste.js": ["7aadbbddbc2a3a6e8a7e9ec29a1243c413f5a13f", 2304],
   "ladung.js": ["b3784b928ffa76aeabbdaff900c39730491977f6", 9750],
   "lama_glb.js": ["7f1e4aa76dfa46bb32c26b77dc127d3dda19380b", 1198524],
   "laterne_glb.js": ["6ee59cf5864fb6645834b171aa42a95570d8d234", 269544],

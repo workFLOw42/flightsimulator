@@ -1060,7 +1060,7 @@ function meerSchritt(a, T, dt){
 const schubHaltenAuto = schubHalten;
 schubHalten = function(){ const a = fahrend(); if(a && locale === 'earth'){ const T = TYP[a.typ]; return klemme(a.v / ((a.gleis && T.VMAX_GLEIS) || T.VMAX), 0, 1); }
   return schubHaltenAuto.apply(this, arguments); };
-// Skateboard fahren (Live-Wunsch 01.01.2027): wie ein Auto (Schub rechter Stick, linker Stick lenkt, X bremst und faehrt rueckwaerts,
+// Skateboard fahren (Live-Wunsch 01.01.2027): wie ein Auto (Schub rechter Stick, linker Stick lenkt, LT bremst und faehrt rueckwaerts,
 // Y ein/aus, Schanzen/Schraube/Steg wie gehabt), aber die Figur bleibt sichtbar und steht in der Surf-Haltung darauf (surfen.js skatePose:
 // Clip 'skate', Fuesse laengs aufs Brett). B = Trick (Live-Wunsch: "wenn der Trick gemacht wird, muss das Board frei unter dem Spieler
 // einmal drehen koennen"): die Figur springt TRICK.H_FIG m hoch, das Brett TRICK.H_BRETT m und dreht sich dabei einmal um seine
@@ -1261,7 +1261,9 @@ function padSchub(){
   const rt = gp.buttons[7] ? gp.buttons[7].value : 0, lt = gp.buttons[6] ? gp.buttons[6].value : 0, x = !!(gp.buttons[2] && gp.buttons[2].pressed);
   if(rt > 0.05 || lt > 0.05 || x) _padSchub = true;
   if(!_padSchub) return;
-  state.throttle = lt > 0.15 || x ? -0.2 : rt > 0.05 ? Math.min(1, rt) : 0;
+  // X bremst hier nicht mehr (Live-Wunsch 02.01.2027: "x als bremse in autos und dem skateboard braucht es nicht, dann wird x frei"):
+  // nur LT. Die Engine stellt bei gehaltenem X den Schub auf -0,2 (readInput) – das wird hier jedes Bild ueberschrieben.
+  state.throttle = lt > 0.15 ? -0.2 : rt > 0.05 ? Math.min(1, rt) : 0;
 }
 // Tricks in der Luft (Live-Wunsch: "ueber den rechten Stick Saltos und Schrauben wie beim Snowboard im SFG-Spiel", finale.js): rechter
 // Stick seitlich = Schraube (um die Hochachse, SKT.SPIN rad/s), vor/zurueck = Salto (SKT.FLIP, vor = Nase runter). Sauber gelandet =
